@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.base.json",
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../bidi"
+    },
+    {
+      "path": "../cdp"
+    },
+    {
+      "path": "../bidi-protocol"
+    },
+    {
+      "path": "../cdp-protocol"
+    }
+  ]
+}

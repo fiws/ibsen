@@ -1,0 +1,23 @@
+{
+  "name": "ibsen-monorepo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b tsconfig.packages.json",
+    "check": "tsc -b tsconfig.json",
+    "check:packages": "tsc -b tsconfig.packages.json",
+    "test": "vitest",
+    "test-types": "tstyche",
+    "sync": "node scripts/sync.ts",
+    "sync:dry-run": "node scripts/sync.ts --dry-run"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "^26.6.6",
+    "effect": "catalog:",
+    "tstyche": "^7.2.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

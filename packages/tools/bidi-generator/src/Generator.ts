@@ -1,0 +1,45 @@
+/**
+ * Generates typed `@ibsen/bidi` domain modules from W3C WebDriver BiDi CDDL
+ * specifications.
+ *
+ * @stability experimental
+ * @since 4.1.6
+ */
+import type * as Result from "effect/Result"
+import * as Internal from "./internal/generate.ts"
+
+/**
+ * Error returned when a CDDL specification cannot be parsed or resolved.
+ *
+ * @stability experimental
+ * @category errors
+ * @since 4.1.6
+ */
+export { GeneratorError } from "./internal/generate.ts"
+
+/**
+ * A generated file: its relative path under the output directory and its full
+ * TypeScript source contents.
+ *
+ * @stability experimental
+ * @category models
+ * @since 4.1.6
+ */
+export type GeneratedFile = Internal.GeneratedFile
+
+/**
+ * Generates typed `@ibsen/bidi` domain modules in memory from one or more
+ * WebDriver BiDi CDDL source strings.
+ *
+ * @stability experimental
+ * @category generation
+ * @since 4.1.6
+ */
+export const generate = (
+  sources: ReadonlyArray<string>,
+  options?: {
+    readonly modules?: ReadonlyArray<string> | undefined
+    readonly importExtension?: "js" | "ts" | "none" | undefined
+    readonly barrel?: boolean | undefined
+  }
+): Result.Result<ReadonlyArray<GeneratedFile>, Internal.GeneratorError> => Internal.generate(sources, options)

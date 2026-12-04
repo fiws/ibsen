@@ -1,0 +1,64 @@
+{
+  "name": "@ibsen/cdp-protocol",
+  "type": "module",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Pre-generated Chrome DevTools Protocol domain types and command/event descriptors for @ibsen/cdp",
+  "tags": [
+    "typescript",
+    "cdp",
+    "devtools-protocol",
+    "chrome"
+  ],
+  "keywords": [
+    "typescript",
+    "cdp",
+    "chrome-devtools-protocol",
+    "devtools-protocol"
+  ],
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./index": null
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "THIRD_PARTY_NOTICES.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./*": "./dist/*.js",
+      "./index": null
+    }
+  },
+  "scripts": {
+    "codegen": "cdpgen --input node_modules/devtools-protocol/json/browser_protocol.json --input node_modules/devtools-protocol/json/js_protocol.json --out src --import-extension ts",
+    "build": "tsc -b tsconfig.json && pnpm babel",
+    "babel": "babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "check": "tsc -b tsconfig.json"
+  },
+  "peerDependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@ibsen/cdp-generator": "workspace:^",
+    "devtools-protocol": "0.0.1744848",
+    "effect": "catalog:"
+  },
+  "dependencies": {
+    "@ibsen/cdp": "workspace:^"
+  }
+}
