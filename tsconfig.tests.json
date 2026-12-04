@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "references": [{ "path": "tsconfig.packages.json" }],
+  "include": [
+    "./vitest.*.ts",
+    "./packages/*/test/**/*.ts",
+    "./packages/*/typetest/**/*.ts",
+    "./packages/ibsen/examples/**/*.ts",
+    "./packages/tools/*/test/**/*.ts",
+    "./scripts/**/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**"
+  ],
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "erasableSyntaxOnly": false,
+    "resolveJsonModule": true,
+    "types": ["node"],
+    "paths": {
+      "ibsen": ["./packages/ibsen/src/index.ts"],
+      "ibsen/testing": ["./packages/ibsen/src/testing/index.ts"],
+      "ibsen/*": ["./packages/ibsen/src/*.ts"],
+      "@ibsen/bidi": ["./packages/bidi/src/index.ts"],
+      "@ibsen/bidi/*": ["./packages/bidi/src/*.ts"],
+      "@ibsen/bidi-protocol": ["./packages/bidi-protocol/src/index.ts"],
+      "@ibsen/bidi-protocol/*": ["./packages/bidi-protocol/src/*.ts"],
+      "@ibsen/cdp": ["./packages/cdp/src/index.ts"],
+      "@ibsen/cdp/*": ["./packages/cdp/src/*.ts"],
+      "@ibsen/cdp-protocol": ["./packages/cdp-protocol/src/index.ts"],
+      "@ibsen/cdp-protocol/*": ["./packages/cdp-protocol/src/*.ts"],
+      "@ibsen/bidi-generator/*": ["./packages/tools/bidi-generator/src/*.ts"],
+      "@ibsen/cdp-generator/*": ["./packages/tools/cdp-generator/src/*.ts"]
+    }
+  }
+}

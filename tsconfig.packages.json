@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "include": [],
+  "references": [
+    { "path": "packages/bidi" },
+    { "path": "packages/bidi-protocol" },
+    { "path": "packages/cdp" },
+    { "path": "packages/cdp-protocol" },
+    { "path": "packages/ibsen" },
+    { "path": "packages/tools/bidi-generator" },
+    { "path": "packages/tools/cdp-generator" }
+  ]
+}

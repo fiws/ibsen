@@ -1,0 +1,77 @@
+{
+  "name": "ibsen",
+  "type": "module",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "High-level Effect-native browser automation",
+  "tags": [
+    "typescript",
+    "browser",
+    "cdp",
+    "bidi",
+    "automation"
+  ],
+  "keywords": [
+    "typescript",
+    "effect",
+    "browser",
+    "cdp",
+    "bidi",
+    "chromium",
+    "firefox",
+    "automation"
+  ],
+  "sideEffects": [],
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./*": "./src/*.ts",
+    "./internal/*": null,
+    "./testing/internal/*": null,
+    "./index": null,
+    "./*/index": null
+  },
+  "files": [
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.js.map",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "ai-docs/**/*"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "exports": {
+      "./package.json": "./package.json",
+      ".": "./dist/index.js",
+      "./testing": "./dist/testing/index.js",
+      "./*": "./dist/*.js",
+      "./internal/*": null,
+      "./testing/internal/*": null,
+      "./index": null,
+      "./*/index": null
+    }
+  },
+  "scripts": {
+    "codegen": "effect-utils codegen",
+    "build": "tsc -b tsconfig.json && pnpm babel",
+    "babel": "babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "check": "tsc -b tsconfig.json"
+  },
+  "dependencies": {
+    "@ibsen/bidi": "workspace:^",
+    "@ibsen/bidi-protocol": "workspace:^",
+    "@ibsen/cdp": "workspace:^",
+    "@ibsen/cdp-protocol": "workspace:^"
+  },
+  "peerDependencies": {
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "effect": "catalog:"
+  }
+}

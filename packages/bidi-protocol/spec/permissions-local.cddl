@@ -1,0 +1,8 @@
+; Extracted from https://raw.githubusercontent.com/w3c/permissions/46a8959bd9e4639ac6dc45f13d74a08235985ca8/index.html
+; Source SHA-256: a09354e5de0f76ffdcf182de78b59a1beeebaf199a097344a38702aa12156383
+
+permissions.PermissionDescriptor = {
+  name: text,
+}
+
+permissions.PermissionState = "granted" / "denied" / "prompt"

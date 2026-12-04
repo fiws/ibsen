@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - packages/tools/*
+
+catalog:
+  effect: ^4.1.7
+  "@effect/platform-node": ^4.1.7
+  "@effect/vitest": ^4.1.7
