@@ -1,4 +1,4 @@
-import * as BidiSession from "@ibsen/bidi-protocol/Session"
+import * as BidiSession from "ibsen/bidi-protocol/Session"
 import {
   Browser,
   BrowserClock,
@@ -18,7 +18,7 @@ import {
   Page,
   TinyBrowser
 } from "ibsen"
-import * as CdpPage from "@ibsen/cdp-protocol/Page"
+import * as CdpPage from "ibsen/cdp-protocol/Page"
 import {
   Context,
   DateTime,

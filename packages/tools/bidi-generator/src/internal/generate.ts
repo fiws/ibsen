@@ -16,6 +16,8 @@ export interface GenerateOptions {
   readonly modules?: ReadonlyArray<string> | undefined
   /** File extension used in relative imports between generated modules. Defaults to `"js"`. */
   readonly importExtension?: "js" | "ts" | "none" | undefined
+  /** Module specifier used to import `Bidi` in generated modules. Defaults to `"ibsen/bidi/Bidi"`. */
+  readonly bidiImport?: string | undefined
   /** Whether to emit an `index.ts` barrel re-exporting the generated modules. Defaults to `true`. */
   readonly barrel?: boolean | undefined
 }
@@ -705,6 +707,7 @@ export const generate = (
   const emittedModules = Array.from(emittedRulesByModule.keys()).sort()
   const barrelModules = Array.from(fullModulesSet).sort()
   const ext = options?.importExtension ?? "js"
+  const bidiImport = options?.bidiImport ?? "ibsen/bidi/Bidi"
   const files: Array<GeneratedFile> = []
 
   for (const modName of emittedModules) {
@@ -832,7 +835,7 @@ export const generate = (
     ) {
       return Result.fail(
         new GeneratorError({
-          message: `Declaration "Bidi" collides with imported "@ibsen/bidi/Bidi" in module "${modName}"`
+          message: `Declaration "Bidi" collides with imported "${bidiImport}" in module "${modName}"`
         })
       )
     }
@@ -843,7 +846,7 @@ export const generate = (
       out.push(`import type * as ${extMod} from "${importPath(extMod, ext)}"\n`)
     }
     if (commands.length > 0 || events.length > 0) {
-      out.push(`import * as Bidi from "@ibsen/bidi/Bidi"\n`)
+      out.push(`import * as Bidi from ${JSON.stringify(bidiImport)}\n`)
     }
     if (sortedExternal.length > 0 || commands.length > 0 || events.length > 0) {
       out.push("\n")

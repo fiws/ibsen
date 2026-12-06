@@ -1,5 +1,5 @@
-import * as Input from "@ibsen/cdp-protocol/Input"
-import type * as CdpClient from "@ibsen/cdp/CdpClient"
+import * as Input from "../../cdp-protocol/Input.ts"
+import type * as CdpClient from "../../cdp/CdpClient.ts"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"

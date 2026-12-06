@@ -1,23 +1,10 @@
 {
   "name": "@ibsen/bidi-generator",
+  "private": true,
   "type": "module",
   "version": "0.0.0",
   "license": "MIT",
   "description": "Generate typed Effect WebDriver BiDi domain modules from W3C CDDL specifications",
-  "tags": [
-    "typescript",
-    "bidi",
-    "webdriver-bidi",
-    "cddl",
-    "codegen"
-  ],
-  "keywords": [
-    "typescript",
-    "bidi",
-    "webdriver-bidi",
-    "cddl",
-    "codegen"
-  ],
   "bin": {
     "bidigen": "./src/bin.ts"
   },
@@ -29,33 +16,8 @@
     "./main": null,
     "./internal/*": null
   },
-  "files": [
-    "src/**/*.ts",
-    "dist/**/*.js",
-    "dist/**/*.js.map",
-    "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map",
-    "AGENTS.md",
-    "CLAUDE.md",
-    "ai-docs/**/*"
-  ],
-  "publishConfig": {
-    "access": "public",
-    "provenance": true,
-    "bin": {
-      "bidigen": "./dist/bin.js"
-    },
-    "exports": {
-      "./package.json": "./package.json",
-      "./*": "./dist/*.js",
-      "./bin": null,
-      "./main": null,
-      "./internal/*": null
-    }
-  },
   "scripts": {
-    "build": "tsc -b tsconfig.json && pnpm babel",
-    "babel": "babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
+    "build": "tsc -b tsconfig.json",
     "check": "tsc -b tsconfig.json"
   },
   "peerDependencies": {

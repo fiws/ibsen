@@ -1,4 +1,4 @@
-import * as Session from "@ibsen/bidi-protocol/Session"
+import * as Session from "ibsen/bidi-protocol/Session"
 import {
   Browser,
   BrowserContext,

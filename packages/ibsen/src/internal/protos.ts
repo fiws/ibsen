@@ -1,5 +1,5 @@
-import type * as BidiClient from "@ibsen/bidi/BidiClient"
-import type * as CdpClient from "@ibsen/cdp/CdpClient"
+import type * as BidiClient from "../bidi/BidiClient.ts"
+import type * as CdpClient from "../cdp/CdpClient.ts"
 import * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"

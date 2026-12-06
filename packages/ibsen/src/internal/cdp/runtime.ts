@@ -1,5 +1,5 @@
-import * as Runtime from "@ibsen/cdp-protocol/Runtime"
-import type * as CdpClient from "@ibsen/cdp/CdpClient"
+import * as Runtime from "../../cdp-protocol/Runtime.ts"
+import type * as CdpClient from "../../cdp/CdpClient.ts"
 import * as Effect from "effect/Effect"
 import * as BrowserError from "../../BrowserError.ts"
 import * as InternalErrors from "../errors.ts"

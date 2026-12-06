@@ -2,7 +2,7 @@
  * The `bidigen` command-line program.
  *
  * Reads W3C WebDriver BiDi CDDL files from `--input` (and/or Bikeshed/HTML
- * specs via `--spec`), generates per-module `@ibsen/bidi` TypeScript files via
+ * specs via `--spec`), generates per-module `ibsen/bidi` TypeScript files via
  * {@link Generator.generate}, and writes them to `--out` (or verifies freshness
  * with `--check`).
  *
@@ -65,6 +65,11 @@ const importExtensionFlag = Flag.Literals("import-extension", ["js", "ts", "none
   Flag.withDefault("js" as const)
 )
 
+const bidiImportFlag = Flag.String("bidi-import").pipe(
+  Flag.withDescription("Module specifier used to import Bidi in generated modules (default: ibsen/bidi/Bidi)"),
+  Flag.optional
+)
+
 const noBarrelFlag = Flag.Boolean("no-barrel").pipe(
   Flag.withDescription("Skip generating an index.ts barrel file"),
   Flag.withDefault(false)
@@ -81,10 +86,11 @@ const root = Command.make("bidigen", {
   out: outFlag,
   modules: modulesFlag,
   importExtension: importExtensionFlag,
+  bidiImport: bidiImportFlag,
   noBarrel: noBarrelFlag,
   check: checkFlag
 }).pipe(
-  Command.withDescription("Generate typed @ibsen/bidi modules from W3C WebDriver BiDi CDDL specifications."),
+  Command.withDescription("Generate typed ibsen/bidi modules from W3C WebDriver BiDi CDDL specifications."),
   Command.withHandler(Effect.fnUntraced(function*(flags) {
     if (flags.input.length === 0 && flags.spec.length === 0) {
       return yield* new CliError.UserError({
@@ -130,6 +136,7 @@ const root = Command.make("bidigen", {
     const generated = yield* Effect.fromResult(Generator.generate(sources, {
       modules,
       importExtension: flags.importExtension,
+      bidiImport: Option.getOrUndefined(flags.bidiImport),
       barrel: !flags.noBarrel
     })).pipe(
       Effect.mapError((error) => new BidiGeneratorCliError({ message: error.message }))

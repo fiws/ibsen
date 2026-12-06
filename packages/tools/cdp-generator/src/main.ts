@@ -3,13 +3,13 @@
  *
  * Reads Chrome DevTools Protocol JSON specifications from local `--input` files
  * and/or a live Chromium `--url` (`/json/protocol`), generates per-domain
- * `@ibsen/cdp` modules via {@link Generator.generate}, and writes them to
+ * `ibsen/cdp` modules via {@link Generator.generate}, and writes them to
  * `--out` (or verifies freshness with `--check`).
  *
  * @stability experimental
  * @since 4.1.6
  */
-import * as CdpDiscovery from "@ibsen/cdp/CdpDiscovery"
+import * as CdpDiscovery from "ibsen/cdp/CdpDiscovery"
 import * as CliError from "effect/cli/CliError"
 import * as Command from "effect/cli/Command"
 import * as Flag from "effect/cli/Flag"
@@ -67,6 +67,11 @@ const domainsFlag = Flag.String("domains").pipe(
 const importExtensionFlag = Flag.Literals("import-extension", ["js", "ts", "none"]).pipe(
   Flag.withDescription("Extension used in relative imports between generated modules (default: js)"),
   Flag.withDefault("js" as const)
+)
+
+const cdpImportFlag = Flag.String("cdp-import").pipe(
+  Flag.withDescription("Module specifier used to import Cdp in generated modules (default: ibsen/cdp/Cdp)"),
+  Flag.optional
 )
 
 const noExperimentalFlag = Flag.Boolean("no-experimental").pipe(
@@ -128,11 +133,12 @@ const root = Command.make("cdpgen", {
   out: outFlag,
   domains: domainsFlag,
   importExtension: importExtensionFlag,
+  cdpImport: cdpImportFlag,
   noExperimental: noExperimentalFlag,
   noBarrel: noBarrelFlag,
   check: checkFlag
 }).pipe(
-  Command.withDescription("Generate typed @ibsen/cdp modules from Chrome DevTools Protocol JSON specifications."),
+  Command.withDescription("Generate typed ibsen/cdp modules from Chrome DevTools Protocol JSON specifications."),
   Command.withHandler(Effect.fnUntraced(function*(flags) {
     if (flags.input.length === 0 && Option.isNone(flags.url)) {
       return yield* new CliError.UserError({
@@ -155,6 +161,7 @@ const root = Command.make("cdpgen", {
     const generated = yield* Effect.fromResult(Generator.generate(specs, {
       domains,
       importExtension: flags.importExtension,
+      cdpImport: Option.getOrUndefined(flags.cdpImport),
       includeExperimental: !flags.noExperimental,
       barrel: !flags.noBarrel
     })).pipe(

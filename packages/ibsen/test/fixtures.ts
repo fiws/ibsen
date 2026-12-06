@@ -1,8 +1,8 @@
 import { BrowserError, Chromium, Firefox } from "ibsen"
 import { assert } from "@effect/vitest"
 import { Cause, type Duration, Effect, Layer, Queue, Ref, Sink, Stream } from "effect"
-import { BidiClient, type BidiError, BidiTransport } from "@ibsen/bidi"
-import { CdpClient, type CdpError, CdpTransport } from "@ibsen/cdp"
+import { BidiClient, type BidiError, BidiTransport } from "ibsen/bidi"
+import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 

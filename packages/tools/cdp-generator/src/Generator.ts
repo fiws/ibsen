@@ -1,5 +1,5 @@
 /**
- * Generates typed `@ibsen/cdp` domain modules from Chrome DevTools Protocol
+ * Generates typed `ibsen/cdp` domain modules from Chrome DevTools Protocol
  * JSON specifications.
  *
  * **Mental model**
@@ -43,7 +43,7 @@ export { GeneratorError } from "./internal/generate.ts"
 export type GeneratedFile = Internal.GeneratedFile
 
 /**
- * Generates typed `@ibsen/cdp` domain modules in memory from one or more CDP
+ * Generates typed `ibsen/cdp` domain modules in memory from one or more CDP
  * protocol JSON specifications.
  *
  * @stability experimental
@@ -55,6 +55,7 @@ export const generate = (
   options?: {
     readonly domains?: ReadonlyArray<string> | undefined
     readonly importExtension?: "js" | "ts" | "none" | undefined
+    readonly cdpImport?: string | undefined
     readonly includeExperimental?: boolean | undefined
     readonly barrel?: boolean | undefined
   }

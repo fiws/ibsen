@@ -1,5 +1,5 @@
-import * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
-import * as Session from "@ibsen/bidi-protocol/Session"
+import * as BrowsingContext from "ibsen/bidi-protocol/BrowsingContext"
+import * as Session from "ibsen/bidi-protocol/Session"
 import {
   Browser,
   BrowserClock,
@@ -33,7 +33,7 @@ import {
   Scope,
   Stream
 } from "effect"
-import { BidiClient, BidiError, BidiTransport } from "@ibsen/bidi"
+import { BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"

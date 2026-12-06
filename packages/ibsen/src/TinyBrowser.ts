@@ -12,10 +12,10 @@
  * @stability experimental
  * @since 4.1.6
  */
-import type * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
-import type * as Session from "@ibsen/bidi-protocol/Session"
-import type * as Bidi from "@ibsen/bidi/Bidi"
-import * as BidiClient from "@ibsen/bidi/BidiClient"
+import type * as BrowsingContext from "./bidi-protocol/BrowsingContext.ts"
+import type * as Session from "./bidi-protocol/Session.ts"
+import type * as Bidi from "./bidi/Bidi.ts"
+import * as BidiClient from "./bidi/BidiClient.ts"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"

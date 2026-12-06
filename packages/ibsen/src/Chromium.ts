@@ -12,10 +12,10 @@
  * @stability experimental
  * @since 4.1.6
  */
-import type * as Cdp from "@ibsen/cdp/Cdp"
-import * as CdpClient from "@ibsen/cdp/CdpClient"
-import * as CdpDiscovery from "@ibsen/cdp/CdpDiscovery"
-import * as CdpTransport from "@ibsen/cdp/CdpTransport"
+import type * as Cdp from "./cdp/Cdp.ts"
+import * as CdpClient from "./cdp/CdpClient.ts"
+import * as CdpDiscovery from "./cdp/CdpDiscovery.ts"
+import * as CdpTransport from "./cdp/CdpTransport.ts"
 import * as EffectClock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"

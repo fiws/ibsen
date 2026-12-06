@@ -40,10 +40,6 @@ export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
-      ...project("@ibsen/bidi", "packages/bidi"),
-      ...project("@ibsen/bidi-protocol", "packages/bidi-protocol"),
-      ...project("@ibsen/cdp", "packages/cdp"),
-      ...project("@ibsen/cdp-protocol", "packages/cdp-protocol"),
       ...project("ibsen", "packages/ibsen"),
       ...project("@ibsen/bidi-generator", "packages/tools/bidi-generator"),
       ...project("@ibsen/cdp-generator", "packages/tools/cdp-generator")

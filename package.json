@@ -8,13 +8,18 @@
     "check:packages": "tsc -b tsconfig.packages.json",
     "test": "vitest",
     "test-types": "tstyche",
-    "sync": "node scripts/sync.ts",
-    "sync:dry-run": "node scripts/sync.ts --dry-run"
+    "codegen:cdp": "cdpgen --input node_modules/devtools-protocol/json/browser_protocol.json --input node_modules/devtools-protocol/json/js_protocol.json --out packages/ibsen/src/cdp-protocol --import-extension ts --cdp-import ../cdp/Cdp.ts",
+    "codegen:bidi": "bidigen --input packages/ibsen/spec/webdriver-bidi-remote.cddl --input packages/ibsen/spec/webdriver-bidi-local.cddl --input packages/ibsen/spec/permissions-remote.cddl --input packages/ibsen/spec/permissions-local.cddl --out packages/ibsen/src/bidi-protocol --import-extension ts --bidi-import ../bidi/Bidi.ts",
+    "codegen": "pnpm codegen:cdp && pnpm codegen:bidi",
+    "codegen:check": "pnpm codegen:cdp --check && pnpm codegen:bidi --check"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@ibsen/bidi-generator": "workspace:^",
+    "@ibsen/cdp-generator": "workspace:^",
     "@types/node": "^26.6.6",
+    "devtools-protocol": "0.0.1744848",
     "effect": "catalog:",
     "tstyche": "^7.2.5",
     "typescript": "^7.0.2",

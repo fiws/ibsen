@@ -26,9 +26,18 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)))
+      '@ibsen/bidi-generator':
+        specifier: workspace:^
+        version: link:packages/tools/bidi-generator
+      '@ibsen/cdp-generator':
+        specifier: workspace:^
+        version: link:packages/tools/cdp-generator
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
+      devtools-protocol:
+        specifier: 0.0.1744848
+        version: 0.0.1744848
       effect:
         specifier: 'catalog:'
         version: 4.2.0
@@ -42,61 +51,7 @@ importers:
         specifier: ^5.1.0
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
-  packages/bidi:
-    devDependencies:
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-
-  packages/bidi-protocol:
-    dependencies:
-      '@ibsen/bidi':
-        specifier: workspace:^
-        version: link:../bidi
-    devDependencies:
-      '@ibsen/bidi-generator':
-        specifier: workspace:^
-        version: link:../tools/bidi-generator
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-
-  packages/cdp:
-    devDependencies:
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-
-  packages/cdp-protocol:
-    dependencies:
-      '@ibsen/cdp':
-        specifier: workspace:^
-        version: link:../cdp
-    devDependencies:
-      '@ibsen/cdp-generator':
-        specifier: workspace:^
-        version: link:../tools/cdp-generator
-      devtools-protocol:
-        specifier: 0.0.1744848
-        version: 0.0.1744848
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-
   packages/ibsen:
-    dependencies:
-      '@ibsen/bidi':
-        specifier: workspace:^
-        version: link:../bidi
-      '@ibsen/bidi-protocol':
-        specifier: workspace:^
-        version: link:../bidi-protocol
-      '@ibsen/cdp':
-        specifier: workspace:^
-        version: link:../cdp
-      '@ibsen/cdp-protocol':
-        specifier: workspace:^
-        version: link:../cdp-protocol
     devDependencies:
       effect:
         specifier: 'catalog:'
@@ -120,9 +75,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(redis@6.4.0)
-      '@ibsen/cdp':
+      ibsen:
         specifier: workspace:^
-        version: link:../../cdp
+        version: link:../../ibsen
     devDependencies:
       effect:
         specifier: 'catalog:'

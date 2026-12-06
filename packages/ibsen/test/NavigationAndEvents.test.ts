@@ -27,7 +27,7 @@ import {
   Scope,
   Stream
 } from "effect"
-import { CdpError } from "@ibsen/cdp"
+import { CdpError } from "ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,

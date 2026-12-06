@@ -28,7 +28,7 @@ import {
   Schema,
   SchemaTransformation
 } from "effect"
-import { CdpClient, CdpTransport } from "@ibsen/cdp"
+import { CdpClient, CdpTransport } from "ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
 import { makeMockBrowser } from "./fixtures.ts"
 

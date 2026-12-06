@@ -4,18 +4,5 @@
   "include": [
     "src"
   ],
-  "references": [
-    {
-      "path": "../bidi"
-    },
-    {
-      "path": "../cdp"
-    },
-    {
-      "path": "../bidi-protocol"
-    },
-    {
-      "path": "../cdp-protocol"
-    }
-  ]
+  "references": []
 }

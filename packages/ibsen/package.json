@@ -1,22 +1,26 @@
 {
   "name": "ibsen",
   "type": "module",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "license": "MIT",
   "description": "High-level Effect-native browser automation",
-  "tags": [
-    "typescript",
-    "browser",
-    "cdp",
-    "bidi",
-    "automation"
-  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fiws/ibsen.git",
+    "directory": "packages/ibsen"
+  },
+  "homepage": "https://github.com/fiws/ibsen#readme",
+  "bugs": {
+    "url": "https://github.com/fiws/ibsen/issues"
+  },
   "keywords": [
     "typescript",
     "effect",
     "browser",
     "cdp",
     "bidi",
+    "webdriver-bidi",
+    "devtools-protocol",
     "chromium",
     "firefox",
     "tinybrowser",
@@ -27,6 +31,10 @@
     "./package.json": "./package.json",
     ".": "./src/index.ts",
     "./testing": "./src/testing/index.ts",
+    "./bidi": "./src/bidi/index.ts",
+    "./bidi-protocol": "./src/bidi-protocol/index.ts",
+    "./cdp": "./src/cdp/index.ts",
+    "./cdp-protocol": "./src/cdp-protocol/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./testing/internal/*": null,
@@ -39,9 +47,7 @@
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
-    "AGENTS.md",
-    "CLAUDE.md",
-    "ai-docs/**/*"
+    "THIRD_PARTY_NOTICES.md"
   ],
   "publishConfig": {
     "access": "public",
@@ -50,6 +56,10 @@
       "./package.json": "./package.json",
       ".": "./dist/index.js",
       "./testing": "./dist/testing/index.js",
+      "./bidi": "./dist/bidi/index.js",
+      "./bidi-protocol": "./dist/bidi-protocol/index.js",
+      "./cdp": "./dist/cdp/index.js",
+      "./cdp-protocol": "./dist/cdp-protocol/index.js",
       "./*": "./dist/*.js",
       "./internal/*": null,
       "./testing/internal/*": null,
@@ -58,16 +68,9 @@
     }
   },
   "scripts": {
-    "codegen": "effect-utils codegen",
-    "build": "tsc -b tsconfig.json && pnpm babel",
-    "babel": "babel dist --plugins annotate-pure-calls --out-dir dist --source-maps",
-    "check": "tsc -b tsconfig.json"
-  },
-  "dependencies": {
-    "@ibsen/bidi": "workspace:^",
-    "@ibsen/bidi-protocol": "workspace:^",
-    "@ibsen/cdp": "workspace:^",
-    "@ibsen/cdp-protocol": "workspace:^"
+    "build": "tsc -b tsconfig.json",
+    "check": "tsc -b tsconfig.json",
+    "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {
     "effect": "catalog:"

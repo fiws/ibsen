@@ -1,15 +1,15 @@
 /**
  * Demonstrates managed `BrowserPool` configuration (`withDefaultContext`,
  * `withPageSetup`, `withPage`), purely ambient CDP escape hatches
- * (`Chromium.send` with `@ibsen/cdp-protocol`), concurrent isolated pages,
+ * (`Chromium.send` with `ibsen/cdp-protocol`), concurrent isolated pages,
  * PDF rendering, and selective `BrowserError` recovery with `Effect.catchReason`.
  *
  * Run from the repository root:
  *   pnpm exec tsx --tsconfig tsconfig.tests.json packages/ibsen/examples/03-cdp-and-concurrent-pages.ts
  */
 import { Browser, BrowserPool, Chromium, Locator, Page } from "ibsen"
-import * as Emulation from "@ibsen/cdp-protocol/Emulation"
-import * as Performance from "@ibsen/cdp-protocol/Performance"
+import * as Emulation from "ibsen/cdp-protocol/Emulation"
+import * as Performance from "ibsen/cdp-protocol/Performance"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Schema } from "effect"
 

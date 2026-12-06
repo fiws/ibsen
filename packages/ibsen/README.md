@@ -235,11 +235,11 @@ You can also pass `url` inline to omit `Workbench.layer`, pass a `"<Component>/<
 - **Firefox**: Launches with WebDriver BiDi over a loopback WebSocket via `Firefox.layerLaunch` or `Firefox.layerPool`, or connects remotely via `Firefox.layerConnect` / `Firefox.layerWebSocket`. Because BiDi uses WebSockets, provide `Socket.layerWebSocketConstructorGlobal` from `effect/socket` alongside your platform layer.
 - **TinyBrowser**: Launches a scoped `tinybrowser daemon serve` process over WebDriver BiDi via `TinyBrowser.layerLaunch` or `TinyBrowser.layerPool`, or connects to an existing daemon via `TinyBrowser.layerConnect` / `TinyBrowser.layerWebSocket`. Provide `Socket.layerWebSocketConstructorGlobal` alongside your platform layer. To connect to a running TinyBrowser daemon over CDP instead, use `Chromium.layerConnect`.
 
-When you need a protocol command that isn't wrapped at a high level, drop down to `@ibsen/cdp-protocol` or `@ibsen/bidi-protocol` directly against the ambient frame:
+When you need a protocol command that isn't wrapped at a high level, drop down to `ibsen/cdp-protocol` or `ibsen/bidi-protocol` directly against the ambient frame:
 
 ```ts
 import { Chromium } from "ibsen"
-import * as Emulation from "@ibsen/cdp-protocol/Emulation"
+import * as Emulation from "ibsen/cdp-protocol/Emulation"
 
 const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
   timezoneId: "Asia/Tokyo"
@@ -279,12 +279,23 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 | `Dialogs`   | Dialog matchers and actions for test expectations                      |
 | `Workbench` | Mounts `effect/ui` `Case`s served by `DevToolsVite` as a `Play` cursor |
 
+### Protocol & client subpaths
+
+| Entrypoint             | Purpose                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `ibsen/cdp`            | Low-level Effect CDP client, flattened session multiplexer, discovery, and transports      |
+| `ibsen/cdp-protocol`   | Pre-generated Chrome DevTools Protocol domain types and command/event descriptors          |
+| `ibsen/bidi`           | Low-level Effect W3C WebDriver BiDi client and transport                                   |
+| `ibsen/bidi-protocol`  | Pre-generated W3C WebDriver BiDi and Permissions types and command/event descriptors       |
+
+Individual protocol domains can be imported directly for minimal bundle size (e.g., `ibsen/cdp-protocol/Page`, `ibsen/bidi-protocol/BrowsingContext`).
+
 ## Examples
 
-Runnable scripts live in [`examples/`](https://github.com/Effect-TS/effect/tree/main/packages/ibsen/examples) in the repository:
+Runnable scripts live in [`examples/`](https://github.com/fiws/ibsen/tree/main/packages/ibsen/examples) in the repository:
 
 - `01-locators-and-extraction.ts` — form interaction, `Schema`-validated extraction, and screenshots
 - `02-network-interception-and-events.ts` — route mocking with ambient services, dialog handling, and event expectations
 - `03-cdp-and-concurrent-pages.ts` — pooled concurrent pages, raw CDP commands, PDFs, and `BrowserError` recovery
 
-See [`examples/README.md`](https://github.com/Effect-TS/effect/blob/main/packages/ibsen/examples/README.md) for how to run them from the repository root.
+See [`examples/README.md`](https://github.com/fiws/ibsen/blob/main/packages/ibsen/examples/README.md) for how to run them from the repository root.

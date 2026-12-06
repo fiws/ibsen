@@ -1,5 +1,5 @@
 import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Page } from "ibsen"
-import * as CdpPage from "@ibsen/cdp-protocol/Page"
+import * as CdpPage from "ibsen/cdp-protocol/Page"
 import { assert, describe, it } from "@effect/vitest"
 import {
   ByteSize,

@@ -17,6 +17,8 @@ export interface GenerateOptions {
   readonly domains?: ReadonlyArray<string> | undefined
   /** File extension used in relative imports between generated modules. Defaults to `"js"`. */
   readonly importExtension?: "js" | "ts" | "none" | undefined
+  /** Module specifier used to import `Cdp` in generated modules. Defaults to `"ibsen/cdp/Cdp"`. */
+  readonly cdpImport?: string | undefined
   /** Whether to include domains, commands, events, and fields marked `experimental`. Defaults to `true`. */
   readonly includeExperimental?: boolean | undefined
   /** Whether to emit an `index.ts` barrel re-exporting the generated domains. Defaults to `true`. */
@@ -338,6 +340,7 @@ const generateDomainModule = (
     readonly typesToEmit: "all" | ReadonlySet<string>
     readonly includeExperimental: boolean
     readonly importExtension: "js" | "ts" | "none"
+    readonly cdpImport: string
   }
 ): GeneratedFile => {
   const domain = entry.domain
@@ -354,7 +357,7 @@ const generateDomainModule = (
 
   const needsCdpImport = commands.length > 0 || events.length > 0
   const CdpValue = needsCdpImport
-    ? Codegen.importNamespace("@ibsen/cdp/Cdp", "Cdp")
+    ? Codegen.importNamespace(options.cdpImport, "Cdp")
     : undefined
 
   // Track exact declaration names in this module so collisions are disambiguated deterministically.
@@ -565,6 +568,7 @@ export const generate = (
   Result.gen(function*() {
     const includeExperimental = options?.includeExperimental ?? true
     const importExtension = options?.importExtension ?? "js"
+    const cdpImport = options?.cdpImport ?? "ibsen/cdp/Cdp"
     const barrel = options?.barrel ?? true
 
     const index = yield* buildDomainIndex(specs)
@@ -579,7 +583,8 @@ export const generate = (
         full: plan.fullDomains.has(domainName),
         typesToEmit: plan.emittedTypes.get(domainName)!,
         includeExperimental,
-        importExtension
+        importExtension,
+        cdpImport
       }))
     }
 
