@@ -5,6 +5,7 @@ import * as Log from "@ibsen/bidi-protocol/Log"
 import * as Network from "@ibsen/bidi-protocol/Network"
 import * as Script from "@ibsen/bidi-protocol/Script"
 import type * as BidiClient from "@ibsen/bidi/BidiClient"
+import * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -211,16 +212,8 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ensureOpen
   })
 
-  const activeEventScopes = new Set<Scope.Closeable>()
-  const closeEventScopes: Effect.Effect<void> = Effect.suspend(() => {
-    if (activeEventScopes.size === 0) return Effect.void
-    const scopes = Array.from(activeEventScopes)
-    activeEventScopes.clear()
-    return Effect.forEach(scopes, (s) => Scope.close(s, Exit.void), {
-      concurrency: "unbounded",
-      discard: true
-    })
-  })
+  const eventScopes = InternalChannel.makeEventScopeTracker({ ensureOpen, isClosed: isPageClosed })
+  const closeEventScopes = eventScopes.closeAll
 
   const endChannels = (): void => {
     Deferred.doneUnsafe(closedDeferred, Exit.void)
@@ -874,7 +867,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
         : undefined,
       pageRanges: parsePageRanges(pdfOptions?.pageRanges),
       shrinkToFit: pdfOptions?.preferCSSPageSize !== undefined ? !pdfOptions.preferCSSPageSize : undefined
-    }).pipe(BidiErrors.mapBidiError)
+    }).pipe(
+      BidiErrors.mapBidiError,
+      BidiErrors.mapUnsupported("pdf", "WebDriver BiDi remote end does not support browsingContext.print")
+    )
     return yield* InternalEncoding.decodeBase64(res.data, "browsingContext.print")
   })
 
@@ -883,32 +879,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     mapStream: (stream: Stream.Stream<P, any>) => Stream.Stream<A, BrowserError.BrowserError>,
     requireOpen: boolean
   ): Effect.Effect<Stream.Stream<A, BrowserError.BrowserError>, BrowserError.BrowserError, Scope.Scope> =>
-    Effect.gen(function*() {
-      if (requireOpen) {
-        yield* ensureOpen
-      } else if (isPageClosed()) {
-        return Stream.empty
-      }
-      const callerScope = yield* Scope.Scope
-      const subScope = yield* Scope.fork(callerScope)
-      activeEventScopes.add(subScope)
-      yield* Scope.addFinalizer(
-        subScope,
-        Effect.sync(() => {
-          activeEventScopes.delete(subScope)
-        })
-      )
-      const stream = yield* acquire.pipe(
-        Scope.provide(subScope),
-        BidiErrors.mapBidiError,
-        Effect.onError(() => Scope.close(subScope, Exit.void))
-      )
-      if (isPageClosed()) {
-        yield* Scope.close(subScope, Exit.void)
-        return Stream.empty
-      }
-      return mapStream(stream)
-    })
+    eventScopes.subscribe(acquire.pipe(BidiErrors.mapBidiError), mapStream, requireOpen)
 
   const mapConsoleStream = (stream: Stream.Stream<Log.Entry, any>) =>
     stream.pipe(
@@ -1164,7 +1135,15 @@ export const makePage = Effect.fnUntraced(function*(options: {
     } catch (defect) {
       return Effect.logDebug("Ignoring malformed BiDi page event", { method: raw.method, defect })
     }
-  }).pipe(Effect.ignore, Effect.forkIn(subscriptionScope))
+  }).pipe(
+    Effect.onExit((exit) =>
+      Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+        ? Effect.void
+        : Effect.sync(endChannels).pipe(Effect.andThen(closeEventScopes))
+    ),
+    Effect.ignore,
+    Effect.forkIn(subscriptionScope)
+  )
 
   return {
     id: contextId,

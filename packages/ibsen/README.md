@@ -1,12 +1,12 @@
 # `ibsen`
 
-Effect-native browser automation and end-to-end testing for Chromium (CDP) and Firefox (WebDriver BiDi). It drives a local or remote browser directly (no Playwright or Puppeteer required) with `Scope`-managed lifecycles, reusable locators, and `Schema`-validated evaluation.
+Effect-native browser automation and end-to-end testing for Chromium (CDP), Firefox (WebDriver BiDi), and TinyBrowser (WebDriver BiDi). It drives a local or remote browser directly (no Playwright or Puppeteer required) with `Scope`-managed lifecycles, reusable locators, and `Schema`-validated evaluation.
 
 > This package is experimental and requires `effect`.
 
 ## Quick start
 
-Local launching works with an existing Chrome, Chromium, Edge, or Firefox installation and a platform layer such as `NodeServices.layer` from `@effect/platform-node`.
+Local launching works with an existing Chrome, Chromium, Edge, Firefox, or TinyBrowser installation and a platform layer such as `NodeServices.layer` from `@effect/platform-node`.
 
 ```ts
 import { Browser, Chromium, Locator, Page } from "ibsen"
@@ -43,7 +43,7 @@ const program = Effect.gen(function*() {
 NodeRuntime.runMain(program)
 ```
 
-Executables are discovered automatically from standard OS paths. Override discovery with `executablePath`, `channel`, or environment variables (`CHROME_PATH`, `CHROMIUM_PATH`, `GOOGLE_CHROME_BIN` for Chromium; `FIREFOX_PATH`, `FIREFOX_BIN` for Firefox).
+Executables are discovered automatically from standard OS paths. Override discovery with `executablePath`, `channel`, or environment variables (`CHROME_PATH`, `CHROMIUM_PATH`, `GOOGLE_CHROME_BIN` for Chromium; `FIREFOX_PATH`, `FIREFOX_BIN` for Firefox; `TINYBROWSER_PATH`, `TINYBROWSER_BINARY`, `TINYBROWSER_BIN` for TinyBrowser).
 
 ## How it works
 
@@ -134,7 +134,7 @@ const statusBanner = Locator.role("status")
 
 const CreateOrder = Network.define("CreateOrder", {
   method: "POST",
-  url: "**/api/orders",
+  url: "/api/orders",
   body: Schema.Struct({ quantity: Schema.Int }),
   response: Schema.Struct({ orderId: Schema.String })
 })
@@ -142,7 +142,10 @@ const CreateOrder = Network.define("CreateOrder", {
 const SummarySchema = Schema.Struct({ items: Schema.Int, status: Schema.String })
 
 const poolLayer = Chromium.layerPool({ min: 1, max: 1, maxPagesPerBrowser: 16 }).pipe(
-  BrowserPool.withDefaultContext({ viewport: { width: 1280, height: 800 } }),
+  BrowserPool.withDefaultContext({
+    baseUrl: "http://localhost:3000",
+    viewport: { width: 1280, height: 800 }
+  }),
   Layer.provide(NodeServices.layer)
 )
 
@@ -150,7 +153,7 @@ layer(poolLayer, { excludeTestServices: true, concurrent: true })("orders", (it)
   it.effect("submits an order after confirmation", () =>
     Effect.gen(function*() {
       const play = yield* Play.open({
-        url: "http://localhost:3000/checkout",
+        url: "/checkout",
         timeout: "5 seconds",
         hold: [CreateOrder],
         failOnPageError: true
@@ -167,7 +170,7 @@ layer(poolLayer, { excludeTestServices: true, concurrent: true })("orders", (it)
       const req = yield* play.network.expectExact(CreateOrder)
       assert.strictEqual(req.body.quantity, 1)
 
-      yield* play.network.fulfillJson(CreateOrder, { orderId: "ord_123" })
+      yield* play.network.fulfillJson(req, { orderId: "ord_123" })
 
       yield* play.expect.all(
         play.expect(statusBanner).toHaveText("Order ord_123 confirmed"),
@@ -188,7 +191,14 @@ layer(poolLayer, { excludeTestServices: true, concurrent: true })("orders", (it)
 })
 ```
 
-When a test finishes cleanly, `Play` verifies that no held network request was left unresolved (unless marked with `play.network.keepPending`), no expected dialog went unconsumed, and no fatal page or console error occurred. If the test already failed, those checks are skipped so the original error isn't masked.
+When a test finishes cleanly, `Play` verifies that no held network request was left unresolved across any page (unless marked with `play.network.keepPending`), no expected dialog went unconsumed, and no fatal page or console error occurred. If the test already failed, those checks are skipped so the original error isn't masked, and `onFailure` hooks receive a `FailureContext` with pre-release snapshots of `pendingRequests`, `pageErrors`, and `consoleErrors`.
+
+Key behaviors in `ibsen/testing`:
+
+- **Relative URLs with native pushdown.** Relative string `url` patterns in `Network.define` (such as `"/api/orders"` or `"/api/orders/*"`) resolve against the context's `baseUrl` when attached via `hold` or `record`, preserving glob syntax (`*`, `?`, `{a,b}`) and native `urlPattern` pushdown (prefer them over `"**"` prefixes, which disable native pushdown).
+- **Exact `HeldRequest` handles.** `play.network.expect` and single-definition `play.network.expectExact` return a `HeldRequest` handle; pass it to `resolve`, `fulfillJson`, or `keepPending` to target that exact in-flight request (including out-of-order concurrent responses) without re-decoding its body schema.
+- **Page-scoped network and `keepPending`.** Cursor `play.network` operations (`hold` and `record`) are scoped to the cursor's page across `inPopup`, `inTab`, and `asPersona` (while an explicit `HeldRequest` can still be settled from another cursor of the same `Play`). Requests marked `keepPending` are excluded from `expectExact` and `expectNone` by default (pass `{ includeKept: true }` to include them).
+- **Effectful `poll` assertions.** `Expect.poll` and `play.expect.poll` accept synchronous (`boolean | void`) or `Effect`-returning `check` callbacks and reject `Promise`s at compile time and runtime.
 
 ### Testing `effect/ui` cases (`Workbench`)
 
@@ -222,7 +232,8 @@ You can also pass `url` inline to omit `Workbench.layer`, pass a `"<Component>/<
 ## Browsers and raw protocol access
 
 - **Chromium**: Launches over `--remote-debugging-pipe` (no open TCP port or WebSocket needed) via `Chromium.layerLaunch` or `Chromium.layerPool`. Connect to remote instances with `Chromium.layerWebSocket` or `Chromium.layerConnect` (supports HTTP `/json/version` discovery).
-- **Firefox**: Launches with WebDriver BiDi over a loopback WebSocket via `Firefox.layerLaunch` or `Firefox.layerPool`, or connects remotely via `Firefox.layerWebSocket`. Because BiDi uses WebSockets, provide `Socket.layerWebSocketConstructorGlobal` from `effect/socket` alongside your platform layer.
+- **Firefox**: Launches with WebDriver BiDi over a loopback WebSocket via `Firefox.layerLaunch` or `Firefox.layerPool`, or connects remotely via `Firefox.layerConnect` / `Firefox.layerWebSocket`. Because BiDi uses WebSockets, provide `Socket.layerWebSocketConstructorGlobal` from `effect/socket` alongside your platform layer.
+- **TinyBrowser**: Launches a scoped `tinybrowser daemon serve` process over WebDriver BiDi via `TinyBrowser.layerLaunch` or `TinyBrowser.layerPool`, or connects to an existing daemon via `TinyBrowser.layerConnect` / `TinyBrowser.layerWebSocket`. Provide `Socket.layerWebSocketConstructorGlobal` alongside your platform layer. To connect to a running TinyBrowser daemon over CDP instead, use `Chromium.layerConnect`.
 
 When you need a protocol command that isn't wrapped at a high level, drop down to `@ibsen/cdp-protocol` or `@ibsen/bidi-protocol` directly against the ambient frame:
 
@@ -235,36 +246,36 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 })
 ```
 
-`Firefox.send` works the same way for WebDriver BiDi commands. Both modules also expose accessors for the underlying client and frame session/context.
+`Firefox.send` and `TinyBrowser.send` work the same way for WebDriver BiDi commands. All three modules also expose accessors for the underlying client (`cdp` / `bidi`) and frame session/context (`cdpSession` / `bidiContext`).
 
 ## Modules
 
 ### `ibsen`
 
-| Module                 | Purpose                                                                   |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `Browser`              | Browser service, default timeouts, and multi-persona sessions             |
-| `BrowserContext`       | Isolated incognito contexts, cookies, storage state, and init scripts     |
-| `BrowserPool`          | Bounded pools of browsers and isolated concurrent pages                   |
-| `Page`                 | Tabs, navigation, screenshots, PDFs, events, popups, and named tabs       |
-| `Frame`                | Document evaluation and scoping into nested iframes                       |
-| `Locator`              | Auto-waiting element selectors, actions, queries, and element screenshots |
-| `Intercept`            | Declarative network routing, mocking, blocking, and header/response edits |
-| `Dialog`               | Handlers for `alert`, `confirm`, `prompt`, and `beforeunload` dialogs     |
-| `Clock`                | Fake and paused browser clocks                                            |
-| `Download`             | Capturing and saving file downloads                                       |
-| `FileChooser`          | Supplying files to native file chooser dialogs                            |
-| `Keyboard` / `Mouse`   | Low-level keyboard and pointer input                                      |
-| `Chromium` / `Firefox` | Launchers, remote connectors, pools, and raw CDP/BiDi commands            |
-| `BrowserError`         | Structured error wrapper and typed failure reasons                        |
+| Module                                 | Purpose                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| `Browser`                              | Browser service, default timeouts, and multi-persona sessions             |
+| `BrowserClock`                         | Fake and paused browser clocks                                            |
+| `BrowserContext`                       | Isolated incognito contexts, cookies, storage state, and init scripts     |
+| `BrowserPool`                          | Bounded pools of browsers and isolated concurrent pages                   |
+| `Page`                                 | Tabs, navigation, screenshots, PDFs, events, popups, and named tabs       |
+| `Frame`                                | Document evaluation and scoping into nested iframes                       |
+| `Locator`                              | Auto-waiting element selectors, actions, queries, and element screenshots |
+| `Intercept`                            | Declarative network routing, mocking, blocking, and header/response edits |
+| `Dialog`                               | Handlers for `alert`, `confirm`, `prompt`, and `beforeunload` dialogs     |
+| `Download`                             | Capturing and saving file downloads                                       |
+| `FileChooser`                          | Supplying files to native file chooser dialogs                            |
+| `Keyboard` / `Mouse`                   | Low-level keyboard and pointer input                                      |
+| `Chromium` / `Firefox` / `TinyBrowser` | Launchers, remote connectors, pools, and raw CDP/BiDi commands            |
+| `BrowserError`                         | Structured error wrapper and typed failure reasons                        |
 
 ### `ibsen/testing`
 
 | Module      | Purpose                                                                |
 | ----------- | ---------------------------------------------------------------------- |
-| `Play`      | Scoped test cursor with recorded transcripts and end-of-scope checks   |
-| `Expect`    | Standalone auto-retrying web assertions                                |
-| `Network`   | `Schema`-typed request definitions for holding and recording traffic   |
+| `Play`      | Scoped test cursor with transcripts, failure snapshots, and end-checks |
+| `Expect`    | Standalone auto-retrying web assertions and `Effect`-aware `poll`      |
+| `Network`   | `Schema`-typed request definitions and `HeldRequest` handles           |
 | `Dialogs`   | Dialog matchers and actions for test expectations                      |
 | `Workbench` | Mounts `effect/ui` `Case`s served by `DevToolsVite` as a `Play` cursor |
 

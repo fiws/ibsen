@@ -1,6 +1,6 @@
 import { BrowserError, Chromium, Firefox } from "ibsen"
 import { assert } from "@effect/vitest"
-import { type Cause, type Duration, Effect, Layer, Queue, Ref, Sink, Stream } from "effect"
+import { Cause, type Duration, Effect, Layer, Queue, Ref, Sink, Stream } from "effect"
 import { BidiClient, type BidiError, BidiTransport } from "@ibsen/bidi"
 import { CdpClient, type CdpError, CdpTransport } from "@ibsen/cdp"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
@@ -212,6 +212,7 @@ export const makeControllableCdpBrowser = Effect.fnUntraced(function*(
     transport,
     pushEvent,
     pushRaw,
+    failTransport: (error: CdpError.CdpError) => Queue.failCauseUnsafe(incoming, Cause.fail(error)),
     sentCommands: Ref.get(sent),
     sessionForTarget: (targetId: string) => sessionsByTarget.get(targetId)
   }
@@ -380,6 +381,7 @@ export const makeControllableBidiBrowser = Effect.fnUntraced(function*(
     sentCommands: Effect.sync((): ReadonlyArray<SentBidiCommand> => sent.slice()),
     pushEvent,
     pushRaw,
+    failTransport: (error: BidiError.BidiError) => Queue.failCauseUnsafe(incoming, Cause.fail(error)),
     transport
   }
 })

@@ -1,15 +1,16 @@
 import * as CdpBrowser from "@ibsen/cdp-protocol/Browser"
 import * as Target from "@ibsen/cdp-protocol/Target"
+import * as Cause from "effect/Cause"
 import * as CdpClient from "@ibsen/cdp/CdpClient"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import type * as FileSystem from "effect/FileSystem"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import type * as Browser from "../../Browser.ts"
 import type * as BrowserContext from "../../BrowserContext.ts"
 import * as BrowserError from "../../BrowserError.ts"
-import type * as Page from "../../Page.ts"
 import * as InternalDownloads from "../downloads.ts"
 import * as InternalDrivers from "../drivers.ts"
 import * as InternalErrors from "../errors.ts"
@@ -29,12 +30,6 @@ const MAX_PENDING_DOWNLOAD_PROGRESS = 128
 interface BufferedDownloadProgress {
   readonly state: "completed" | "canceled"
   readonly filePath?: string | undefined
-}
-
-interface BrowserConfig {
-  readonly defaultContext: BrowserContext.ContextOptions | undefined
-  readonly contextSetups: ReadonlyArray<InternalDrivers.ContextSetupEffect>
-  readonly pageSetups: ReadonlyArray<InternalDrivers.PageSetupEffect>
 }
 
 /** @internal */
@@ -76,19 +71,19 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
   }
 
   let closed = false
-  yield* Scope.addFinalizer(
-    browserScope,
-    Effect.sync(() => {
-      closed = true
-      for (const handle of activeContexts.values()) {
-        handle.endChannels()
-      }
-      downloadDirs.clear()
-      pendingDownloadGuids.clear()
-      pendingDownloadProgress.clear()
-      downloadTracker.closeBrowser()
-    })
-  )
+  let defaultBrowserContextId: string | undefined = undefined
+  const markClosed = (): void => {
+    if (closed) return
+    closed = true
+    for (const handle of activeContexts.values()) {
+      handle.endChannels()
+    }
+    downloadDirs.clear()
+    pendingDownloadGuids.clear()
+    pendingDownloadProgress.clear()
+    downloadTracker.closeBrowser()
+  }
+  yield* Scope.addFinalizer(browserScope, Effect.sync(markClosed))
 
   const ensureOpen: Effect.Effect<void, BrowserError.BrowserError> = Effect.suspend(() =>
     closed
@@ -150,12 +145,13 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     }
   })
 
-  const buildBrowserHandle = (config: BrowserConfig, isBase: boolean): Browser.Browser => {
-    let selfBrowser!: Browser.Browser
-
-    const newContext = (
-      contextOptions?: BrowserContext.ContextOptions | undefined
-    ): Effect.Effect<BrowserContext.BrowserContext, BrowserError.BrowserError, Scope.Scope> =>
+  baseBrowser = InternalProtos.makeBrowserView({
+    version,
+    defaultContext: defaultHandle.context,
+    contexts,
+    contextInfos,
+    cdpClient: cdp,
+    createContext: (selfBrowser, config, contextOptions) =>
       InternalLifecycle.isolateScope(
         Effect.gen(function*() {
           yield* ensureOpen
@@ -248,68 +244,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
           return handle.context
         })
       )
-
-    const newPage = (
-      contextOptions?: BrowserContext.ContextOptions | undefined
-    ): Effect.Effect<Page.Page, BrowserError.BrowserError, Scope.Scope> =>
-      InternalLifecycle.isolateScope(
-        Effect.flatMap(newContext(contextOptions), (ctx) => InternalDrivers.getContextDriver(ctx).newPage)
-      )
-
-    const defaultContext = isBase && config.pageSetups.length === 0
-      ? defaultHandle.context
-      : InternalProtos.wrapContextHandle(defaultHandle.context, {
-        getBrowser: () => selfBrowser,
-        pageSetups: config.pageSetups
-      })
-
-    const driver: InternalDrivers.BrowserDriver = {
-      version,
-      defaultContext,
-      contexts,
-      contextInfos,
-      newContext,
-      newPage,
-      withDefaultContext: (defaults) =>
-        buildBrowserHandle(
-          {
-            ...config,
-            defaultContext: InternalDrivers.mergeContextOptions(config.defaultContext, defaults)
-          },
-          false
-        ),
-      withContextSetup: (setup) =>
-        buildBrowserHandle(
-          {
-            ...config,
-            contextSetups: [...config.contextSetups, setup]
-          },
-          false
-        ),
-      withPageSetup: (setup) =>
-        buildBrowserHandle(
-          {
-            ...config,
-            pageSetups: [...config.pageSetups, setup]
-          },
-          false
-        ),
-      cdpClient: cdp
-    }
-
-    selfBrowser = InternalProtos.makeBrowserHandle(driver)
-
-    return selfBrowser
-  }
-
-  baseBrowser = buildBrowserHandle(
-    {
-      defaultContext: undefined,
-      contextSetups: [],
-      pageSetups: []
-    },
-    true
-  )
+  })
 
   activeContexts.set(undefined, defaultHandle)
 
@@ -485,9 +420,19 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
           if (info === undefined || typeof info.targetId !== "string") return Effect.void
           destroyedTargets.delete(info.targetId)
           if (info.type !== "page" || info.openerId === undefined) return Effect.void
-          const ctxHandle = info.browserContextId !== undefined
+          let ctxHandle = info.browserContextId !== undefined
             ? activeContexts.get(info.browserContextId)
             : defaultHandle
+          if (
+            ctxHandle === undefined &&
+            info.browserContextId !== undefined &&
+            (info.browserContextId === defaultBrowserContextId ||
+              defaultHandle.findPageByFrameId(info.openerId) !== undefined ||
+              (info.openerFrameId !== undefined && defaultHandle.findPageByFrameId(info.openerFrameId) !== undefined))
+          ) {
+            defaultBrowserContextId = info.browserContextId
+            ctxHandle = defaultHandle
+          }
           if (ctxHandle === undefined) return Effect.void
           recordPopupOpener(info.targetId, info.openerId)
           return ctxHandle.attachPopupTarget(info.targetId, info.openerId, info.openerFrameId).pipe(
@@ -541,7 +486,13 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     } catch (defect) {
       return Effect.logDebug("Ignoring malformed CDP browser event", { method: raw.method, defect })
     }
-  }).pipe(Effect.ignore, Effect.forkIn(browserScope))
+  }).pipe(
+    Effect.onExit((exit) =>
+      Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? Effect.void : Effect.sync(markClosed)
+    ),
+    Effect.ignore,
+    Effect.forkIn(browserScope)
+  )
 
   return baseBrowser
 })

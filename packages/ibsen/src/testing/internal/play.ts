@@ -9,10 +9,10 @@ import * as Pipeable from "effect/Pipeable"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as Browser from "../../Browser.ts"
+import * as BrowserClock from "../../BrowserClock.ts"
 import * as BrowserContext from "../../BrowserContext.ts"
 import * as BrowserError from "../../BrowserError.ts"
 import * as BrowserPool from "../../BrowserPool.ts"
-import * as Clock from "../../Clock.ts"
 import * as Dialog from "../../Dialog.ts"
 import * as Frame from "../../Frame.ts"
 import * as Intercept from "../../Intercept.ts"
@@ -61,6 +61,12 @@ const toConsoleError = (msg: Page.ConsoleMessage): BrowserError.BrowserError =>
     })
   )
 
+const snapshotDiagnostics = (rt: Runtime.PlayRuntime) => ({
+  pendingRequests: rt.network.getPending().map(Runtime.formatHeldRequest),
+  pageErrors: rt.getPageErrors().map((e) => e.message),
+  consoleErrors: rt.getConsoleErrors().map((e) => e.text)
+})
+
 const buildPlayError = (
   errorFactory: PlayErrorFactory,
   rt: Runtime.PlayRuntime,
@@ -72,11 +78,19 @@ const buildPlayError = (
     stepIndex,
     stepLabel,
     transcript: rt.getTranscript(),
-    pendingRequests: rt.network.getPending().map(Runtime.formatHeldRequest),
-    pageErrors: rt.getPageErrors().map((e) => e.message),
-    consoleErrors: rt.getConsoleErrors().map((e) => e.text),
+    ...snapshotDiagnostics(rt),
     cause
   })
+
+const toFailureHookContext = (playError: Play.PlayError): Runtime.FailureHookContext => ({
+  stepIndex: playError.stepIndex,
+  stepLabel: playError.stepLabel,
+  transcript: playError.transcript,
+  pendingRequests: playError.pendingRequests,
+  pageErrors: playError.pageErrors,
+  consoleErrors: playError.consoleErrors,
+  error: playError.cause
+})
 
 const makePlayRuntime = Effect.fnUntraced(function*(
   resourceScope: Scope.Scope,
@@ -348,7 +362,7 @@ const applySetupAndNavigate = Effect.fnUntraced(function*<RRoutes, RDialogs, RFa
     }
 
     if (options.clock !== undefined && options.clock !== false) {
-      yield* Clock.install(InternalClock.normalizeClockOption(options.clock)).pipe(
+      yield* BrowserClock.install(InternalClock.normalizeClockOption(options.clock)).pipe(
         Effect.provideService(Page.Page, page),
         Scope.provide(rt.scope)
       )
@@ -454,12 +468,7 @@ const checkEndOfPlay = (
     const playError = Runtime.pinStack(buildPlayError(errorFactory, rt, stepIndex, label, error), site)
     return {
       playError,
-      hookContext: {
-        stepIndex,
-        stepLabel: label,
-        transcript: rt.getTranscript(),
-        error
-      }
+      hookContext: toFailureHookContext(playError)
     }
   }
 
@@ -522,51 +531,51 @@ const makePlayClock = (
   const clock: Play.PlayClock = {
     install: (options) => {
       const site = Runtime.callSite(clock.install)
-      return runStep(Clock.install(options).pipe(Scope.provide(rt.scope)), undefined, site)
+      return runStep(BrowserClock.install(options).pipe(Scope.provide(rt.scope)), undefined, site)
     },
     adjust: (duration) => {
       const site = Runtime.callSite(clock.adjust)
-      return runStep(Clock.adjust(duration), undefined, site)
+      return runStep(BrowserClock.adjust(duration), undefined, site)
     },
     fastForward: (duration) => {
       const site = Runtime.callSite(clock.fastForward)
-      return runStep(Clock.fastForward(duration), undefined, site)
+      return runStep(BrowserClock.fastForward(duration), undefined, site)
     },
     setTime: (time) => {
       const site = Runtime.callSite(clock.setTime)
-      return runStep(Clock.setTime(time), undefined, site)
+      return runStep(BrowserClock.setTime(time), undefined, site)
     },
     pause: () => {
       const site = Runtime.callSite(clock.pause)
-      return runStep(Clock.pause, undefined, site)
+      return runStep(BrowserClock.pause, undefined, site)
     },
     pauseAt: (time) => {
       const site = Runtime.callSite(clock.pauseAt)
-      return runStep(Clock.pauseAt(time), undefined, site)
+      return runStep(BrowserClock.pauseAt(time), undefined, site)
     },
     resume: () => {
       const site = Runtime.callSite(clock.resume)
-      return runStep(Clock.resume, undefined, site)
+      return runStep(BrowserClock.resume, undefined, site)
     },
     setSystemTime: (time) => {
       const site = Runtime.callSite(clock.setSystemTime)
-      return runStep(Clock.setSystemTime(time), undefined, site)
+      return runStep(BrowserClock.setSystemTime(time), undefined, site)
     },
     setFixedTime: (time) => {
       const site = Runtime.callSite(clock.setFixedTime)
-      return runStep(Clock.setFixedTime(time), undefined, site)
+      return runStep(BrowserClock.setFixedTime(time), undefined, site)
     },
     currentTimeMillis: () => {
       const site = Runtime.callSite(clock.currentTimeMillis)
-      return runStep(Clock.currentTimeMillis, "Clock.currentTimeMillis", site)
+      return runStep(BrowserClock.currentTimeMillis, "BrowserClock.currentTimeMillis", site)
     },
     state: () => {
       const site = Runtime.callSite(clock.state)
-      return runStep(Clock.state, "Clock.state", site)
+      return runStep(BrowserClock.state, "BrowserClock.state", site)
     },
     isInstalled: () => {
       const site = Runtime.callSite(clock.isInstalled)
-      return runStep(Clock.isInstalled, "Clock.isInstalled", site)
+      return runStep(BrowserClock.isInstalled, "BrowserClock.isInstalled", site)
     }
   }
   return clock
@@ -609,12 +618,7 @@ const makeCursor = (
       )
       rt.setLastFailure({
         playError,
-        hookContext: {
-          stepIndex,
-          stepLabel,
-          transcript: rt.getTranscript(),
-          error
-        },
+        hookContext: toFailureHookContext(playError),
         activeTimeout: timeoutCell.value
       })
       return Effect.fail(playError)
@@ -781,10 +785,38 @@ const makeCursor = (
       return exit.value
     })
 
-  const network = makePlayNetwork(runStep, rt)
+  const network = makePlayNetwork(runStep, rt, page)
   const dialogs = makePlayDialogs(runStep, rt)
   const expect = makePlayExpect(runStep, bindAssertion, rt)
   const clock = makePlayClock(runStep, rt)
+
+  const step = <Args extends ReadonlyArray<any>, A, E, R>(
+    fn: (...args: Args) => Effect.Effect<A, E, R>
+  ) => {
+    const wrapped = (...args: Args) => runStep(fn(...args), undefined, Runtime.callSite(wrapped))
+    return wrapped
+  }
+
+  const checkScopedPending = (
+    nestedPrefix: string,
+    site: Error,
+    scopeLabel: string,
+    predicate: (entry: Runtime.HeldRequestEntry) => boolean
+  ): Effect.Effect<void, Play.PlayError> => {
+    const unkept = rt.network.getUnkeptPending(predicate)
+    if (unkept.length === 0) return Effect.void
+    return failStep(
+      rt.nextStepIndex(),
+      `${nestedPrefix} end-check (network)`,
+      0,
+      new Expect.AssertionError({
+        assertion: "Network.hold",
+        expected: `all held network requests on ${scopeLabel} to be resolved or marked keepPending before exit`,
+        actual: `${unkept.length} unresolved: ${formatEntries(unkept)}`
+      }),
+      site
+    )
+  }
 
   const cursor: Play.Play = {
     [errorFactory.playTypeId]: errorFactory.playTypeId,
@@ -874,70 +906,19 @@ const makeCursor = (
       return runStep(Locator.click(locator, options), undefined, site)
     },
 
-    dblclick(locator, options) {
-      const site = Runtime.callSite(cursor.dblclick)
-      return runStep(Locator.dblclick(locator, options), undefined, site)
-    },
-
-    hover(locator, options) {
-      const site = Runtime.callSite(cursor.hover)
-      return runStep(Locator.hover(locator, options), undefined, site)
-    },
-
-    focus(locator) {
-      const site = Runtime.callSite(cursor.focus)
-      return runStep(Locator.focus(locator), undefined, site)
-    },
-
-    blur(locator) {
-      const site = Runtime.callSite(cursor.blur)
-      return runStep(Locator.blur(locator), undefined, site)
-    },
-
-    fill(locator, value, options) {
-      const site = Runtime.callSite(cursor.fill)
-      return runStep(Locator.fill(locator, value, options), undefined, site)
-    },
-
-    clear(locator, options) {
-      const site = Runtime.callSite(cursor.clear)
-      return runStep(Locator.clear(locator, options), undefined, site)
-    },
-
-    press(locator, key, options) {
-      const site = Runtime.callSite(cursor.press)
-      return runStep(Locator.press(locator, key, options), undefined, site)
-    },
-
-    pressSequentially(locator, textValue, options) {
-      const site = Runtime.callSite(cursor.pressSequentially)
-      return runStep(Locator.pressSequentially(locator, textValue, options), undefined, site)
-    },
-
-    check(locator, options) {
-      const site = Runtime.callSite(cursor.check)
-      return runStep(Locator.check(locator, options), undefined, site)
-    },
-
-    uncheck(locator, options) {
-      const site = Runtime.callSite(cursor.uncheck)
-      return runStep(Locator.uncheck(locator, options), undefined, site)
-    },
-
-    selectOption(locator, values) {
-      const site = Runtime.callSite(cursor.selectOption)
-      return runStep(Locator.selectOption(locator, values), undefined, site)
-    },
-
-    setInputFiles(locator, files) {
-      const site = Runtime.callSite(cursor.setInputFiles)
-      return runStep(Locator.setInputFiles(locator, files), undefined, site)
-    },
-
-    scrollIntoViewIfNeeded(locator) {
-      const site = Runtime.callSite(cursor.scrollIntoViewIfNeeded)
-      return runStep(Locator.scrollIntoViewIfNeeded(locator), undefined, site)
-    },
+    dblclick: step((locator, options) => Locator.dblclick(locator, options)),
+    hover: step((locator, options) => Locator.hover(locator, options)),
+    focus: step((locator) => Locator.focus(locator)),
+    blur: step((locator) => Locator.blur(locator)),
+    fill: step((locator, value, options) => Locator.fill(locator, value, options)),
+    clear: step((locator, options) => Locator.clear(locator, options)),
+    press: step((locator, key, options) => Locator.press(locator, key, options)),
+    pressSequentially: step((locator, textValue, options) => Locator.pressSequentially(locator, textValue, options)),
+    check: step((locator, options) => Locator.check(locator, options)),
+    uncheck: step((locator, options) => Locator.uncheck(locator, options)),
+    selectOption: step((locator, values) => Locator.selectOption(locator, values)),
+    setInputFiles: step((locator, files) => Locator.setInputFiles(locator, files)),
+    scrollIntoViewIfNeeded: step((locator) => Locator.scrollIntoViewIfNeeded(locator)),
 
     withinFrame(iframe, f) {
       const site = Runtime.callSite(cursor.withinFrame)
@@ -976,21 +957,7 @@ const makeCursor = (
                 errorFactory
               )
               const result = yield* f(child)
-              const unkept = rt.network.getUnkeptPending((entry) => entry.page === popupPage)
-              if (unkept.length > 0) {
-                return yield* failStep(
-                  rt.nextStepIndex(),
-                  `${nestedPrefix} end-check (network)`,
-                  0,
-                  new Expect.AssertionError({
-                    assertion: "Network.hold",
-                    expected:
-                      "all held network requests on popup page to be resolved or marked keepPending before exit",
-                    actual: `${unkept.length} unresolved: ${formatEntries(unkept)}`
-                  }),
-                  site
-                )
-              }
+              yield* checkScopedPending(nestedPrefix, site, "popup page", (entry) => entry.page === popupPage)
               return result
             })
           )
@@ -1017,20 +984,7 @@ const makeCursor = (
                   { tabs, scope: tabsScope, openedTabPages }
                 )
                 const result = yield* f(tabbed)
-                const unkept = rt.network.getUnkeptPending((entry) => openedTabPages.has(entry.page))
-                if (unkept.length > 0) {
-                  return yield* failStep(
-                    rt.nextStepIndex(),
-                    `${nestedPrefix} end-check (network)`,
-                    0,
-                    new Expect.AssertionError({
-                      assertion: "Network.hold",
-                      expected: "all held network requests on tabs to be resolved or marked keepPending before exit",
-                      actual: `${unkept.length} unresolved: ${formatEntries(unkept)}`
-                    }),
-                    site
-                  )
-                }
+                yield* checkScopedPending(nestedPrefix, site, "tabs", (entry) => openedTabPages.has(entry.page))
                 return result
               })
             )
@@ -1049,7 +1003,7 @@ const makeCursor = (
         ? `withClock(${InternalClock.formatTimeInput(clockOptions.time)})`
         : "withClock"
       return runScopedBlock(label, site, (nestedPrefix, markEntered) =>
-        Clock.withClock(
+        BrowserClock.withClock(
           Effect.suspend(() => {
             markEntered()
             const child = makeCursor(rt, page, frame, timeoutCell, nestedPrefix, errorFactory)
@@ -1093,7 +1047,7 @@ const makeCursor = (
             return yield* f(child)
           }),
           name
-        ) as any)
+        ) as any) as any
     }
   }
 
@@ -1127,12 +1081,7 @@ const makeTabbedCursor = (
       const playError = Runtime.pinStack(buildPlayError(errorFactory, rt, stepIndex, stepLabel, error), site)
       rt.setLastFailure({
         playError,
-        hookContext: {
-          stepIndex,
-          stepLabel,
-          transcript: rt.getTranscript(),
-          error
-        },
+        hookContext: toFailureHookContext(playError),
         activeTimeout: timeoutCell.value
       })
       return Effect.fail(playError)
@@ -1286,27 +1235,29 @@ const initPlayOnPage = <RRoutes, RDialogs, RFailure>(
           return
         }
 
-        yield* rt.network.releaseAll
-        if (!Cause.hasInterruptsOnly(exit.cause)) {
-          const squashed = Cause.squash(exit.cause)
-          const last = rt.getLastFailure()
-          if (last !== undefined && last.playError === squashed) {
-            yield* rt.runFailureHooks(last.hookContext, last.activeTimeout).pipe(
-              Effect.provideService(Page.Page, page)
-            )
-          } else {
-            const transcript = rt.getTranscript()
-            yield* rt.runFailureHooks(
-              {
-                stepIndex: rt.nextStepIndex(),
-                stepLabel: "test body",
-                transcript,
-                error: squashed
-              },
-              rootTimeoutCell.value
-            ).pipe(Effect.provideService(Page.Page, page))
-          }
+        if (Cause.hasInterruptsOnly(exit.cause)) {
+          yield* rt.network.releaseAll
+          return
         }
+
+        const squashed = Cause.squash(exit.cause)
+        const last = rt.getLastFailure()
+        const isLastFailure = last !== undefined && last.playError === squashed
+        const hookContext: Runtime.FailureHookContext = isLastFailure
+          ? last.hookContext
+          : {
+            stepIndex: rt.nextStepIndex(),
+            stepLabel: "test body",
+            transcript: rt.getTranscript(),
+            ...snapshotDiagnostics(rt),
+            error: squashed
+          }
+        const hookTimeout = isLastFailure ? last.activeTimeout : rootTimeoutCell.value
+
+        yield* rt.network.releaseAll
+        yield* rt.runFailureHooks(hookContext, hookTimeout).pipe(
+          Effect.provideService(Page.Page, page)
+        )
       }))
 
     const cursor = makeCursor(rt, page, frame, rootTimeoutCell, undefined, errorFactory)

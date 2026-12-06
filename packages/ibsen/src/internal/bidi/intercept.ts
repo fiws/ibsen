@@ -1,6 +1,7 @@
 import type * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import * as Network from "@ibsen/bidi-protocol/Network"
 import type * as BidiClient from "@ibsen/bidi/BidiClient"
+import type * as BidiError from "@ibsen/bidi/BidiError"
 import * as Effect from "effect/Effect"
 import * as Base64 from "effect/encoding/Base64"
 import * as Exit from "effect/Exit"
@@ -37,15 +38,31 @@ export const bytesValueToUint8Array = (
 export const headersFromBidi = (entries: ReadonlyArray<Network.Header>): Headers.Headers =>
   Headers.fromInput(entries.map((entry) => [entry.name, bytesValueToString(entry.value)] as const))
 
-/** @internal */
-export const headersToBidi = (input: Page.HeadersInput | undefined): ReadonlyArray<Network.Header> | undefined => {
-  if (input === undefined) return undefined
-  const headers = InternalEncoding.headersFromInput(input)
-  return Object.entries(headers).map(([name, value]) => ({
+const entriesToBidi = (entries: ReadonlyArray<InternalEncoding.HeaderEntry>): ReadonlyArray<Network.Header> =>
+  entries.map(([name, value]) => ({
     name,
     value: { type: "string" as const, value }
   }))
-}
+
+/** @internal */
+export const headersToBidi = (input: Page.HeadersInput | undefined): ReadonlyArray<Network.Header> | undefined =>
+  input === undefined ? undefined : entriesToBidi(InternalEncoding.headerEntriesFromInput(input))
+
+const catchOrContinue = (
+  method: string,
+  requestId: Network.Request,
+  fallback?: Effect.Effect<void> | undefined
+) =>
+(error: BidiError.BidiError): Effect.Effect<void> =>
+  Effect.logDebug(`BiDi ${method} failed`, { requestId, error }).pipe(
+    Effect.andThen(
+      fallback !== undefined &&
+        ((error.reason._tag === "ProtocolError" && error.reason.error !== "no such request") ||
+          error.reason._tag === "ValidationError")
+        ? fallback
+        : Effect.void
+    )
+  )
 
 const DESTINATION_TO_RESOURCE_TYPE: Readonly<Record<string, Intercept.ResourceType>> = {
   document: "document",
@@ -168,61 +185,72 @@ export const makeBidiInterceptDriver = (options: {
         })
       ),
     disable: clearIntercepts,
-    subscribePaused: Effect.gen(function*() {
-      const beforeStream = yield* bidi.subscribe(Network.beforeRequestSent).pipe(BidiErrors.mapBidiError)
-      const responseStream = yield* bidi.subscribe(Network.responseStarted).pipe(BidiErrors.mapBidiError)
-
-      const mappedBefore = beforeStream.pipe(
-        Stream.filter((ev) => ev.isBlocked && belongsToPage(ev.context)),
-        Stream.map((ev): InternalIntercept.PausedRequest => {
-          const requestId = ev.request.request
-          return {
-            request: {
-              requestId,
-              url: ev.request.url,
-              method: ev.request.method,
-              headers: headersFromBidi(ev.request.headers),
-              resourceType: resourceTypeFromBidi(ev.request.destination, ev.request.initiatorType),
-              postData: Option.none(),
-              frameId: ev.context ?? contextId,
-              stage: "request",
-              responseStatusCode: Option.none(),
-              responseHeaders: Option.none(),
-              responseBody: getResponseBody(requestId)
+    subscribePaused: bidi.subscribe(Network.beforeRequestSent).pipe(
+      BidiErrors.mapBidiError,
+      Effect.map((beforeStream) =>
+        beforeStream.pipe(
+          Stream.filter((ev) => ev.isBlocked && belongsToPage(ev.context)),
+          Stream.map((ev): InternalIntercept.PausedRequest => {
+            const requestId = ev.request.request
+            return {
+              request: {
+                requestId,
+                url: ev.request.url,
+                method: ev.request.method,
+                headers: headersFromBidi(ev.request.headers),
+                resourceType: resourceTypeFromBidi(ev.request.destination, ev.request.initiatorType),
+                postData: Option.none(),
+                frameId: ev.context ?? contextId,
+                stage: "request",
+                responseStatusCode: Option.none(),
+                responseHeaders: Option.none(),
+                responseBody: getResponseBody(requestId)
+              }
             }
-          }
-        }),
-        Stream.mapError(BidiErrors.fromBidiError)
+          }),
+          Stream.mapError(BidiErrors.fromBidiError)
+        )
       )
-
-      const mappedResponse = responseStream.pipe(
-        Stream.filter((ev) => ev.isBlocked && belongsToPage(ev.context)),
-        Stream.map((ev): InternalIntercept.PausedRequest => {
-          const requestId = ev.request.request
-          return {
-            responseStatusCode: ev.response.status,
-            request: {
-              requestId,
-              url: ev.request.url,
-              method: ev.request.method,
-              headers: headersFromBidi(ev.request.headers),
-              resourceType: resourceTypeFromBidi(ev.request.destination, ev.request.initiatorType),
-              postData: Option.none(),
-              frameId: ev.context ?? contextId,
-              stage: "response",
-              responseStatusCode: Option.some(ev.response.status),
-              responseHeaders: Option.some(headersFromBidi(ev.response.headers)),
-              responseBody: getResponseBody(requestId)
+    ),
+    subscribeAdditionalPaused: bidi.subscribe(Network.responseStarted).pipe(
+      BidiErrors.mapBidiError,
+      Effect.map((responseStream) =>
+        responseStream.pipe(
+          Stream.filter((ev) => ev.isBlocked && belongsToPage(ev.context)),
+          Stream.map((ev): InternalIntercept.PausedRequest => {
+            const requestId = ev.request.request
+            const responseHeaderEntries = ev.response.headers.map((entry): InternalEncoding.HeaderEntry => [
+              entry.name.toLowerCase(),
+              bytesValueToString(entry.value)
+            ])
+            return {
+              responseStatusCode: ev.response.status,
+              responseHeaderEntries,
+              request: {
+                requestId,
+                url: ev.request.url,
+                method: ev.request.method,
+                headers: headersFromBidi(ev.request.headers),
+                resourceType: resourceTypeFromBidi(ev.request.destination, ev.request.initiatorType),
+                postData: Option.none(),
+                frameId: ev.context ?? contextId,
+                stage: "response",
+                responseStatusCode: Option.some(ev.response.status),
+                responseHeaders: Option.some(Headers.fromInput(responseHeaderEntries)),
+                responseBody: getResponseBody(requestId)
+              }
             }
-          }
-        }),
-        Stream.mapError(BidiErrors.fromBidiError)
+          }),
+          Stream.mapError(BidiErrors.fromBidiError)
+        )
       )
-
-      return Stream.merge(mappedBefore, mappedResponse)
-    }),
-    continueRequest: (requestId, overrides) =>
-      bidi.send(Network.continueRequest, {
+    ),
+    continueRequest: (requestId, overrides) => {
+      const hasOverrides = overrides.url !== undefined ||
+        overrides.method !== undefined ||
+        overrides.headers !== undefined ||
+        overrides.postData !== undefined
+      return bidi.send(Network.continueRequest, {
         request: requestId,
         url: overrides.url,
         method: overrides.method,
@@ -233,30 +261,50 @@ export const makeBidiInterceptDriver = (options: {
             : { type: "base64", value: Base64.encode(overrides.postData) }
           : undefined
       }).pipe(
-        Effect.catch((error) => Effect.logDebug("BiDi network.continueRequest failed", { requestId, error }))
-      ),
-    continueResponse: (requestId, overrides, responseStatusCode) =>
-      bidi.send(Network.continueResponse, {
+        Effect.catch(
+          catchOrContinue(
+            "network.continueRequest",
+            requestId,
+            hasOverrides ? bidi.send(Network.continueRequest, { request: requestId }).pipe(Effect.ignore) : undefined
+          )
+        )
+      )
+    },
+    continueResponse: (requestId, overrides, responseStatusCode) => {
+      const hasOverrides = overrides.headers !== undefined
+      return bidi.send(Network.continueResponse, {
         request: requestId,
-        statusCode: overrides.headers !== undefined ? responseStatusCode : undefined,
+        statusCode: hasOverrides ? responseStatusCode : undefined,
         headers: headersToBidi(overrides.headers)
       }).pipe(
-        Effect.catch((error) => Effect.logDebug("BiDi network.continueResponse failed", { requestId, error }))
-      ),
+        Effect.catch(
+          catchOrContinue(
+            "network.continueResponse",
+            requestId,
+            hasOverrides ? bidi.send(Network.continueResponse, { request: requestId }).pipe(Effect.ignore) : undefined
+          )
+        )
+      )
+    },
     fulfillRequest: (requestId, response) =>
       bidi.send(Network.provideResponse, {
         request: requestId,
         statusCode: response.status,
         reasonPhrase: response.statusText,
-        headers: Object.entries(response.headers).map(([name, value]) => ({
-          name,
-          value: { type: "string" as const, value }
-        })),
+        headers: entriesToBidi(response.headers),
         body: response.bodyBase64 !== undefined
           ? { type: "base64", value: response.bodyBase64 }
           : undefined
       }).pipe(
-        Effect.catch((error) => Effect.logDebug("BiDi network.provideResponse failed", { requestId, error }))
+        Effect.catch(
+          catchOrContinue(
+            "network.provideResponse",
+            requestId,
+            (response.stage === "response"
+              ? bidi.send(Network.continueResponse, { request: requestId })
+              : bidi.send(Network.continueRequest, { request: requestId })).pipe(Effect.ignore)
+          )
+        )
       ),
     failRequest: (requestId) =>
       bidi.send(Network.failRequest, { request: requestId }).pipe(

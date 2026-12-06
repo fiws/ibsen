@@ -6,6 +6,7 @@ import {
   BrowserPool,
   Chromium,
   Dialog,
+  Download,
   Firefox,
   Frame,
   Intercept,
@@ -33,6 +34,7 @@ import {
 } from "effect"
 import { BidiClient, BidiError, BidiTransport } from "@ibsen/bidi"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
@@ -414,7 +416,7 @@ describe("Firefox / BiDi backend", () => {
         }).pipe(
           Page.withNew,
           BrowserContext.withNew({
-            ignoreHTTPSErrors: true,
+            ignoreHttpsErrors: true,
             proxy: { server: "http://proxy.local:8080", bypass: ["localhost"] },
             viewport: { width: 1024, height: 768 },
             userAgent: "CustomAgent/1.0"
@@ -1902,7 +1904,7 @@ describe("Firefox / BiDi backend", () => {
         // 6. Interruption during network.addIntercept removes the orphaned remote intercept when it replies
         holdNextAddIntercept = true
         const interceptFiber = yield* Effect.never.pipe(
-          Intercept.withRoutes(Intercept.block("**/slow")),
+          Intercept.withRoute(Intercept.block("**/slow")),
           Effect.forkChild
         )
         const heldAdd = yield* Deferred.await(addInterceptHeld)
@@ -1974,5 +1976,296 @@ describe("Firefox / BiDi backend", () => {
         const ver = yield* Browser.version
         assert.strictEqual(ver.product, "unknown")
       }).pipe(Effect.provide(versionLayer))
+    }))
+
+  it.effect("decodes BiDi shared and circular RemoteValues via internalId", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBidiBrowser((cmd) => {
+        if (cmd.method === "script.callFunction") {
+          return {
+            result: {
+              type: "success",
+              realm: "realm-1",
+              result: {
+                type: "object",
+                internalId: "root",
+                value: [
+                  [
+                    "pair",
+                    {
+                      type: "array",
+                      value: [
+                        { type: "object", internalId: "shared", value: [["a", { type: "number", value: 1 }]] },
+                        { type: "object", internalId: "shared" }
+                      ]
+                    }
+                  ],
+                  ["self", { type: "object", internalId: "root" }],
+                  [
+                    "list",
+                    {
+                      type: "array",
+                      internalId: "arr",
+                      value: [{ type: "array", internalId: "arr" }]
+                    }
+                  ],
+                  [
+                    "set",
+                    {
+                      type: "set",
+                      internalId: "s",
+                      value: [{ type: "set", internalId: "s" }]
+                    }
+                  ],
+                  [
+                    "map",
+                    {
+                      type: "map",
+                      internalId: "m",
+                      value: [["loop", { type: "map", internalId: "m" }]]
+                    }
+                  ],
+                  [
+                    "dates",
+                    {
+                      type: "array",
+                      value: [
+                        { type: "date", internalId: "d", value: "2030-01-01T00:00:00.000Z" },
+                        { type: "date", internalId: "d", value: "2030-01-01T00:00:00.000Z" }
+                      ]
+                    }
+                  ],
+                  [
+                    "regexps",
+                    {
+                      type: "array",
+                      value: [
+                        { type: "regexp", internalId: "re", value: { pattern: "abc", flags: "i" } },
+                        { type: "regexp", internalId: "re", value: { pattern: "abc", flags: "i" } }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            }
+          }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const value = yield* Page.evaluate(() => ({}) as any)
+        assert.strictEqual(value.pair[0].a, 1)
+        assert.strictEqual(value.pair[0], value.pair[1])
+        assert.strictEqual(value.self, value)
+        assert.strictEqual(value.list[0], value.list)
+        assert.isTrue(value.set.has(value.set))
+        assert.strictEqual(value.map.get("loop"), value.map)
+        assert.strictEqual(value.dates[0], value.dates[1])
+        assert.strictEqual(value.regexps[0], value.regexps[1])
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("drains BiDi requests paused during removeIntercept, tracks same-id request/response separately, falls back on provideResponse error, and preserves Set-Cookie", () =>
+    Effect.gen(function*() {
+      let removeHold: HeldBidiReply | undefined = undefined
+      let reqContinueHold: HeldBidiReply | undefined = undefined
+      const reqContinueStarted = yield* Deferred.make<void>()
+      const removeStarted = yield* Deferred.make<void>()
+      const respHandlerRunning = yield* Deferred.make<void>()
+      const providedHeaders: Array<
+        ReadonlyArray<{ readonly name: string; readonly value: { readonly value: string } }>
+      > = []
+      const continuedRequests: Array<string> = []
+      const continuedResponses: Array<string> = []
+
+      const mock = yield* makeControllableBidiBrowser((cmd, { error, hold, reply }) => {
+        if (cmd.method === "network.continueRequest") {
+          const reqId = String(cmd.params.request)
+          continuedRequests.push(reqId)
+          if (reqId === "shared-id") {
+            reqContinueHold = hold()
+            Deferred.doneUnsafe(reqContinueStarted, Exit.void)
+            return true
+          }
+          reply({})
+          return true
+        }
+        if (cmd.method === "network.continueResponse") {
+          continuedResponses.push(String(cmd.params.request))
+          reply({})
+          return true
+        }
+        if (cmd.method === "network.provideResponse") {
+          if (cmd.params.request === "bad-fulfill") {
+            error("invalid argument", "bad status")
+            return true
+          }
+          providedHeaders.push(
+            cmd.params.headers as ReadonlyArray<{ readonly name: string; readonly value: { readonly value: string } }>
+          )
+          reply({})
+          return true
+        }
+        if (cmd.method === "network.removeIntercept") {
+          removeHold = hold()
+          Deferred.doneUnsafe(removeStarted, Exit.void)
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const routeScope = yield* Scope.make()
+        yield* Intercept.layer(
+          Intercept.all([
+            Intercept.route("https://app.test/cookies", () =>
+              Intercept.fulfill({
+                status: 200,
+                headers: [["set-cookie", "a=1"], ["set-cookie", "b=2"]],
+                body: "ok"
+              })),
+            Intercept.route("https://app.test/bad", () => Intercept.text("fail")),
+            Intercept.modifyResponse(
+              "https://app.test/shared",
+              () => Deferred.succeed(respHandlerRunning, undefined).pipe(Effect.andThen(Effect.never))
+            )
+          ])
+        ).pipe(Layer.buildWithScope(routeScope))
+
+        const pushBefore = (id: string, url: string, timestamp: number) => {
+          mock.pushEvent("network.beforeRequestSent", {
+            context: pageId,
+            isBlocked: true,
+            navigation: null,
+            redirectCount: 0,
+            request: makeNetworkReq(id, url),
+            timestamp,
+            initiator: { type: "script" }
+          })
+        }
+
+        pushBefore("cookie-req", "https://app.test/cookies", 1)
+        pushBefore("bad-fulfill", "https://app.test/bad", 2)
+
+        // Overlapping request + response pauses sharing requestId "shared-id"
+        pushBefore("shared-id", "https://app.test/shared", 3)
+        yield* Deferred.await(reqContinueStarted)
+        mock.pushEvent("network.responseStarted", {
+          context: pageId,
+          isBlocked: true,
+          navigation: null,
+          redirectCount: 0,
+          request: makeNetworkReq("shared-id", "https://app.test/shared"),
+          response: {
+            url: "https://app.test/shared",
+            protocol: "http/1.1",
+            status: 200,
+            statusText: "OK",
+            fromCache: false,
+            headers: [],
+            mimeType: "text/plain",
+            bytesReceived: 0,
+            headersSize: 0,
+            bodySize: 0,
+            content: { size: 0 }
+          },
+          timestamp: 4
+        })
+        yield* Deferred.await(respHandlerRunning)
+        // Finish request-stage continueRequest while response-stage is still parked; must NOT drop response-stage from inFlight
+        reqContinueHold!.respond({})
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        // Close route scope: response-stage "shared-id" must be released, AND "late-req" arriving during removeIntercept must be drained
+        const closeFiber = yield* Scope.close(routeScope, Exit.void).pipe(Effect.forkChild)
+        yield* Deferred.await(removeStarted)
+        assert.include(continuedResponses, "shared-id")
+
+        pushBefore("late-req", "https://app.test/late", 5)
+        removeHold!.respond({})
+        yield* Fiber.join(closeFiber)
+
+        assert.include(continuedRequests, "bad-fulfill")
+        assert.include(continuedRequests, "late-req")
+        assert.deepStrictEqual(
+          providedHeaders[0]?.filter((h) => h.name === "set-cookie").map((h) => h.value.value),
+          ["a=1", "b=2"]
+        )
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("ends pending BiDi downloads and popup waiters when the transport drops", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeControllableBidiBrowser(undefined, { downloadsPath: "/tmp/bidi-dl" })
+      const downloadStarted = yield* Deferred.make<void>()
+      const popupReady = yield* Deferred.make<void>()
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const dlFiber = yield* Download.withDownload(
+          Effect.sync(() => {
+            mock.pushEvent("browsingContext.downloadWillBegin", {
+              context: pageId,
+              navigation: "dl-1",
+              suggestedFilename: "report.csv",
+              timestamp: 1,
+              url: "https://app.test/report.csv"
+            })
+          }),
+          (dl) => Deferred.succeed(downloadStarted, undefined).pipe(Effect.andThen(Download.path(dl)))
+        ).pipe(Effect.forkChild)
+        const popupFiber = yield* Page.expectEvent(Deferred.succeed(popupReady, undefined), "popup").pipe(
+          Effect.forkChild
+        )
+        yield* Deferred.await(downloadStarted)
+        yield* Deferred.await(popupReady)
+
+        mock.failTransport(
+          new BidiError.BidiError({ reason: new BidiError.TransportError({ description: "socket dropped" }) })
+        )
+
+        const dlErr = yield* Fiber.join(dlFiber).pipe(expectBrowserReason("ClosedError"))
+        assert.strictEqual(dlErr.target, "browser")
+        yield* Fiber.join(popupFiber).pipe(expectBrowserReason("ClosedError"))
+        const afterErr = yield* Page.url.pipe(expectBrowserReason("ClosedError"))
+        assert.strictEqual(afterErr.target, "browser")
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("resolveExecutable searches PATH and Firefox.connect upgrades HTTP URLs with HeadersInput", () =>
+    Effect.gen(function*() {
+      const fs = FileSystem.makeNoop({
+        exists: (path) => Effect.succeed(path === "/custom/bin/firefox")
+      })
+      const found = yield* Firefox.resolveExecutable().pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnv({ env: { PATH: "/custom/bin" } })
+        )
+      )
+      assert.strictEqual(found, "/custom/bin/firefox")
+
+      let seenUrl = ""
+      let seenHeaders: Readonly<Record<string, string>> | undefined = undefined
+      const wsLayer = Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
+        seenUrl = url
+        seenHeaders = (options as { readonly headers?: Readonly<Record<string, string>> } | undefined)?.headers
+        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
+        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
+        return fake
+      })
+      const opts: Firefox.ConnectOptions = {
+        headers: [["X-BiDi-Token", Redacted.make("bidi-secret")]]
+      }
+      yield* Firefox.connect(Effect.succeed("http://127.0.0.1:9222"), opts).pipe(
+        Effect.provide(wsLayer),
+        expectBrowserReason("TransportError")
+      )
+      assert.strictEqual(seenUrl, "ws://127.0.0.1:9222/session")
+      assert.strictEqual(seenHeaders?.["x-bidi-token"], "bidi-secret")
     }))
 })

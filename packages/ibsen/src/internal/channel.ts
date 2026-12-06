@@ -126,16 +126,31 @@ export const makeEventChannel = <A>(options: {
   }
 }
 
-const withOptionalTimeout = <A>(
-  effect: Effect.Effect<A, BrowserError.BrowserError>,
+const withOptionalTimeout = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
   operation: string,
   defaultTimeout: Duration.Duration | undefined,
   timeout: Duration.Input | undefined
-): Effect.Effect<A, BrowserError.BrowserError> => {
-  const base = effect.pipe(InternalErrors.withDefaultTimeout(operation, undefined, defaultTimeout))
-  return timeout !== undefined
-    ? Effect.provideService(base, InternalErrors.DefaultTimeout, Duration.fromInputUnsafe(timeout))
-    : base
+): Effect.Effect<A, E | BrowserError.BrowserError, R> => {
+  if (timeout === undefined) {
+    return effect.pipe(InternalErrors.withDefaultTimeout(operation, undefined, defaultTimeout))
+  }
+  return Effect.suspend(() => {
+    const duration = Duration.fromInputUnsafe(timeout)
+    if (Duration.equals(duration, Duration.infinity)) return effect
+    return Effect.timeoutOrElse(effect, {
+      duration,
+      orElse: () =>
+        Effect.fail(
+          InternalErrors.fromReason(
+            new BrowserError.TimeoutError({
+              operation,
+              duration: Duration.format(duration)
+            })
+          )
+        )
+    })
+  })
 }
 
 /** @internal */
@@ -155,8 +170,8 @@ export const awaitTriggeredStream = <Event, A, E, R>(options: {
   } | undefined
   readonly scope?: Scope.Scope | undefined
 }): Effect.Effect<Event, E | BrowserError.BrowserError, R> => {
-  const runInScope = (localScope: Scope.Scope): Effect.Effect<Event, E | BrowserError.BrowserError, R> =>
-    Effect.gen(function*() {
+  const runInScope = (localScope: Scope.Scope): Effect.Effect<Event, E | BrowserError.BrowserError, R> => {
+    const acquireEvent = Effect.gen(function*() {
       const stream = yield* options.subscribe.pipe(Scope.provide(localScope))
       const matched = options.predicate !== undefined ? Stream.filter(stream, options.predicate) : stream
       const eventDeferred = yield* Deferred.make<Event, BrowserError.BrowserError>()
@@ -183,21 +198,21 @@ export const awaitTriggeredStream = <Event, A, E, R>(options: {
         Effect.forkIn(localScope, { startImmediately: true })
       )
 
-      const awaitEvent = options.waitTimeout !== undefined
-        ? withOptionalTimeout(
-          Deferred.await(eventDeferred),
-          options.waitTimeout.operation,
-          options.waitTimeout.defaultTimeout,
-          options.waitTimeout.timeout
-        )
-        : Deferred.await(eventDeferred)
-
       return yield* options.trigger.pipe(
-        Effect.onExit((exit) => Exit.isFailure(exit) ? Fiber.interrupt(waitFiber) : Effect.void),
-        Effect.andThen(awaitEvent),
+        Effect.andThen(Deferred.await(eventDeferred)),
         Effect.ensuring(Fiber.interrupt(waitFiber))
       )
     })
+
+    return options.waitTimeout !== undefined
+      ? withOptionalTimeout(
+        acquireEvent,
+        options.waitTimeout.operation,
+        options.waitTimeout.defaultTimeout,
+        options.waitTimeout.timeout
+      )
+      : acquireEvent
+  }
 
   return options.scope !== undefined
     ? runInScope(options.scope)
@@ -256,57 +271,117 @@ export const awaitTriggeredQueue = <Event, A, E, R>(options: {
         })
       })
 
-      const queue = yield* options.subscribeQueue.pipe(Scope.provide(localScope))
-      subscriberQueue = queue
-      const eventDeferred = yield* Deferred.make<Event, BrowserError.BrowserError>()
-
-      const listener: Effect.Effect<void> = Effect.uninterruptibleMask((restoreTake) =>
-        Effect.gen(function*() {
-          while (true) {
-            const next = yield* restoreTake(Queue.take(queue)).pipe(
-              Effect.map(Option.some),
-              Pull.catchDone(() => Effect.succeed(Option.none<Event>()))
-            )
-            if (Option.isNone(next)) {
-              yield* Deferred.fail(
-                eventDeferred,
-                InternalErrors.fromReason(
-                  new BrowserError.ClosedError({
-                    target: "page",
-                    description: options.closedDescription
-                  })
-                )
-              )
-              return
-            }
-            const item = next.value
-            if (options.predicate === undefined || options.predicate(item)) {
-              acquired = item
-              yield* Deferred.succeed(eventDeferred, item)
-              return
-            }
-          }
-        })
-      ).pipe(
-        Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause) ? Effect.void : Deferred.failCause(eventDeferred, cause).pipe(Effect.asVoid)
+      const acquireEvent = Effect.gen(function*() {
+        const queue = yield* options.subscribeQueue.pipe(
+          Scope.provide(localScope),
+          Effect.tap((q) =>
+            Effect.sync(() => {
+              subscriberQueue = q
+            })
+          ),
+          Effect.uninterruptible
         )
-      )
+        const eventDeferred = yield* Deferred.make<Event, BrowserError.BrowserError>()
 
-      const waitFiber = yield* listener.pipe(
-        Effect.forkIn(localScope, { startImmediately: true })
-      )
+        const listener: Effect.Effect<void> = Effect.uninterruptibleMask((restoreTake) =>
+          Effect.gen(function*() {
+            while (true) {
+              const next = yield* restoreTake(Queue.take(queue)).pipe(
+                Effect.map(Option.some),
+                Pull.catchDone(() => Effect.succeed(Option.none<Event>()))
+              )
+              if (Option.isNone(next)) {
+                yield* Deferred.fail(
+                  eventDeferred,
+                  InternalErrors.fromReason(
+                    new BrowserError.ClosedError({
+                      target: "page",
+                      description: options.closedDescription
+                    })
+                  )
+                )
+                return
+              }
+              const item = next.value
+              if (options.predicate === undefined || options.predicate(item)) {
+                acquired = item
+                yield* Deferred.succeed(eventDeferred, item)
+                return
+              }
+            }
+          })
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause) ? Effect.void : Deferred.failCause(eventDeferred, cause).pipe(Effect.asVoid)
+          )
+        )
 
-      const waitEvent = withOptionalTimeout(
-        Deferred.await(eventDeferred),
+        const waitFiber = yield* listener.pipe(
+          Effect.forkIn(localScope, { startImmediately: true })
+        )
+
+        return yield* options.trigger.pipe(
+          Effect.andThen(Deferred.await(eventDeferred)),
+          Effect.ensuring(Fiber.interrupt(waitFiber))
+        )
+      })
+
+      return yield* withOptionalTimeout(
+        acquireEvent,
         options.operation,
         options.defaultTimeout,
         options.timeout
       )
-
-      return yield* options.trigger.pipe(
-        Effect.onExit((exit) => Exit.isFailure(exit) ? Fiber.interrupt(waitFiber) : Effect.void),
-        Effect.andThen(waitEvent)
-      )
     })
   )
+
+/** @internal */
+export const makeEventScopeTracker = (options: {
+  readonly ensureOpen: Effect.Effect<void, BrowserError.BrowserError>
+  readonly isClosed: () => boolean
+}) => {
+  const activeScopes = new Set<Scope.Closeable>()
+
+  const closeAll: Effect.Effect<void> = Effect.suspend(() => {
+    if (activeScopes.size === 0) return Effect.void
+    const scopes = Array.from(activeScopes)
+    activeScopes.clear()
+    return Effect.forEach(scopes, (s) => Scope.close(s, Exit.void), {
+      concurrency: "unbounded",
+      discard: true
+    })
+  })
+
+  const subscribe = <P, E, A>(
+    acquire: Effect.Effect<Stream.Stream<P, E>, BrowserError.BrowserError, Scope.Scope>,
+    mapStream: (stream: Stream.Stream<P, E>) => Stream.Stream<A, BrowserError.BrowserError>,
+    requireOpen: boolean
+  ): Effect.Effect<Stream.Stream<A, BrowserError.BrowserError>, BrowserError.BrowserError, Scope.Scope> =>
+    Effect.gen(function*() {
+      if (requireOpen) {
+        yield* options.ensureOpen
+      } else if (options.isClosed()) {
+        return Stream.empty
+      }
+      const callerScope = yield* Scope.Scope
+      const subScope = yield* Scope.fork(callerScope)
+      activeScopes.add(subScope)
+      yield* Scope.addFinalizer(
+        subScope,
+        Effect.sync(() => {
+          activeScopes.delete(subScope)
+        })
+      )
+      const stream = yield* acquire.pipe(
+        Scope.provide(subScope),
+        Effect.onError(() => Scope.close(subScope, Exit.void))
+      )
+      if (options.isClosed()) {
+        yield* Scope.close(subScope, Exit.void)
+        return Stream.empty
+      }
+      return mapStream(stream)
+    })
+
+  return { closeAll, subscribe }
+}

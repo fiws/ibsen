@@ -12,6 +12,7 @@
  */
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
+import type * as Types from "effect/Types"
 import type * as BrowserError from "../BrowserError.ts"
 import * as Dialog from "../Dialog.ts"
 import type * as Page from "../Page.ts"
@@ -59,10 +60,52 @@ export interface DialogMatcher {
   readonly defaultValue?: string | RegExp | undefined
 }
 
-interface DialogExpectationOptions<RAction = never, RCheck = never> {
+type PromiseDialogCheckError = "Dialog check callback must not return a Promise; return void or an Effect instead"
+
+type ValidDialogCheckEffectValue<A> = 0 extends 1 & A ? unknown
+  : unknown extends A ? "Dialog check Effect must succeed with void"
+  : [Extract<A, PromiseLike<any>>] extends [never] ? [A] extends [void] ? unknown
+    : "Dialog check Effect must succeed with void"
+  : PromiseDialogCheckError
+
+/**
+ * Service requirements extracted from a dialog `check` callback return type
+ * (`never` for synchronous callbacks or `any`).
+ *
+ * @see {@link CheckReturn}
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 4.1.6
+ */
+export type CheckContext<Ret> = 0 extends 1 & Ret ? never
+  : [Ret] extends [never] ? never
+  : Ret extends Effect.Effect<any, any, infer R> ? R
+  : never
+
+/**
+ * Type-level constraint validating the return type `Ret` of a dialog `check`
+ * callback ({@link during}, `play.dialogs.expect`, `play.dialogs.during`):
+ * accepts `void`, `Effect<void>`, or unions thereof, and rejects `PromiseLike`
+ * values and other return types.
+ *
+ * @see {@link CheckContext}
+ *
+ * @stability experimental
+ * @category utility types
+ * @since 4.1.6
+ */
+export type CheckReturn<Ret> = 0 extends 1 & Ret ? unknown
+  : unknown extends Ret ? "Dialog check must return void or Effect<void>"
+  : [Extract<Ret, PromiseLike<any>>] extends [never] ? [Exclude<Ret, void>] extends [never] ? unknown
+    : [Exclude<Ret, void>] extends [Effect.Effect<infer A, any, any>] ? ValidDialogCheckEffectValue<A>
+    : "Dialog check must return void or Effect<void>"
+  : PromiseDialogCheckError
+
+interface DialogExpectationOptions<RAction = never, Ret = void> {
   readonly match?: DialogMatcher | undefined
   readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
-  readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
+  readonly check?: ((dialog: Dialog.Dialog) => Ret & CheckReturn<Types.NoInfer<Ret>>) | undefined
 }
 
 const parseDialogExpectation = (
@@ -127,27 +170,35 @@ export const during: {
   ): <A, E, R>(
     trigger: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | BrowserError.BrowserError | Expect.AssertionError, Page.Page | R | RAction>
-  <RAction = never, RCheck = never>(
+  <RAction = never, Ret = void>(
     options: {
       readonly match?: DialogMatcher | undefined
       readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
-      readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
+      readonly check?: ((dialog: Dialog.Dialog) => Ret & CheckReturn<Types.NoInfer<Ret>>) | undefined
     }
   ): <A, E, R>(
     trigger: Effect.Effect<A, E, R>
-  ) => Effect.Effect<A, E | BrowserError.BrowserError | Expect.AssertionError, Page.Page | R | RAction | RCheck>
+  ) => Effect.Effect<
+    A,
+    E | BrowserError.BrowserError | Expect.AssertionError,
+    Page.Page | R | RAction | CheckContext<Ret>
+  >
   <A, E, R, RAction = never>(
     trigger: Effect.Effect<A, E, R>,
     action: Dialog.DialogAction | Dialog.Handler<RAction>
   ): Effect.Effect<A, E | BrowserError.BrowserError | Expect.AssertionError, Page.Page | R | RAction>
-  <A, E, R, RAction = never, RCheck = never>(
+  <A, E, R, RAction = never, Ret = void>(
     trigger: Effect.Effect<A, E, R>,
     options: {
       readonly match?: DialogMatcher | undefined
       readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
-      readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
+      readonly check?: ((dialog: Dialog.Dialog) => Ret & CheckReturn<Types.NoInfer<Ret>>) | undefined
     }
-  ): Effect.Effect<A, E | BrowserError.BrowserError | Expect.AssertionError, Page.Page | R | RAction | RCheck>
+  ): Effect.Effect<
+    A,
+    E | BrowserError.BrowserError | Expect.AssertionError,
+    Page.Page | R | RAction | CheckContext<Ret>
+  >
 } = Function.dual(
   2,
   (

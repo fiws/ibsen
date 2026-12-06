@@ -446,16 +446,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
             ...(c.sameSite !== undefined ? { sameSite: c.sameSite } : {})
           }
         })
-        if (urls === undefined || urls.length === 0) return mapped
-        const parsedUrls: Array<URL> = []
-        for (const u of urls) {
-          try {
-            parsedUrls.push(new URL(u))
-          } catch {
-            // ignore invalid filter URL
-          }
-        }
-        return mapped.filter((cookie) => parsedUrls.some((u) => InternalJs.cookieMatchesUrl(cookie, u)))
+        return InternalJs.filterCookiesByUrls(mapped, urls)
       })
     )
 
@@ -524,13 +515,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       Effect.gen(function*() {
         yield* ensureOpen
         const raw = yield* rootCdp.send(Storage.getCookies, { browserContextId }).pipe(CdpErrors.mapCdpError)
-        const kept = raw.cookies.filter((c) =>
-          !(
-            InternalJs.matchesStringOrRegExp(filter.name, c.name) &&
-            InternalJs.matchesStringOrRegExp(filter.domain, c.domain) &&
-            InternalJs.matchesStringOrRegExp(filter.path, c.path)
-          )
-        )
+        const kept = raw.cookies.filter((c) => !InternalJs.matchesCookieFilter(c, filter))
         if (kept.length === raw.cookies.length) return
         const keptParams = kept.map(cookieToCdpParam)
         yield* Effect.uninterruptible(

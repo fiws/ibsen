@@ -1224,14 +1224,7 @@ export interface FrameLocatorOps<Handle extends ElementHandle = ElementHandle> {
   ) => Effect.Effect<void, BrowserError.BrowserError>
   readonly selectOption: (
     locator: Locator.Locator,
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: Locator.SelectOption | ReadonlyArray<Locator.SelectOption>
   ) => Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError>
   readonly setInputFiles: (
     locator: Locator.Locator,
@@ -1933,14 +1926,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
 
   const selectOption = (
     locator: Locator.Locator,
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: Locator.SelectOption | ReadonlyArray<Locator.SelectOption>
   ): Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError> => {
     const normalized: ReadonlyArray<{
       readonly value?: string | undefined
@@ -1949,7 +1935,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
     }> = typeof values === "string"
       ? [{ value: values }]
       : Array.isArray(values)
-      ? (values as ReadonlyArray<string>).map((value) => ({ value }))
+      ? values.map((item) => typeof item === "string" ? { value: item } : item)
       : [
         values as {
           readonly value?: string | undefined
@@ -1958,7 +1944,13 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
         }
       ]
 
-    if (normalized.some((c) => c.value === undefined && c.label === undefined && c.index === undefined)) {
+    if (
+      normalized.some(
+        (c) =>
+          c === null || typeof c !== "object" ||
+          (c.value === undefined && c.label === undefined && c.index === undefined)
+      )
+    ) {
       return checkValid(locator, "selectOption").pipe(
         Effect.andThen(driver.ensureOpen),
         Effect.andThen(
@@ -2174,4 +2166,55 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
     evaluateAll,
     evaluateAllSchema
   }
+}
+
+/** @internal */
+export type ChildFrameProbe<Id> =
+  | { readonly _tag: "Found"; readonly id: Id }
+  | { readonly _tag: "NotFrame"; readonly tagName: string }
+  | { readonly _tag: "Retry" }
+
+/** @internal */
+export const makeResolveChildFrame = <Handle extends ElementHandle, Id, F>(options: {
+  readonly ensureOpen: Effect.Effect<void, BrowserError.BrowserError>
+  readonly defaultTimeout?: Duration.Duration | undefined
+  readonly withStrictHandle: FrameLocatorOps<Handle>["withStrictHandle"]
+  readonly probeHandle: (handle: Handle) => Effect.Effect<ChildFrameProbe<Id>, BrowserError.BrowserError>
+  readonly resolveById: (id: Id) => Effect.Effect<F, BrowserError.BrowserError>
+}) =>
+(iframeLocator: Locator.Locator): Effect.Effect<F, BrowserError.BrowserError> => {
+  const label = getDescription(iframeLocator)
+  return options.ensureOpen.pipe(
+    Effect.andThen(
+      InternalJs.pollOption(
+        options.withStrictHandle(
+          iframeLocator,
+          "resolveChildFrame",
+          (handle) =>
+            options.probeHandle(handle).pipe(
+              Effect.flatMap((probe) => {
+                if (probe._tag === "Found") return Effect.succeed(Option.some(probe.id))
+                if (probe._tag === "Retry") return Effect.succeed(Option.none<Id>())
+                const detail = `element <${probe.tagName}> is not an <iframe> or <frame>`
+                return Effect.fail(
+                  InternalErrors.fromReason(
+                    new BrowserError.ActionabilityError({
+                      selector: iframeLocator.selector,
+                      action: "resolveChildFrame",
+                      description: label !== undefined ? `[${label}] ${detail}` : detail
+                    })
+                  )
+                )
+              }),
+              Effect.catch((error) =>
+                InternalErrors.isTransientEvaluationError(error)
+                  ? Effect.succeed(Option.none<Id>())
+                  : Effect.fail(error)
+              )
+            )
+        )
+      ).pipe(InternalErrors.withDefaultTimeout("resolveChildFrame", iframeLocator.selector, options.defaultTimeout))
+    ),
+    Effect.flatMap(options.resolveById)
+  )
 }

@@ -1,8 +1,25 @@
 import { Browser, Chromium, Frame, Locator, Page } from "ibsen"
 import * as CdpPage from "@ibsen/cdp-protocol/Page"
 import { assert, describe, it } from "@effect/vitest"
-import { type Cause, ConfigProvider, Effect, FileSystem, Layer, Option, Queue, Sink, Stream } from "effect"
+import {
+  ByteSize,
+  type Cause,
+  ConfigProvider,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Option,
+  Queue,
+  Redacted,
+  Sink,
+  Stream
+} from "effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as Socket from "effect/socket/Socket"
+import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   makeCdpFrameTree,
@@ -680,5 +697,126 @@ describe("CDP Frame.within", () => {
       assert.strictEqual(shotCmd?.sessionId, "session-1")
       // Viewport clip (97, 147) + Page.getLayoutMetrics scroll (10, 200) = (107, 347)
       assert.deepStrictEqual(shotCmd?.params?.clip, { x: 107, y: 347, width: 120, height: 40, scale: 1 })
+    }))
+})
+
+describe("Chromium.connect", () => {
+  it.effect("forwards headers and enforces openTimeout during HTTP discovery", () =>
+    Effect.gen(function*() {
+      const seenHeaders: Array<Readonly<Record<string, string>>> = []
+      const noopWs = Layer.succeed(Socket.WebSocketConstructor, () => {
+        throw new Error("should not open websocket")
+      })
+
+      const authClient = HttpClient.make((req) => {
+        seenHeaders.push(req.headers)
+        return Effect.succeed(HttpClientResponse.fromWeb(req, new Response("{}", { status: 200 })))
+      })
+      yield* Chromium.connect("http://127.0.0.1:9222", {
+        headers: {
+          authorization: Redacted.make("Bearer secret-token"),
+          "x-client": "effect-test"
+        }
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, authClient),
+        Effect.provide(noopWs),
+        expectBrowserReason("ProtocolError")
+      )
+      assert.strictEqual(seenHeaders[0]?.authorization, "Bearer secret-token")
+      assert.strictEqual(seenHeaders[0]?.["x-client"], "effect-test")
+
+      const hangingClient = HttpClient.make(() => Effect.never)
+      const fiber = yield* Chromium.connect("http://127.0.0.1:9222", {
+        openTimeout: "500 millis"
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, hangingClient),
+        Effect.provide(noopWs),
+        expectBrowserReason("TimeoutError"),
+        Effect.forkChild
+      )
+      yield* TestClock.adjust("500 millis")
+      const timeoutErr = yield* Fiber.join(fiber)
+      assert.strictEqual(timeoutErr.operation, "Chromium.connect")
+
+      // Accepts Effect<string> endpoint and iterable Page.HeadersInput
+      seenHeaders.length = 0
+      yield* Chromium.connect(Effect.succeed("http://127.0.0.1:9222"), {
+        headers: [["X-Auth", Redacted.make("tok-2")]],
+        protocols: ["cdp"]
+      }).pipe(
+        Effect.provideService(HttpClient.HttpClient, authClient),
+        Effect.provide(noopWs),
+        expectBrowserReason("ProtocolError")
+      )
+      assert.strictEqual(seenHeaders[0]?.["x-auth"], "tok-2")
+
+      // Uppercase WS:// routes directly to makeWebSocket without invoking HttpClient
+      let httpCalled = false
+      let wsUrl = ""
+      const guardHttp = HttpClient.make(() => {
+        httpCalled = true
+        return Effect.never
+      })
+      const captureWs = Layer.succeed(Socket.WebSocketConstructor, (url) => {
+        wsUrl = url
+        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
+        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
+        return fake
+      })
+      yield* Chromium.connect("WS://127.0.0.1:9222/devtools/browser/abc").pipe(
+        Effect.provideService(HttpClient.HttpClient, guardHttp),
+        Effect.provide(captureWs),
+        expectBrowserReason("TransportError")
+      )
+      assert.isFalse(httpCalled)
+      assert.strictEqual(wsUrl, "WS://127.0.0.1:9222/devtools/browser/abc")
+    }))
+
+  it.effect("resolveExecutable searches PATH and rejects directories or non-executable files", () =>
+    Effect.gen(function*() {
+      const files = new Map<string, { readonly type: "File" | "Directory"; readonly mode: number }>([
+        ["/dir-bin/google-chrome", { type: "Directory", mode: 0o755 }],
+        ["/nonexec-bin/google-chrome", { type: "File", mode: 0o644 }],
+        ["/good-bin/google-chrome", { type: "File", mode: 0o755 }]
+      ])
+      const fs = FileSystem.makeNoop({
+        exists: (path) => Effect.succeed(files.has(path)),
+        stat: (path) => {
+          const entry = files.get(path)
+          return entry !== undefined
+            ? Effect.succeed({
+              type: entry.type,
+              mode: entry.mode,
+              mtime: Option.none(),
+              atime: Option.none(),
+              birthtime: Option.none(),
+              dev: 0n,
+              ino: Option.none(),
+              nlink: Option.none(),
+              uid: Option.none(),
+              gid: Option.none(),
+              rdev: Option.none(),
+              size: ByteSize.zero,
+              blksize: Option.none(),
+              blocks: Option.none()
+            })
+            : FileSystem.makeNoop({}).stat(path)
+        }
+      })
+
+      const found = yield* Chromium.resolveExecutable().pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnv({ env: { PATH: "/dir-bin:/nonexec-bin:/good-bin" } })
+        )
+      )
+      assert.strictEqual(found, "/good-bin/google-chrome")
+
+      const nonExecErr = yield* Chromium.resolveExecutable({ executablePath: "/nonexec-bin/google-chrome" }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        expectBrowserReason("LaunchError")
+      )
+      assert.include(nonExecErr.description, "not an executable file")
     }))
 })

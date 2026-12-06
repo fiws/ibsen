@@ -15,7 +15,7 @@ import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import * as Cookies from "effect/http/Cookies"
-import * as Headers from "effect/http/Headers"
+import type * as Headers from "effect/http/Headers"
 import * as HttpBody from "effect/http/HttpBody"
 import type * as HttpMethod from "effect/http/HttpMethod"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -390,7 +390,7 @@ const preserveOverrideMetadata = <A extends Action>(
     : action
   const removed = removedHeaders ?? InternalIntercept.getRemovedHeaders(source)
   if (removed.length > 0) {
-    result = InternalIntercept.markRemovedHeaders(result as A & RequestOverrides, removed)
+    result = InternalIntercept.markRemovedHeaders(result, removed)
   }
   return result
 }
@@ -407,8 +407,8 @@ const makeRoute = <R>(rules: ReadonlyArray<RouteRule<R>>): Route<R> =>
     rules
   })
 
-const normalizeHeaders = (headers: Page.HeadersInput | undefined): Headers.Headers =>
-  headers !== undefined ? InternalEncoding.headersFromInput(headers) : Headers.empty
+const rawHeaderEntries = (headers: Page.HeadersInput | undefined): Array<InternalEncoding.RawHeaderEntry> =>
+  headers !== undefined ? InternalEncoding.rawHeaderEntriesFromInput(headers) : []
 
 /**
  * Returns whether a value is an intercept {@link Action}.
@@ -698,11 +698,13 @@ export const body = (
 export const fromHttpResponse = (
   response: HttpServerResponse.HttpServerResponse
 ): FulfillAction => {
-  let headers = response.headers
+  let headers: Page.HeadersInput = response.headers
   if (!Cookies.isEmpty(response.cookies)) {
+    const entries: Array<InternalEncoding.HeaderEntry> = Object.entries(response.headers)
     for (const cookieHeader of Cookies.toSetCookieHeaders(response.cookies)) {
-      headers = Headers.append(headers, "set-cookie", cookieHeader)
+      entries.push(["set-cookie", cookieHeader])
     }
+    headers = entries
   }
   return fulfill({
     status: response.status,
@@ -720,6 +722,11 @@ export const fromHttpResponse = (
  * Updates the HTTP status code (and optional status text) of a
  * {@link FulfillAction}.
  *
+ * **Details**
+ *
+ * Omitting `statusText` (or passing `undefined`) clears any previous
+ * `statusText` so a stale reason phrase is not carried across status changes.
+ *
  * @stability experimental
  * @category combinators
  * @since 4.1.6
@@ -733,14 +740,14 @@ export const setStatus: {
     updateAction(self, {
       ...self,
       status,
-      statusText: statusText ?? self.statusText
+      statusText
     })
 )
 
 /**
  * Sets a single header case-insensitively on a {@link FulfillAction},
  * {@link ProceedAction}, or {@link FallbackAction}, accepting either a plain
- * string or a `Redacted<string>` value.
+ * string or a `Redacted<string>` value (preserved redacted until dispatch).
  *
  * @see {@link setHeaders} to merge multiple headers at once
  * @see {@link removeHeader} to remove a header
@@ -773,7 +780,9 @@ export const setHeader: {
       self,
       {
         ...self,
-        headers: Headers.set(normalizeHeaders(self.headers), name, InternalEncoding.revealSecret(value))
+        headers: InternalEncoding.mergeRawHeaderEntries(rawHeaderEntries(self.headers), [
+          [lower, value]
+        ])
       },
       nextRemoved
     )
@@ -782,7 +791,8 @@ export const setHeader: {
 
 /**
  * Merges multiple headers case-insensitively onto a {@link FulfillAction},
- * {@link ProceedAction}, or {@link FallbackAction}.
+ * {@link ProceedAction}, or {@link FallbackAction}, preserving `Redacted<string>`
+ * values until dispatch.
  *
  * @see {@link setHeader} to set a single header
  * @see {@link removeHeader} to remove a header
@@ -805,16 +815,18 @@ export const setHeaders: {
     self: A,
     headers: Page.HeadersInput
   ): A => {
-    const incoming = InternalEncoding.headersFromInput(headers)
+    const incoming = InternalEncoding.rawHeaderEntriesFromInput(headers)
     const prevRemoved = InternalIntercept.getRemovedHeaders(self)
-    const nextRemoved = prevRemoved.length === 0
-      ? prevRemoved
-      : prevRemoved.filter((key) => !Object.hasOwn(incoming, key))
+    let nextRemoved = prevRemoved
+    if (prevRemoved.length > 0 && incoming.length > 0) {
+      const incomingKeys = new Set(incoming.map(([key]) => key))
+      nextRemoved = prevRemoved.filter((key) => !incomingKeys.has(key))
+    }
     return updateAction(
       self,
       {
         ...self,
-        headers: Headers.merge(normalizeHeaders(self.headers), incoming)
+        headers: InternalEncoding.mergeRawHeaderEntries(rawHeaderEntries(self.headers), incoming)
       },
       nextRemoved
     )
@@ -827,7 +839,8 @@ export const setHeaders: {
  *
  * **Details**
  *
- * On a {@link FulfillAction}, removes the header from the synthetic response.
+ * On a {@link FulfillAction}, removes the header from the synthetic response
+ * (including default `content-type` headers derived from `HttpBody`).
  * On a {@link ProceedAction} or {@link FallbackAction}, strips the header from
  * the outgoing request (or paused response in `stage: "response"`) when
  * continuing, while preserving all other original headers.
@@ -844,25 +857,13 @@ export const removeHeader: {
 } = Function.dual(
   2,
   <A extends FulfillAction | ProceedAction | FallbackAction>(self: A, name: string): A => {
-    if (self._tag === "Fulfill") {
-      return self.headers === undefined
-        ? self
-        : updateAction(self, {
-          ...self,
-          headers: Headers.remove(normalizeHeaders(self.headers), name)
-        })
-    }
     const lower = name.toLowerCase()
+    const nextHeaders = self.headers === undefined
+      ? undefined
+      : InternalEncoding.rawHeaderEntriesFromInput(self.headers).filter(([key]) => key !== lower)
     const prevRemoved = InternalIntercept.getRemovedHeaders(self)
     const nextRemoved = prevRemoved.includes(lower) ? prevRemoved : [...prevRemoved, lower]
-    return updateAction(
-      self,
-      {
-        ...self,
-        headers: self.headers === undefined ? undefined : Headers.remove(normalizeHeaders(self.headers), lower)
-      },
-      nextRemoved
-    )
+    return updateAction(self, { ...self, headers: nextHeaders }, nextRemoved)
   }
 )
 
@@ -874,7 +875,7 @@ export const removeHeader: {
  * @category combinators
  * @since 4.1.6
  */
-export const withUrl: {
+export const setUrl: {
   (url: string): <A extends ProceedAction | FallbackAction>(self: A) => A
   <A extends ProceedAction | FallbackAction>(self: A, url: string): A
 } = Function.dual(
@@ -890,7 +891,7 @@ export const withUrl: {
  * @category combinators
  * @since 4.1.6
  */
-export const withMethod: {
+export const setMethod: {
   (method: HttpMethod.HttpMethod | (string & {})): <A extends ProceedAction | FallbackAction>(self: A) => A
   <A extends ProceedAction | FallbackAction>(
     self: A,
@@ -912,7 +913,7 @@ export const withMethod: {
  * @category combinators
  * @since 4.1.6
  */
-export const withPostData: {
+export const setPostData: {
   (postData: string | Uint8Array): <A extends ProceedAction | FallbackAction>(self: A) => A
   <A extends ProceedAction | FallbackAction>(self: A, postData: string | Uint8Array): A
 } = Function.dual(
@@ -1141,13 +1142,18 @@ export const modifyRequestHeaders: {
       if (Effect.isEffect(result)) {
         return Effect.map(
           result,
-          (next) => InternalIntercept.markReplaceHeaders(fallback({ headers: InternalEncoding.headersFromInput(next) }))
+          (next) =>
+            InternalIntercept.markReplaceHeaders(
+              fallback({ headers: InternalEncoding.rawHeaderEntriesFromInput(next) })
+            )
         )
       }
-      return InternalIntercept.markReplaceHeaders(fallback({ headers: InternalEncoding.headersFromInput(result) }))
+      return InternalIntercept.markReplaceHeaders(
+        fallback({ headers: InternalEncoding.rawHeaderEntriesFromInput(result) })
+      )
     })
   }
-  const overrides = InternalEncoding.headersFromInput(headers)
+  const overrides = InternalEncoding.rawHeaderEntriesFromInput(headers)
   const action = fallback({ headers: overrides })
   return route(matcher, () => action)
 }) as any
@@ -1247,8 +1253,8 @@ const registerContextRoute = <R = never>(
  * Layer that registers a {@link Route} on the ambient {@link Page.Page}
  * service and unregisters it when the layer scope closes.
  *
- * @see {@link withRoutes} for scoping routes to a single effect
- * @see {@link layerContext} for registering routes across an entire {@link BrowserContext.BrowserContext}
+ * @see {@link withRoute} for scoping a route to a single effect
+ * @see {@link layerContext} for registering a route across an entire {@link BrowserContext.BrowserContext}
  *
  * @stability experimental
  * @category layers
@@ -1263,7 +1269,7 @@ export const layer = <R = never>(
  * the ambient {@link BrowserContext.BrowserContext} service and unregisters it
  * when the layer scope closes.
  *
- * @see {@link withContextRoutes} for scoping context routes to a single effect
+ * @see {@link withContextRoute} for scoping a context route to a single effect
  * @see {@link layer} for page-scoped routes
  *
  * @stability experimental
@@ -1280,13 +1286,13 @@ export const layerContext = <R = never>(
  * duration of `effect`, unregistering it when `effect` exits.
  *
  * @see {@link layer} for the `Layer` variant
- * @see {@link withContextRoutes} for context-scoped routes
+ * @see {@link withContextRoute} for context-scoped routes
  *
  * @stability experimental
  * @category combinators
  * @since 4.1.6
  */
-export const withRoutes: {
+export const withRoute: {
   <R2 = never>(
     target: Route<R2>
   ): <A, E, R>(
@@ -1311,13 +1317,13 @@ export const withRoutes: {
  * unregistering it when `effect` exits.
  *
  * @see {@link layerContext} for the `Layer` variant
- * @see {@link withRoutes} for page-scoped routes
+ * @see {@link withRoute} for page-scoped routes
  *
  * @stability experimental
  * @category combinators
  * @since 4.1.6
  */
-export const withContextRoutes: {
+export const withContextRoute: {
   <R2 = never>(
     target: Route<R2>
   ): <A, E, R>(

@@ -6,6 +6,7 @@ import * as CdpPage from "@ibsen/cdp-protocol/Page"
 import * as Runtime from "@ibsen/cdp-protocol/Runtime"
 import * as Security from "@ibsen/cdp-protocol/Security"
 import * as Target from "@ibsen/cdp-protocol/Target"
+import * as Cause from "effect/Cause"
 import * as Cdp from "@ibsen/cdp/Cdp"
 import type * as CdpClient from "@ibsen/cdp/CdpClient"
 import * as Deferred from "effect/Deferred"
@@ -152,16 +153,8 @@ export const makePage = Effect.fnUntraced(function*(options: {
 
   const isPageClosed = () => closed || options.getClosedTarget?.() !== undefined
   const closedDeferred = Deferred.makeUnsafe<void>()
-  const activeEventScopes = new Set<Scope.Closeable>()
-  const closeEventScopes: Effect.Effect<void> = Effect.suspend(() => {
-    if (activeEventScopes.size === 0) return Effect.void
-    const scopes = Array.from(activeEventScopes)
-    activeEventScopes.clear()
-    return Effect.forEach(scopes, (s) => Scope.close(s, Exit.void), {
-      concurrency: "unbounded",
-      discard: true
-    })
-  })
+  const eventScopes = InternalChannel.makeEventScopeTracker({ ensureOpen, isClosed: isPageClosed })
+  const closeEventScopes = eventScopes.closeAll
 
   const popups = InternalChannel.makeEventChannel<Page.Page>({
     isClosed: isPageClosed,
@@ -440,6 +433,35 @@ export const makePage = Effect.fnUntraced(function*(options: {
       })
     })
 
+  const claimFrameOwner = (
+    frameId: CdpPage.FrameId,
+    rootFrameId: CdpPage.FrameId,
+    session: CdpClient.CdpSession
+  ): void => {
+    const prev = execContextOwners.get(frameId)
+    if (prev !== undefined && prev.session !== session) {
+      execContexts.delete(frameId)
+    }
+    execContextOwners.set(frameId, { rootFrameId, session })
+  }
+
+  const clearSwappedFrame = (
+    frameId: CdpPage.FrameId,
+    session: CdpClient.CdpSession,
+    ownedFrames: Set<CdpPage.FrameId>
+  ): void => {
+    const owner = execContextOwners.get(frameId)
+    if (owner === undefined || owner.session === session) {
+      execContexts.delete(frameId)
+      execContextOwners.delete(frameId)
+    }
+    ownedFrames.delete(frameId)
+    const cached = frameObjects.get(frameId)
+    if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession === session) {
+      frameObjects.delete(frameId)
+    }
+  }
+
   const handleExecContextEvent = (
     method: string,
     params: Readonly<Record<string, unknown>>,
@@ -465,7 +487,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
       case Runtime.executionContextDestroyed.method: {
         const ev = params as unknown as Runtime.ExecutionContextDestroyedEvent
         for (const fid of ownedFrames) {
-          if (execContexts.get(fid) === ev.executionContextId) {
+          if (execContexts.get(fid) === ev.executionContextId && execContextOwners.get(fid)?.session === session) {
             execContexts.delete(fid)
           }
         }
@@ -473,7 +495,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
       }
       case Runtime.executionContextsCleared.method: {
         for (const fid of ownedFrames) {
-          execContexts.delete(fid)
+          if (execContextOwners.get(fid)?.session === session) {
+            execContexts.delete(fid)
+          }
         }
         return true
       }
@@ -499,7 +523,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
           detachedFrames.delete(ev.frame.id)
           recentlyDetachedFrames.delete(ev.frame.id)
           mainOwnedFrames.add(ev.frame.id)
-          execContextOwners.set(ev.frame.id, { rootFrameId: mainFrameId, session: cdp })
+          claimFrameOwner(ev.frame.id, mainFrameId, cdp)
           frameUrls.set(ev.frame.id, ev.frame.url)
           frameNames.set(ev.frame.id, ev.frame.name ?? "")
           if (ev.frame.parentId !== undefined) {
@@ -563,12 +587,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
           if (typeof ev.frameId !== "string") return Effect.void
           if (ev.reason === "swap") {
             // Frame swapped to/from an OOPIF process: keep parent topology, clear stale session caches.
-            execContexts.delete(ev.frameId)
-            if (execContextOwners.get(ev.frameId)?.session === cdp) {
-              execContextOwners.delete(ev.frameId)
-            }
-            mainOwnedFrames.delete(ev.frameId)
-            frameObjects.delete(ev.frameId)
+            clearSwappedFrame(ev.frameId, cdp, mainOwnedFrames)
             return Effect.void
           }
           return detachFrameSubtree(ev.frameId)
@@ -609,7 +628,11 @@ export const makePage = Effect.fnUntraced(function*(options: {
       return Effect.logDebug("Ignoring malformed CDP page event", { method: raw.method, defect })
     }
   }).pipe(
-    Effect.andThen(closeEventScopes),
+    Effect.onExit((exit) => {
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return closeEventScopes
+      const cleanup = Exit.isSuccess(exit) && options.getClosedTarget?.() === undefined ? markDestroyed : endChannels
+      return Effect.sync(cleanup).pipe(Effect.andThen(closeEventScopes))
+    }),
     Effect.ignore,
     Effect.forkIn(pageScope)
   )
@@ -756,7 +779,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
         }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
       )
     }
-    if (contextOptions.ignoreHTTPSErrors === true) {
+    if (contextOptions.ignoreHttpsErrors === true) {
       setupTasks.push(
         cdp.send(Security.setIgnoreCertificateErrors, { ignore: true }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
       )
@@ -947,7 +970,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
                       detachedFrames.delete(ev.frame.id)
                       recentlyDetachedFrames.delete(ev.frame.id)
                       ownedFrames.add(ev.frame.id)
-                      execContextOwners.set(ev.frame.id, { rootFrameId: childFrameId, session: oopifCdp })
+                      claimFrameOwner(ev.frame.id, childFrameId, oopifCdp)
                       const cached = frameObjects.get(ev.frame.id)
                       if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession !== oopifCdp) {
                         frameObjects.delete(ev.frame.id)
@@ -980,12 +1003,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
                       const ev = raw.params as unknown as CdpPage.FrameDetachedEvent
                       if (typeof ev.frameId !== "string") return Effect.void
                       if (ev.reason === "swap") {
-                        execContexts.delete(ev.frameId)
-                        if (execContextOwners.get(ev.frameId)?.session === oopifCdp) {
-                          execContextOwners.delete(ev.frameId)
-                        }
-                        ownedFrames.delete(ev.frameId)
-                        frameObjects.delete(ev.frameId)
+                        clearSwappedFrame(ev.frameId, oopifCdp, ownedFrames)
                         if (ev.frameId === childFrameId && oopifScopes.get(childFrameId) === oopifScope) {
                           oopifScopes.delete(childFrameId)
                           oopifSessions.delete(childFrameId)
@@ -1008,7 +1026,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
                     case Fetch.requestPaused.method: {
                       const ev = raw.params as unknown as Fetch.RequestPausedEvent
                       if (typeof ev.requestId === "string" && ev.request !== undefined) {
-                        cdpIntercept.onOopifPaused(oopifCdp, ev)
+                        const fallback = cdpIntercept.onOopifPaused(oopifCdp, ev)
+                        return fallback !== undefined
+                          ? Effect.forkIn(fallback, oopifScope).pipe(Effect.asVoid)
+                          : Effect.void
                       }
                       return Effect.void
                     }
@@ -1019,24 +1040,23 @@ export const makePage = Effect.fnUntraced(function*(options: {
                   return Effect.logDebug("Ignoring malformed CDP OOPIF event", { method: raw.method, defect })
                 }
               }).pipe(
-                Effect.andThen(
-                  Effect.suspend(() => {
-                    for (const [fid, owner] of Array.from(execContextOwners.entries())) {
-                      if (owner.session === oopifCdp) {
-                        execContextOwners.delete(fid)
-                        execContexts.delete(fid)
-                      }
+                Effect.onExit((exit) => {
+                  if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return Effect.void
+                  for (const [fid, owner] of Array.from(execContextOwners.entries())) {
+                    if (owner.session === oopifCdp) {
+                      execContextOwners.delete(fid)
+                      execContexts.delete(fid)
                     }
-                    invalidateFrameSubtreeCache(childFrameId)
-                    if (oopifScopes.get(childFrameId) === oopifScope) {
-                      oopifScopes.delete(childFrameId)
-                      oopifSessions.delete(childFrameId)
-                      oopifSessionsById.delete(oopifCdp.sessionId)
-                      return Scope.close(oopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
-                    }
-                    return Effect.void
-                  })
-                ),
+                  }
+                  invalidateFrameSubtreeCache(childFrameId)
+                  if (oopifScopes.get(childFrameId) === oopifScope) {
+                    oopifScopes.delete(childFrameId)
+                    oopifSessions.delete(childFrameId)
+                    oopifSessionsById.delete(oopifCdp.sessionId)
+                    return Scope.close(oopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
+                  }
+                  return Effect.void
+                }),
                 Effect.ignore,
                 Effect.forkIn(oopifScope)
               )
@@ -1084,8 +1104,6 @@ export const makePage = Effect.fnUntraced(function*(options: {
                 )
               )
             }
-            yield* restore(cdpIntercept.attachOopifSession(oopifCdp))
-
             const registered = yield* restore(
               fileChoosers.withLock(
                 Effect.gen(function*() {
@@ -1105,6 +1123,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
               yield* Scope.close(oopifScope, Exit.void)
               return
             }
+            yield* restore(cdpIntercept.attachOopifSession(oopifCdp))
             attached = true
             invalidateFrameSubtreeCache(childFrameId)
           }).pipe(
@@ -1533,49 +1552,29 @@ export const makePage = Effect.fnUntraced(function*(options: {
     decode: (session: CdpClient.CdpSession, params: Readonly<Record<string, unknown>>) => Result.Result<A, void>,
     requireOpen: boolean
   ): Effect.Effect<Stream.Stream<A, BrowserError.BrowserError>, BrowserError.BrowserError, Scope.Scope> =>
-    Effect.gen(function*() {
-      if (requireOpen) {
-        yield* ensureOpen
-      } else if (isPageClosed()) {
-        return Stream.empty
-      }
-      const callerScope = yield* Scope.Scope
-      const subScope = yield* Scope.fork(callerScope)
-      activeEventScopes.add(subScope)
-      yield* Scope.addFinalizer(
-        subScope,
-        Effect.sync(() => {
-          activeEventScopes.delete(subScope)
-        })
-      )
-      const stream = yield* rootCdp.subscribeRaw(method, { allSessions: true }).pipe(
-        Scope.provide(subScope),
-        CdpErrors.mapCdpError,
-        Effect.onError(() => Scope.close(subScope, Exit.void))
-      )
-      if (isPageClosed()) {
-        yield* Scope.close(subScope, Exit.void)
-        return Stream.empty
-      }
-      return stream.pipe(
-        Stream.filterMap((raw) => {
-          const session = raw.sessionId === cdp.sessionId
-            ? cdp
-            : raw.sessionId !== undefined
-            ? oopifSessionsById.get(raw.sessionId)
-            : undefined
-          if (session === undefined || raw.params === undefined || raw.params === null) {
-            return Result.failVoid
-          }
-          try {
-            return decode(session, raw.params)
-          } catch {
-            return Result.failVoid
-          }
-        }),
-        Stream.mapError(CdpErrors.fromCdpError)
-      )
-    })
+    eventScopes.subscribe(
+      rootCdp.subscribeRaw(method, { allSessions: true }).pipe(CdpErrors.mapCdpError),
+      (stream) =>
+        stream.pipe(
+          Stream.filterMap((raw) => {
+            const session = raw.sessionId === cdp.sessionId
+              ? cdp
+              : raw.sessionId !== undefined
+              ? oopifSessionsById.get(raw.sessionId)
+              : undefined
+            if (session === undefined || raw.params === undefined || raw.params === null) {
+              return Result.failVoid
+            }
+            try {
+              return decode(session, raw.params)
+            } catch {
+              return Result.failVoid
+            }
+          }),
+          Stream.mapError(CdpErrors.fromCdpError)
+        ),
+      requireOpen
+    )
 
   const decodeConsoleParams = (
     _session: CdpClient.CdpSession,

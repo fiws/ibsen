@@ -79,9 +79,9 @@ import * as Schema from "effect/Schema"
 import type * as Scope from "effect/Scope"
 import type * as Types from "effect/Types"
 import type * as Browser from "../Browser.ts"
+import type * as BrowserClock from "../BrowserClock.ts"
 import type * as BrowserContext from "../BrowserContext.ts"
 import type * as BrowserPool from "../BrowserPool.ts"
-import type * as Clock from "../Clock.ts"
 import type * as Dialog from "../Dialog.ts"
 import type * as Frame from "../Frame.ts"
 import type * as Intercept from "../Intercept.ts"
@@ -97,6 +97,23 @@ type CallbackContext<Ret> = [Ret] extends [never] ? never : Ret extends Effect.E
 type StaticPayload<Response, A> = unknown extends Response
   ? A extends ((...args: ReadonlyArray<any>) => any) | Effect.Effect<any, any, any> ? never : A
   : Response
+type NetworkTarget = Network.RequestDef<any, any, any, any> | Network.HeldRequest<any, any, any>
+type TargetBody<T> = T extends Network.RequestDef<infer Body, any, any, any> ? Body
+  : T extends Network.HeldRequest<infer Body, any, any> ? Body
+  : never
+type TargetDecodeContext<T> = T extends Network.RequestDef<any, infer R, any, any> ? R : never
+type TargetResponse<T> = (
+  T extends Network.RequestDef<any, any, infer Response, any> ? (response: Response) => void
+    : T extends Network.HeldRequest<any, infer Response, any> ? (response: Response) => void
+    : never
+) extends (response: infer Response) => void ? Response : never
+type TargetEncodeContext<T> = T extends Network.RequestDef<any, any, any, infer REnc> ? REnc
+  : T extends Network.HeldRequest<any, any, infer REnc> ? REnc
+  : never
+type ResolveOptions<T> = [T] extends [Network.HeldRequest<any, any, any>] ? undefined
+  : { readonly timeout?: Duration.Input | undefined } | undefined
+type FulfillJsonOptions<T> = [T] extends [Network.HeldRequest<any, any, any>] ? Intercept.ResponseOptions | undefined
+  : (Intercept.ResponseOptions & { readonly timeout?: Duration.Input | undefined }) | undefined
 type VoidEffect<T> = T extends Effect.Effect<infer A, any, any> ? [A] extends [void] ? unknown
   : "Play.expect.all requires assertion Effects returning void"
   : never
@@ -232,6 +249,13 @@ export const isPlay = (u: unknown): u is Play => Predicate.hasProperty(u, PlayTy
  * Context passed to `onFailure` hooks when a {@link Play} scope fails or an
  * end-of-scope check fails.
  *
+ * **Details**
+ *
+ * `pendingRequests`, `pageErrors`, and `consoleErrors` are formatted snapshots
+ * matching {@link PlayError}, captured before held network requests are
+ * released so hooks can inspect in-flight requests even though
+ * {@link PlayNetwork.pending} is already empty when the hook runs.
+ *
  * @stability experimental
  * @category models
  * @since 4.1.6
@@ -240,6 +264,9 @@ export interface FailureContext {
   readonly stepIndex: number
   readonly stepLabel: string
   readonly transcript: ReadonlyArray<StepRecord>
+  readonly pendingRequests: ReadonlyArray<string>
+  readonly pageErrors: ReadonlyArray<string>
+  readonly consoleErrors: ReadonlyArray<string>
   readonly error: unknown
 }
 
@@ -278,7 +305,7 @@ export interface SetupOptions<RRoutes = never, RDialogs = never, RFailure = neve
   readonly extraHeaders?: Page.HeadersInput | undefined
   readonly cookies?: ReadonlyArray<BrowserContext.SetCookieInput> | undefined
   readonly storageState?: BrowserContext.StorageState | undefined
-  readonly clock?: boolean | Clock.TimeInput | Clock.ClockOptions | undefined
+  readonly clock?: boolean | BrowserClock.TimeInput | BrowserClock.ClockOptions | undefined
   readonly routes?: Intercept.Route<RRoutes> | ReadonlyArray<Intercept.Route<RRoutes>> | undefined
   readonly hold?: ReadonlyArray<Network.RequestDef<any, any, any, any>> | undefined
   readonly record?: ReadonlyArray<Network.RequestDef<any, any, any, any>> | undefined
@@ -342,7 +369,7 @@ export type PlayOptions<RRoutes = never, RDialogs = never, RFailure = never> =
  * @since 4.1.6
  */
 export interface PlayNetwork {
-  /** Currently paused held network requests, oldest first. */
+  /** Currently paused held network requests on this cursor's page (including kept entries), oldest first. */
   readonly pending: ReadonlyArray<PendingRequest>
 
   /** Registers one or more {@link Network.RequestDef}s to be intercepted and paused in-flight. */
@@ -365,57 +392,77 @@ export interface PlayNetwork {
   mock<R = never>(route: Intercept.Route<R>): Effect.Effect<void, PlayError, Exclude<R, Page.Page | Frame.Frame>>
 
   /**
-   * Marks one or more held {@link Network.RequestDef}s as intentionally left
-   * pending so they pass the end-of-scope check (remaining requests are still
-   * aborted cleanly during scope teardown).
+   * Marks one or more held {@link Network.RequestDef}s (on this cursor's page)
+   * or specific {@link Network.HeldRequest} handles (across cursors of the same
+   * {@link Play}) as intentionally left pending so they are ignored by
+   * `expectExact`, `expectNone`, and the end-of-scope check by default
+   * (remaining requests are still aborted cleanly during scope teardown).
    */
   keepPending(
-    ...defs: readonly [
-      Network.RequestDef<any, any, any, any>,
-      ...ReadonlyArray<Network.RequestDef<any, any, any, any>>
-    ]
+    ...targets: readonly [NetworkTarget, ...ReadonlyArray<NetworkTarget>]
   ): Effect.Effect<void, PlayError>
 
   /**
-   * Waits for the next uninspected held request matching `def`, decodes its
-   * body schema, optionally runs `check`, and returns the decoded
-   * {@link Network.MatchedRequest}.
+   * Waits for the next uninspected held request matching `def` on this cursor's
+   * page, decodes its body schema, optionally runs `check`, and returns a
+   * {@link Network.HeldRequest} handle for that exact request.
    */
-  expect<Body, RDef, ECheck = never, RCheck = never>(
-    def: Network.RequestDef<Body, RDef, any, any>,
-    check?: ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>) | undefined
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
-  expect<Body, RDef, ECheck = never, RCheck = never>(
-    def: Network.RequestDef<Body, RDef, any, any>,
+  expect<Body, RDef, Response, REnc, Ret = void>(
+    def: Network.RequestDef<Body, RDef, Response, REnc>,
+    check?: ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>) | undefined
+  ): Effect.Effect<
+    Network.HeldRequest<Body, Response, REnc>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
+  expect<Body, RDef, Response, REnc, Ret = void>(
+    def: Network.RequestDef<Body, RDef, Response, REnc>,
     options: {
       readonly check?:
-        | ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>)
+        | ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>)
         | undefined
       readonly timeout?: Duration.Input | undefined
     }
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
+  ): Effect.Effect<
+    Network.HeldRequest<Body, Response, REnc>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
 
   /**
-   * Asserts that the pending held queue matches the exact expected definition
-   * (returning its decoded {@link Network.MatchedRequest}) or exact multiset of
-   * definitions.
+   * Asserts that the pending held queue on this cursor's page (excluding
+   * `keepPending` entries unless `includeKept: true`) matches the exact
+   * expected definition (returning its {@link Network.HeldRequest} handle) or
+   * exact multiset of definitions.
    */
-  expectExact<Body, RDef, ECheck = never, RCheck = never>(
-    def: Network.RequestDef<Body, RDef, any, any>,
-    check?: ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>) | undefined
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
-  expectExact<Body, RDef, ECheck = never, RCheck = never>(
-    def: Network.RequestDef<Body, RDef, any, any>,
+  expectExact<Body, RDef, Response, REnc, Ret = void>(
+    def: Network.RequestDef<Body, RDef, Response, REnc>,
+    check?: ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>) | undefined
+  ): Effect.Effect<
+    Network.HeldRequest<Body, Response, REnc>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
+  expectExact<Body, RDef, Response, REnc, Ret = void>(
+    def: Network.RequestDef<Body, RDef, Response, REnc>,
     options: {
       readonly check?:
-        | ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>)
+        | ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>)
         | undefined
       readonly timeout?: Duration.Input | undefined
+      readonly includeKept?: boolean | undefined
     }
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
+  ): Effect.Effect<
+    Network.HeldRequest<Body, Response, REnc>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
   expectExact(
     defs: ReadonlyArray<Network.RequestDef<any, any, any, any>>,
-    options?: { readonly timeout?: Duration.Input | undefined } | undefined
+    options?: {
+      readonly timeout?: Duration.Input | undefined
+      readonly includeKept?: boolean | undefined
+    } | undefined
   ): Effect.Effect<void, PlayError>
 
   /**
@@ -423,59 +470,92 @@ export interface PlayNetwork {
    * current page, decodes its body schema, optionally runs `check`, and returns
    * the decoded {@link Network.MatchedRequest}.
    */
-  expectRecorded<Body, RDef, ECheck = never, RCheck = never>(
+  expectRecorded<Body, RDef, Ret = void>(
     def: Network.RequestDef<Body, RDef, any, any>,
-    check?: ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>) | undefined
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
-  expectRecorded<Body, RDef, ECheck = never, RCheck = never>(
+    check?: ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>) | undefined
+  ): Effect.Effect<
+    Network.MatchedRequest<Body>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
+  expectRecorded<Body, RDef, Ret = void>(
     def: Network.RequestDef<Body, RDef, any, any>,
     options: {
       readonly check?:
-        | ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, ECheck, RCheck>)
+        | ((request: Network.MatchedRequest<Body>) => Ret & Network.CheckReturn<Types.NoInfer<Ret>>)
         | undefined
       readonly timeout?: Duration.Input | undefined
     }
-  ): Effect.Effect<Network.MatchedRequest<Body>, PlayError, Exclude<RDef | RCheck, Page.Page | Frame.Frame>>
+  ): Effect.Effect<
+    Network.MatchedRequest<Body>,
+    PlayError,
+    Exclude<RDef | Network.CheckContext<Ret>, Page.Page | Frame.Frame>
+  >
 
   /** Returns a snapshot of all requests recorded so far for `def` on the current page, decoding each body schema. */
   recorded<Body, RDef>(
     def: Network.RequestDef<Body, RDef, any, any>
   ): Effect.Effect<ReadonlyArray<Network.MatchedRequest<Body>>, PlayError, Exclude<RDef, Page.Page | Frame.Frame>>
 
-  /** Resolves the oldest pending held request matching `def` with an {@link Intercept.Action} or callback. */
-  resolve(
-    def: Network.RequestDef<any, any, any, any>,
+  /**
+   * Resolves either the oldest pending held request matching a
+   * {@link Network.RequestDef} on this cursor's page or a specific
+   * {@link Network.HeldRequest} handle (reusing its decoded body without
+   * re-decoding) with an {@link Intercept.Action} or callback. `{ timeout }` is
+   * only accepted for {@link Network.RequestDef} targets; a
+   * {@link Network.HeldRequest} is already in-flight and fails fast if settled.
+   */
+  resolve<Target extends NetworkTarget>(
+    target: Target,
     action: Intercept.Action,
-    options?: { readonly timeout?: Duration.Input | undefined } | undefined
+    options?: ResolveOptions<Target>
   ): Effect.Effect<void, PlayError>
-  resolve<Body, RDef, EAction = never, RAction = never>(
-    def: Network.RequestDef<Body, RDef, any, any>,
+  resolve<Target extends NetworkTarget, EAction = never, RAction = never>(
+    target: Target,
     action: (
-      request: Network.MatchedRequest<Body>
+      request: Network.MatchedRequest<TargetBody<Target>>
     ) => Intercept.Action | Effect.Effect<Intercept.Action, EAction, RAction>,
-    options?: { readonly timeout?: Duration.Input | undefined } | undefined
-  ): Effect.Effect<void, PlayError, Exclude<RDef | RAction, Page.Page | Frame.Frame>>
+    options?: ResolveOptions<Target>
+  ): Effect.Effect<void, PlayError, Exclude<TargetDecodeContext<Target> | RAction, Page.Page | Frame.Frame>>
 
-  /** Resolves the oldest pending held request matching `def` with a Schema-typed synthetic JSON response. */
+  /**
+   * Resolves either the oldest pending held request matching a
+   * {@link Network.RequestDef} on this cursor's page or a specific
+   * {@link Network.HeldRequest} handle (reusing its decoded body without
+   * re-decoding) with a Schema-typed synthetic JSON response. `{ timeout }` is
+   * only accepted for {@link Network.RequestDef} targets; a
+   * {@link Network.HeldRequest} accepts response options only and fails fast if
+   * settled.
+   */
   fulfillJson<
-    Body,
-    RDef,
-    Response,
-    REnc,
-    Fn extends (request: Network.MatchedRequest<Body>) => Response | Effect.Effect<Response, any, any>
+    Target extends NetworkTarget,
+    Fn extends (
+      request: Network.MatchedRequest<TargetBody<Target>>
+    ) => TargetResponse<Target> | Effect.Effect<TargetResponse<Target>, any, any>
   >(
-    def: Network.RequestDef<Body, RDef, Response, REnc>,
+    target: Target,
     data: Fn,
-    options?: (Intercept.ResponseOptions & { readonly timeout?: Duration.Input | undefined }) | undefined
-  ): Effect.Effect<void, PlayError, Exclude<RDef | REnc | CallbackContext<ReturnType<Fn>>, Page.Page | Frame.Frame>>
-  fulfillJson<Response, REnc, A = Response>(
-    def: Network.RequestDef<any, any, Response, REnc>,
-    data: StaticPayload<Response, A>,
-    options?: (Intercept.ResponseOptions & { readonly timeout?: Duration.Input | undefined }) | undefined
-  ): Effect.Effect<void, PlayError, Exclude<REnc, Page.Page | Frame.Frame>>
+    options?: FulfillJsonOptions<Target>
+  ): Effect.Effect<
+    void,
+    PlayError,
+    Exclude<
+      TargetDecodeContext<Target> | TargetEncodeContext<Target> | CallbackContext<ReturnType<Fn>>,
+      Page.Page | Frame.Frame
+    >
+  >
+  fulfillJson<Target extends NetworkTarget, A = TargetResponse<Target>>(
+    target: Target,
+    data: StaticPayload<TargetResponse<Target>, A>,
+    options?: FulfillJsonOptions<Target>
+  ): Effect.Effect<void, PlayError, Exclude<TargetEncodeContext<Target>, Page.Page | Frame.Frame>>
 
-  /** Asserts that no unresolved held network requests are currently pending. */
-  expectNone(): Effect.Effect<void, PlayError>
+  /**
+   * Asserts that no unresolved held network requests are currently pending on
+   * this cursor's page (excluding `keepPending` entries unless
+   * `includeKept: true`).
+   */
+  expectNone(options?: { readonly includeKept?: boolean | undefined } | undefined): Effect.Effect<void, PlayError>
 }
 
 /**
@@ -490,27 +570,27 @@ export interface PlayDialogs {
   expect<RAction = never>(
     action: Dialog.DialogAction | Dialog.Handler<RAction>
   ): Effect.Effect<void, PlayError, Exclude<RAction, Page.Page | Frame.Frame>>
-  expect<RAction = never, RCheck = never>(
+  expect<RAction = never, Ret = void>(
     options: {
       readonly match?: Dialogs.DialogMatcher | undefined
       readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
-      readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
+      readonly check?: ((dialog: Dialog.Dialog) => Ret & Dialogs.CheckReturn<Types.NoInfer<Ret>>) | undefined
     }
-  ): Effect.Effect<void, PlayError, Exclude<RAction | RCheck, Page.Page | Frame.Frame>>
+  ): Effect.Effect<void, PlayError, Exclude<RAction | Dialogs.CheckContext<Ret>, Page.Page | Frame.Frame>>
 
   /** Runs `trigger` while expecting and answering a single JavaScript dialog. */
   during<A, E, R, RAction = never>(
     trigger: Effect.Effect<A, E, R>,
     action: Dialog.DialogAction | Dialog.Handler<RAction>
   ): Effect.Effect<A, PlayError, Exclude<R | RAction, Page.Page | Frame.Frame>>
-  during<A, E, R, RAction = never, RCheck = never>(
+  during<A, E, R, RAction = never, Ret = void>(
     trigger: Effect.Effect<A, E, R>,
     options: {
       readonly match?: Dialogs.DialogMatcher | undefined
       readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
-      readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
+      readonly check?: ((dialog: Dialog.Dialog) => Ret & Dialogs.CheckReturn<Types.NoInfer<Ret>>) | undefined
     }
-  ): Effect.Effect<A, PlayError, Exclude<R | RAction | RCheck, Page.Page | Frame.Frame>>
+  ): Effect.Effect<A, PlayError, Exclude<R | RAction | Dialogs.CheckContext<Ret>, Page.Page | Frame.Frame>>
 
   /** Asserts that all queued `expect` dialog expectations have been triggered, consumed, and matched. */
   expectAllConsumed(): Effect.Effect<void, PlayError>
@@ -525,27 +605,27 @@ export interface PlayDialogs {
  */
 export interface PlayClock {
   /** Installs a scoped fake clock on the active page for the remainder of the play scope. */
-  install(options?: Clock.ClockOptions | undefined): Effect.Effect<void, PlayError>
+  install(options?: BrowserClock.ClockOptions | undefined): Effect.Effect<void, PlayError>
   /** Advances virtual browser time by `duration`, firing due timers in chronological order. */
   adjust(duration: Duration.Input): Effect.Effect<void, PlayError>
   /** Jumps virtual browser time forward by `duration`, firing each due timer at most once. */
   fastForward(duration: Duration.Input): Effect.Effect<void, PlayError>
   /** Sets virtual browser time to `time`, firing due timers when moving forward. */
-  setTime(time: Clock.TimeInput): Effect.Effect<void, PlayError>
+  setTime(time: BrowserClock.TimeInput): Effect.Effect<void, PlayError>
   /** Pauses the installed browser clock at its current time. */
   pause(): Effect.Effect<void, PlayError>
   /** Advances to `time` and pauses the installed browser clock. */
-  pauseAt(time: Clock.TimeInput): Effect.Effect<void, PlayError>
+  pauseAt(time: BrowserClock.TimeInput): Effect.Effect<void, PlayError>
   /** Resumes real-time ticking on the installed browser clock. */
   resume(): Effect.Effect<void, PlayError>
   /** Sets wall-clock `Date` to `time` without firing timers. */
-  setSystemTime(time: Clock.TimeInput): Effect.Effect<void, PlayError>
+  setSystemTime(time: BrowserClock.TimeInput): Effect.Effect<void, PlayError>
   /** Freezes `Date` at `time` while keeping timers live. */
-  setFixedTime(time: Clock.TimeInput): Effect.Effect<void, PlayError>
+  setFixedTime(time: BrowserClock.TimeInput): Effect.Effect<void, PlayError>
   /** Reads the current virtual epoch timestamp in milliseconds. */
   currentTimeMillis(): Effect.Effect<number, PlayError>
-  /** Reads the current {@link Clock.ClockState}. */
-  state(): Effect.Effect<Clock.ClockState, PlayError>
+  /** Reads the current {@link BrowserClock.ClockState}. */
+  state(): Effect.Effect<BrowserClock.ClockState, PlayError>
   /** Returns whether a controllable fake clock is currently installed on the active page. */
   isInstalled(): Effect.Effect<boolean, PlayError>
 }
@@ -643,11 +723,19 @@ export interface PlayExpect {
   all<const Assertions extends ReadonlyArray<Effect.Effect<any, any, any>>>(
     ...assertions: Assertions & { readonly [K in keyof Assertions]: VoidEffect<Types.NoInfer<Assertions[K]>> }
   ): Effect.Effect<void, PlayError, Exclude<Effect.Services<Assertions[number]>, Page.Page | Frame.Frame>>
-  poll<A, E, R>(
+  /**
+   * Repeatedly executes `effect` and validates its result with `check` until
+   * `check` succeeds or the timeout expires. Accepts synchronous
+   * (`boolean | void`), `Effect`-returning (`Effect<boolean | void>`), and
+   * conditional sync-or-`Effect` callbacks while eliminating ambient `Page`
+   * and `Frame` requirements. Returning a `Promise` or thenable is rejected at
+   * compile time and fails immediately at runtime.
+   */
+  poll<A, E, R, Ret>(
     effect: Effect.Effect<A, E, R>,
-    check: (value: A) => boolean | void,
+    check: (value: A) => Ret & Expect.PollCheckReturn<Types.NoInfer<Ret>>,
     options?: (Expect.ExpectOptions & { readonly label?: string | undefined }) | undefined
-  ): Effect.Effect<void, PlayError, Exclude<R, Page.Page | Frame.Frame>>
+  ): Effect.Effect<void, PlayError, Exclude<R | Expect.PollCheckContext<Ret>, Page.Page | Frame.Frame>>
   noPageErrors(): Effect.Effect<void, PlayError>
   noConsoleErrors(): Effect.Effect<void, PlayError>
 }
@@ -693,7 +781,9 @@ export interface Play extends Pipeable.Pipeable {
 
   /**
    * Registers a diagnostic hook invoked when the enclosing play scope fails or
-   * an end-of-scope check fails (after held network requests are released).
+   * an end-of-scope check fails (after held network requests are released; see
+   * {@link FailureContext} for pre-release snapshots of `pendingRequests`,
+   * `pageErrors`, and `consoleErrors`).
    */
   onFailure<R = never>(
     handler: (context: FailureContext) => Effect.Effect<void, unknown, R>
@@ -835,14 +925,7 @@ export interface Play extends Pipeable.Pipeable {
   /** Selects one or more options on the `<select>` matched by `locator`. */
   selectOption(
     locator: Locator.Locator,
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: Locator.SelectOption | ReadonlyArray<Locator.SelectOption>
   ): Effect.Effect<ReadonlyArray<string>, PlayError>
 
   /** Sets the selected files on a file `<input>` matched by `locator`. */
@@ -876,7 +959,7 @@ export interface Play extends Pipeable.Pipeable {
     f: (clocked: Play) => Effect.Effect<A, E, R>
   ): Effect.Effect<A, E | PlayError, Exclude<R, Page.Page | Frame.Frame>>
   withClock<A, E, R>(
-    options: Clock.TimeInput | Clock.ClockOptions | undefined,
+    options: BrowserClock.TimeInput | BrowserClock.ClockOptions | undefined,
     f: (clocked: Play) => Effect.Effect<A, E, R>
   ): Effect.Effect<A, E | PlayError, Exclude<R, Page.Page | Frame.Frame>>
 
@@ -891,7 +974,7 @@ export interface Play extends Pipeable.Pipeable {
     sessions: Browser.Sessions<K>,
     name: K,
     f: (persona: Play) => Effect.Effect<A, E, R>
-  ): Effect.Effect<A, E | PlayError, Exclude<R, Page.Page | Frame.Frame>>
+  ): Effect.Effect<A, E | PlayError, Exclude<R, BrowserContext.BrowserContext | Page.Page | Frame.Frame>>
 }
 
 /**

@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
 import type * as Headers from "effect/http/Headers"
 import type * as HttpMethod from "effect/http/HttpMethod"
-import type * as Inspectable from "effect/Inspectable"
+import * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import * as LayerMap from "effect/LayerMap"
 import * as Option from "effect/Option"
@@ -255,26 +255,44 @@ interface TabsInternal extends Tabs {
   readonly [TabsLayerMapSymbol]: LayerMap.LayerMap<string, Page | Frame.Frame, BrowserError.BrowserError>
 }
 
+const TabsProto: object = {
+  ...Inspectable.BaseProto,
+  toJSON(): unknown {
+    return { _id: "ibsen/Page/Tabs" }
+  }
+}
+
 /**
- * Opaque scoped registry of named tabs managed by {@link withTabs} and
- * accessed via {@link inTab}.
+ * Opaque scoped registry of named tabs managed by {@link makeTabs},
+ * {@link layerTabs}, or {@link withTabs}, accessed via {@link inTab} and
+ * reset via {@link invalidateTab}.
  *
  * @stability experimental
  * @category models
  * @since 4.1.6
  */
-export interface Tabs {
+export interface Tabs extends Inspectable.Inspectable {
   readonly [TabsTypeId]: typeof TabsTypeId
 }
 
 /**
- * Service tag for the named-tab registry provided by {@link withTabs}.
+ * Service tag for the named-tab registry provided by {@link layerTabs} or
+ * {@link withTabs}.
  *
  * @stability experimental
  * @category services
  * @since 4.1.6
  */
 export const Tabs: Context.Service<Tabs, Tabs> = Context.Service<Tabs>("ibsen/Page/Tabs")
+
+/**
+ * Returns whether a value is a {@link Tabs} registry.
+ *
+ * @stability experimental
+ * @category guards
+ * @since 4.1.6
+ */
+export const isTabs = (u: unknown): u is Tabs => Predicate.hasProperty(u, TabsTypeId)
 
 /**
  * Provides a specific {@link Page} handle together with its main
@@ -415,15 +433,15 @@ export const withNew = <A, E, R>(
  * @since 4.1.6
  */
 export const withIsolated: {
-  <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    options?: BrowserContext.ContextOptions | undefined
-  ): Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, Page | Frame.Frame>>
   (
     options?: BrowserContext.ContextOptions | undefined
   ): <A, E, R>(
     effect: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, Page | Frame.Frame>>
+  <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    options?: BrowserContext.ContextOptions | undefined
+  ): Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, Page | Frame.Frame>>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R>(
@@ -440,6 +458,44 @@ export const withIsolated: {
 )
 
 /**
+ * Creates a scoped {@link Tabs} registry backed by a `LayerMap` (with
+ * `idleTimeToLive: Duration.infinity`) in the ambient
+ * {@link BrowserContext.BrowserContext}, closing all opened tabs when the
+ * owning `Scope` closes.
+ *
+ * @see {@link layerTabs} for the `Layer` variant
+ * @see {@link withTabs} to scope the registry around a single effect
+ * @see {@link inTab} to run an effect inside a named tab
+ * @see {@link invalidateTab} to dispose and recreate a named tab
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 4.1.6
+ */
+export const makeTabs: Effect.Effect<Tabs, never, BrowserContext.BrowserContext | Scope.Scope> = Effect.map(
+  LayerMap.make((_name: string) => Layer.fresh(layer), { idleTimeToLive: Duration.infinity }),
+  (layerMap): Tabs =>
+    Object.assign(Object.create(TabsProto), {
+      [TabsTypeId]: TabsTypeId,
+      [TabsLayerMapSymbol]: layerMap
+    })
+)
+
+/**
+ * Layer that creates a scoped {@link Tabs} registry in the ambient
+ * {@link BrowserContext.BrowserContext} and closes all opened tabs when the
+ * layer scope closes.
+ *
+ * @see {@link makeTabs} for the scoped `Effect` variant
+ * @see {@link withTabs} to scope the registry around a single effect
+ *
+ * @stability experimental
+ * @category layers
+ * @since 4.1.6
+ */
+export const layerTabs: Layer.Layer<Tabs, never, BrowserContext.BrowserContext> = Layer.effect(Tabs, makeTabs)
+
+/**
  * Provides a scoped {@link Tabs} registry backed by a `LayerMap` (with
  * `idleTimeToLive: Duration.infinity`) in the ambient
  * {@link BrowserContext.BrowserContext}, closing all opened tabs when `effect`
@@ -450,7 +506,10 @@ export const withIsolated: {
  * Use with {@link inTab} to switch between multiple named tabs sharing cookies
  * and storage within the same browser context.
  *
+ * @see {@link makeTabs} for the scoped `Effect` variant
+ * @see {@link layerTabs} for the `Layer` variant
  * @see {@link inTab} to run an effect inside a named tab
+ * @see {@link invalidateTab} to dispose and recreate a named tab
  *
  * @stability experimental
  * @category combinators
@@ -460,20 +519,18 @@ export const withTabs = <A, E, R>(
   effect: Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, BrowserContext.BrowserContext | Exclude<R, Tabs>> =>
   InternalDrivers.withScopedResource(
-    LayerMap.make((_name: string) => Layer.fresh(layer), { idleTimeToLive: Duration.infinity }),
-    (layerMap) =>
-      Effect.provideService(effect, Tabs, {
-        [TabsTypeId]: TabsTypeId,
-        [TabsLayerMapSymbol]: layerMap
-      } as TabsInternal)
+    makeTabs,
+    (tabs) => Effect.provideService(effect, Tabs, tabs)
   )
 
 /**
  * Runs `effect` inside the named tab `name` from the ambient {@link Tabs}
  * registry, lazily opening a new tab on first access and reusing it on
- * subsequent calls until {@link withTabs} exits.
+ * subsequent calls until invalidated with {@link invalidateTab} or the owning
+ * registry scope closes.
  *
  * @see {@link withTabs} to scope the named-tab registry
+ * @see {@link invalidateTab} to close and evict a cached tab
  *
  * @stability experimental
  * @category combinators
@@ -497,6 +554,20 @@ export const inTab: {
   ): Effect.Effect<A, E | BrowserError.BrowserError, Tabs | Exclude<R, Page | Frame.Frame>> =>
     Effect.flatMap(Tabs, (tabs) => Effect.provide(effect, (tabs as TabsInternal)[TabsLayerMapSymbol].get(name)))
 )
+
+/**
+ * Disposes the cached tab for `name` in the ambient {@link Tabs} registry so
+ * the next {@link inTab} call opens a fresh tab.
+ *
+ * @see {@link inTab} to access a named tab
+ * @see {@link makeTabs} to construct a scoped {@link Tabs} registry
+ *
+ * @stability experimental
+ * @category accessors
+ * @since 4.1.6
+ */
+export const invalidateTab = (name: string): Effect.Effect<void, never, Tabs> =>
+  Effect.flatMap(Tabs, (tabs) => (tabs as TabsInternal)[TabsLayerMapSymbol].invalidate(name))
 
 /**
  * Retrieves the main-frame identifier of the {@link Page} service in context.
@@ -710,7 +781,8 @@ export const evaluate: {
 export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   fn: (...args: Types.NoInfer<Args>) => R | Promise<R>,
   ...args: Args
-): Effect.Effect<NonNullable<Awaited<R>>, BrowserError.BrowserError, Page> =>
+  // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
+): Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError, Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).waitForFunction(fn, ...args)),
     () => "Page.waitForFunction"
@@ -824,15 +896,15 @@ export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
  * @since 4.1.6
  */
 export const withInitScript: {
+  <Args extends ReadonlyArray<unknown>>(
+    fn: (...args: Types.NoInfer<Args>) => void,
+    ...args: Args
+  ): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | BrowserError.BrowserError, Page | R>
   <A, E, R, Args extends ReadonlyArray<unknown>>(
     effect: Effect.Effect<A, E, R>,
     fn: (...args: Types.NoInfer<Args>) => void,
     ...args: Args
   ): Effect.Effect<A, E | BrowserError.BrowserError, Page | R>
-  <Args extends ReadonlyArray<unknown>>(
-    fn: (...args: Types.NoInfer<Args>) => void,
-    ...args: Args
-  ): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | BrowserError.BrowserError, Page | R>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R, Args extends ReadonlyArray<unknown>>(
@@ -1013,9 +1085,11 @@ export const layerConsoleLogger: Layer.Layer<never, BrowserError.BrowserError, P
  *
  * **Details**
  *
- * Honors ambient {@link Browser.DefaultTimeout} and falls back to the browser's
- * configured `defaultTimeout`. If `trigger` fails, the event subscription is
- * cancelled immediately and `trigger`'s error is propagated.
+ * Honors `options.timeout`, ambient {@link Browser.DefaultTimeout}, and falls
+ * back to the browser's configured `defaultTimeout`, bounding the full
+ * triggered wait (subscription, `trigger`, and event delivery). If `trigger`
+ * fails, the event subscription is cancelled immediately and `trigger`'s error
+ * is propagated.
  *
  * @see {@link withPopup} for handling a triggered popup with automatic cleanup
  * @see {@link Download.withDownload} for handling a triggered download with automatic cleanup
@@ -1029,45 +1103,74 @@ export const layerConsoleLogger: Layer.Layer<never, BrowserError.BrowserError, P
 export const expectEvent: {
   <K extends PageEventKind, B extends PageEventMap[K]>(
     kind: K,
-    refinement: Predicate.Refinement<PageEventMap[K], B>
+    refinement: Predicate.Refinement<PageEventMap[K], B>,
+    options?: { readonly timeout?: Duration.Input | undefined } | undefined
   ): <A, E, R>(
     trigger: Effect.Effect<A, E, R>
   ) => Effect.Effect<B, E | BrowserError.BrowserError, Page | R>
   <K extends PageEventKind>(
     kind: K,
-    predicate?: Predicate.Predicate<PageEventMap[K]> | undefined
+    options: { readonly timeout?: Duration.Input | undefined } | undefined
+  ): <A, E, R>(
+    trigger: Effect.Effect<A, E, R>
+  ) => Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R>
+  <K extends PageEventKind>(
+    kind: K,
+    predicate?: Predicate.Predicate<PageEventMap[K]> | undefined,
+    options?: { readonly timeout?: Duration.Input | undefined } | undefined
   ): <A, E, R>(
     trigger: Effect.Effect<A, E, R>
   ) => Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R>
   <A, E, R, K extends PageEventKind, B extends PageEventMap[K]>(
     trigger: Effect.Effect<A, E, R>,
     kind: K,
-    refinement: Predicate.Refinement<PageEventMap[K], B>
+    refinement: Predicate.Refinement<PageEventMap[K], B>,
+    options?: { readonly timeout?: Duration.Input | undefined } | undefined
   ): Effect.Effect<B, E | BrowserError.BrowserError, Page | R>
   <A, E, R, K extends PageEventKind>(
     trigger: Effect.Effect<A, E, R>,
     kind: K,
-    predicate?: Predicate.Predicate<PageEventMap[K]> | undefined
+    options: { readonly timeout?: Duration.Input | undefined } | undefined
+  ): Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R>
+  <A, E, R, K extends PageEventKind>(
+    trigger: Effect.Effect<A, E, R>,
+    kind: K,
+    predicate?: Predicate.Predicate<PageEventMap[K]> | undefined,
+    options?: { readonly timeout?: Duration.Input | undefined } | undefined
   ): Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R, K extends PageEventKind>(
     trigger: Effect.Effect<A, E, R>,
     kind: K,
-    predicate?: Predicate.Predicate<PageEventMap[K]> | undefined
-  ): Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R> =>
-    InternalStoryRecorder.withRecord(
+    predicateOrOptions?:
+      | Predicate.Predicate<PageEventMap[K]>
+      | { readonly timeout?: Duration.Input | undefined }
+      | undefined,
+    maybeOptions?: { readonly timeout?: Duration.Input | undefined } | undefined
+  ): Effect.Effect<PageEventMap[K], E | BrowserError.BrowserError, Page | R> => {
+    const predicate = typeof predicateOrOptions === "function" ? predicateOrOptions : undefined
+    const options = predicateOrOptions !== undefined && typeof predicateOrOptions !== "function"
+      ? predicateOrOptions
+      : maybeOptions
+    return InternalStoryRecorder.withRecord(
       Effect.flatMap(Page, (page) => {
         const pageDriver = InternalDrivers.getPageDriver(page)
         return InternalChannel.awaitTriggeredStream({
           subscribe: pageDriver.subscribe(kind),
           trigger,
           closedDescription: `Page closed before "${kind}" event occurred`,
-          predicate
-        }).pipe(InternalErrors.withDefaultTimeout(`expectEvent("${kind}")`, undefined, pageDriver.defaultTimeout))
+          predicate,
+          waitTimeout: {
+            operation: `expectEvent("${kind}")`,
+            defaultTimeout: pageDriver.defaultTimeout,
+            timeout: options?.timeout
+          }
+        })
       }),
       () => `Page.expectEvent("${kind}")`
     )
+  }
 )
 
 /**

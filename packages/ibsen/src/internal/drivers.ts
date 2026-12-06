@@ -125,7 +125,8 @@ export interface FrameDocumentOps {
   readonly waitForFunction: <Args extends ReadonlyArray<unknown>, R>(
     fn: (...args: Args) => R | Promise<R>,
     ...args: Args
-  ) => Effect.Effect<NonNullable<Awaited<R>>, BrowserError.BrowserError>
+    // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
+  ) => Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError>
 }
 
 /** @internal */

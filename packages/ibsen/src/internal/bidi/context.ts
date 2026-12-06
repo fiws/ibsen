@@ -272,7 +272,13 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       yield* bidi.send(Emulation.setNetworkConditions, {
         networkConditions: { type: "offline" },
         userContexts: [userContext]
-      }).pipe(BidiErrors.mapBidiError)
+      }).pipe(
+        BidiErrors.mapBidiError,
+        BidiErrors.mapUnsupported(
+          "offline",
+          "WebDriver BiDi remote end does not support emulation.setNetworkConditions"
+        )
+      )
     }
   }
 
@@ -432,19 +438,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
   ): Effect.Effect<ReadonlyArray<BrowserContext.Cookie>, BrowserError.BrowserError> =>
     ensureOpen.pipe(
       Effect.andThen(bidi.send(Storage.getCookies, { partition }).pipe(BidiErrors.mapBidiError)),
-      Effect.map((result) => {
-        const mapped = result.cookies.map(cookieFromBidi)
-        if (urls === undefined || urls.length === 0) return mapped
-        const parsedUrls: Array<URL> = []
-        for (const u of urls) {
-          try {
-            parsedUrls.push(new URL(u))
-          } catch {
-            // ignore invalid filter URL
-          }
-        }
-        return mapped.filter((cookie) => parsedUrls.some((u) => InternalJs.cookieMatchesUrl(cookie, u)))
-      })
+      Effect.map((result) => InternalJs.filterCookiesByUrls(result.cookies.map(cookieFromBidi), urls))
     )
 
   const setCookies = (
@@ -498,11 +492,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     return Effect.gen(function*() {
       yield* ensureOpen
       const existing = yield* cookies()
-      const toDelete = existing.filter((c) =>
-        InternalJs.matchesStringOrRegExp(filter.name, c.name) &&
-        InternalJs.matchesStringOrRegExp(filter.domain, c.domain) &&
-        InternalJs.matchesStringOrRegExp(filter.path, c.path)
-      )
+      const toDelete = existing.filter((c) => InternalJs.matchesCookieFilter(c, filter))
       yield* Effect.forEach(
         toDelete,
         (c) =>

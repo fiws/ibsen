@@ -960,6 +960,39 @@ export const uncheck: {
 )
 
 /**
+ * Single `<option>` selector accepted by {@link selectOption}.
+ *
+ * **Details**
+ *
+ * Accepts a plain option value string or an object specifying at least one of
+ * `value`, `label`, or `index`.
+ *
+ * @stability experimental
+ * @category models
+ * @since 4.1.6
+ */
+export type SelectOption =
+  | string
+  | {
+    readonly value: string
+    readonly label?: string | undefined
+    readonly index?: number | undefined
+  }
+  | {
+    readonly value?: string | undefined
+    readonly label: string
+    readonly index?: number | undefined
+  }
+  | {
+    readonly value?: string | undefined
+    readonly label?: string | undefined
+    readonly index: number
+  }
+
+type DomElement = typeof globalThis extends { readonly Element: abstract new(...args: Array<any>) => infer E } ? E
+  : unknown
+
+/**
  * Selects one or more options on a `<select>` element matched by `self` in the
  * ambient {@link Frame.Frame}.
  *
@@ -969,38 +1002,17 @@ export const uncheck: {
  */
 export const selectOption: {
   (
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: SelectOption | ReadonlyArray<SelectOption>
   ): (self: Locator) => Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError, Frame.Frame>
   (
     self: Locator,
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: SelectOption | ReadonlyArray<SelectOption>
   ): Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError, Frame.Frame>
 } = Function.dual(
   2,
   (
     self: Locator,
-    values:
-      | string
-      | ReadonlyArray<string>
-      | {
-        readonly value?: string | undefined
-        readonly label?: string | undefined
-        readonly index?: number | undefined
-      }
+    values: SelectOption | ReadonlyArray<SelectOption>
   ): Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
       () => `Locator.selectOption ${InternalStoryRecorder.formatLocator(self)}`,
@@ -1133,24 +1145,24 @@ export const screenshot: {
 export const evaluate: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
     schema: S,
-    fn: (element: Element, ...args: Types.NoInfer<Args>) => unknown,
+    fn: (element: DomElement, ...args: Types.NoInfer<Args>) => unknown,
     ...args: Args
   ): (
     self: Locator
   ) => Effect.Effect<S["Type"], BrowserError.BrowserError | Schema.SchemaError, Frame.Frame | S["DecodingServices"]>
   <Args extends ReadonlyArray<unknown>, R>(
-    fn: (element: Element, ...args: Types.NoInfer<Args>) => R | Promise<R>,
+    fn: (element: DomElement, ...args: Types.NoInfer<Args>) => R | Promise<R>,
     ...args: Args
   ): (self: Locator) => Effect.Effect<Awaited<R>, BrowserError.BrowserError, Frame.Frame>
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
     self: Locator,
     schema: S,
-    fn: (element: Element, ...args: Types.NoInfer<Args>) => unknown,
+    fn: (element: DomElement, ...args: Types.NoInfer<Args>) => unknown,
     ...args: Args
   ): Effect.Effect<S["Type"], BrowserError.BrowserError | Schema.SchemaError, Frame.Frame | S["DecodingServices"]>
   <Args extends ReadonlyArray<unknown>, R>(
     self: Locator,
-    fn: (element: Element, ...args: Types.NoInfer<Args>) => R | Promise<R>,
+    fn: (element: DomElement, ...args: Types.NoInfer<Args>) => R | Promise<R>,
     ...args: Args
   ): Effect.Effect<Awaited<R>, BrowserError.BrowserError, Frame.Frame>
 } = Function.dual(
@@ -1184,24 +1196,24 @@ export const evaluate: {
 export const evaluateAll: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
     schema: S,
-    fn: (elements: ReadonlyArray<Element>, ...args: Types.NoInfer<Args>) => unknown,
+    fn: (elements: ReadonlyArray<DomElement>, ...args: Types.NoInfer<Args>) => unknown,
     ...args: Args
   ): (
     self: Locator
   ) => Effect.Effect<S["Type"], BrowserError.BrowserError | Schema.SchemaError, Frame.Frame | S["DecodingServices"]>
   <Args extends ReadonlyArray<unknown>, R>(
-    fn: (elements: ReadonlyArray<Element>, ...args: Types.NoInfer<Args>) => R | Promise<R>,
+    fn: (elements: ReadonlyArray<DomElement>, ...args: Types.NoInfer<Args>) => R | Promise<R>,
     ...args: Args
   ): (self: Locator) => Effect.Effect<Awaited<R>, BrowserError.BrowserError, Frame.Frame>
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
     self: Locator,
     schema: S,
-    fn: (elements: ReadonlyArray<Element>, ...args: Types.NoInfer<Args>) => unknown,
+    fn: (elements: ReadonlyArray<DomElement>, ...args: Types.NoInfer<Args>) => unknown,
     ...args: Args
   ): Effect.Effect<S["Type"], BrowserError.BrowserError | Schema.SchemaError, Frame.Frame | S["DecodingServices"]>
   <Args extends ReadonlyArray<unknown>, R>(
     self: Locator,
-    fn: (elements: ReadonlyArray<Element>, ...args: Types.NoInfer<Args>) => R | Promise<R>,
+    fn: (elements: ReadonlyArray<DomElement>, ...args: Types.NoInfer<Args>) => R | Promise<R>,
     ...args: Args
   ): Effect.Effect<Awaited<R>, BrowserError.BrowserError, Frame.Frame>
 } = Function.dual(
