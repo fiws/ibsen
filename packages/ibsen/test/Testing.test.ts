@@ -137,7 +137,7 @@ describe("ibsen/testing", () => {
           }
 
           // Atomic probeDisabled (Expect.enabled / Expect.disabled)
-          if (body.includes("aria-disabled")) {
+          if (body.includes("__h.isDisabled(els[0])")) {
             if (selector === ".missing") return okObj({ status: "none" })
             if (selector === ".duplicate") return okObj({ status: "multiple", count: 2 })
             if (selector === ".enabling") {
@@ -512,7 +512,7 @@ describe("ibsen/testing", () => {
             }
             return okObj({ count: 1, anyVisible: true })
           }
-          if (body.includes("aria-disabled")) {
+          if (body.includes("__h.isDisabled(els[0])")) {
             if (selector === ".missing") return okObj({ status: "none" })
             if (selector === ".duplicate") return okObj({ status: "multiple", count: 2 })
             return okObj({ status: "ok", value: false })
@@ -831,7 +831,7 @@ describe("ibsen/testing", () => {
             if (decl.includes("point: { x, y }")) {
               return okObj({ status: "ok", point: { x: 10, y: 10 } })
             }
-            if (body.includes("aria-disabled")) {
+            if (body.includes("__h.isDisabled(els[0])")) {
               return okObj({ status: "ok", value: currentStatus === "submitting" })
             }
             if (body.includes("el.innerText ?? \"\"")) {

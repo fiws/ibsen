@@ -69,14 +69,7 @@ export const checkExecutable = (
           }
           return "ok" as const
         },
-        onFailure: (error) =>
-          // `FileSystem.makeNoop({ exists })` stubs leave `stat` returning a synthetic `NotFound`
-          // without `cause` or `syscall`; real OS `NotFound` errors indicate TOCTOU deletion or dangling symlinks.
-          error.reason._tag === "NotFound"
-            ? error.reason.cause === undefined && error.reason.syscall === undefined
-              ? ("ok" as const)
-              : ("missing" as const)
-            : ("not-executable" as const)
+        onFailure: (error) => error.reason._tag === "NotFound" ? ("missing" as const) : ("not-executable" as const)
       })
     )
   })

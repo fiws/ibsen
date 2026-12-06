@@ -13,6 +13,7 @@ import {
   makeControllableCdpBrowser,
   makeMockBrowser,
   makeMockChildProcessHandle,
+  makeMockExecutableFs,
   makeMockWebSocketLayer
 } from "./fixtures.ts"
 
@@ -522,8 +523,7 @@ describe("BrowserPool", () => {
         })
       )
 
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/chromium"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/chromium", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-pool-test")
       })
 

@@ -1,8 +1,10 @@
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
 import type * as Scope from "effect/Scope"
 import type * as BrowserError from "../BrowserError.ts"
 import * as Dialog from "../Dialog.ts"
+import * as InternalEncoding from "./encoding.ts"
 
 /** @internal */
 export interface DialogManager {
@@ -64,3 +66,45 @@ export const makeDialogManager = (
 
   return { onDialog, resolve }
 }
+
+/** @internal */
+export const forkDialogHandler = (options: {
+  readonly manager: DialogManager
+  readonly dialog: Dialog.Dialog
+  readonly scope: Scope.Scope
+  readonly send: (accept: boolean, promptText?: string | undefined) => Effect.Effect<void, unknown>
+  readonly logLabel: string
+  readonly logMeta?: Readonly<Record<string, unknown>> | undefined
+}): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    let handled = false
+    const respond = (accept: boolean, promptText?: string | undefined) =>
+      Effect.suspend(() => {
+        if (handled) return Effect.void
+        return options.send(accept, promptText).pipe(
+          Effect.onExit((exit) => {
+            if (Exit.isSuccess(exit)) {
+              handled = true
+              return Effect.void
+            }
+            if (Cause.hasInterruptsOnly(exit.cause)) {
+              return Effect.void
+            }
+            handled = true
+            return Effect.logDebug(options.logLabel, { ...options.logMeta, cause: exit.cause })
+          }),
+          Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.void))
+        )
+      })
+    return Effect.gen(function*() {
+      const action = yield* options.manager.resolve(options.dialog)
+      yield* respond(
+        action._tag === "Accept",
+        action._tag === "Accept" && action.promptText !== undefined
+          ? InternalEncoding.revealSecret(action.promptText)
+          : undefined
+      )
+    }).pipe(
+      Effect.onInterrupt(() => respond(false).pipe(Effect.timeoutOption("2 seconds"), Effect.asVoid))
+    )
+  }).pipe(Effect.forkIn(options.scope, { startImmediately: true }), Effect.asVoid)

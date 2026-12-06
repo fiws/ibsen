@@ -6,14 +6,6 @@ import * as InternalErrors from "../errors.ts"
 import * as InternalJs from "../js.ts"
 import * as CdpErrors from "./errors.ts"
 
-const isMissingExecutionContextError = (error: BrowserError.BrowserError): boolean => {
-  if (error.reason._tag !== "ProtocolError") return false
-  const text = (error.reason.description ?? error.reason.message).toLowerCase()
-  return text.includes("cannot find context") ||
-    text.includes("no execution context") ||
-    text.includes("uniquecontextid")
-}
-
 const failWithException = (
   cdp: CdpClient.CdpSession,
   details: Runtime.ExceptionDetails
@@ -161,7 +153,7 @@ export const callFunction = Effect.fnUntraced(function*(options: {
         options.onStaleExecutionContext?.(options.executionContextId)
         // Only fall back to globalThis when the execution context ID was already gone before `fn` ran;
         // do not re-execute potentially side-effecting functions destroyed mid-execution by navigation.
-        if (options.allowGlobalFallback !== false && isMissingExecutionContextError(error)) {
+        if (options.allowGlobalFallback !== false && InternalErrors.isMissingExecutionContextError(error)) {
           return invokeOnGlobal().pipe(Effect.map((result) => ({ result }) as Runtime.CallFunctionOnResult))
         }
       }

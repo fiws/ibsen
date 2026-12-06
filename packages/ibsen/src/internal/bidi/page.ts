@@ -178,6 +178,12 @@ export const makePage = Effect.fnUntraced(function*(options: {
   readonly defaultTimeout?: Duration.Duration | undefined
   readonly getClosedTarget?: (() => "browser" | "context" | undefined) | undefined
   readonly closeContext?: Effect.Effect<void> | undefined
+  readonly isOwnedByOtherPage?:
+    | ((frameId: BrowsingContext.BrowsingContext, selfPageId: BrowsingContext.BrowsingContext) => boolean)
+    | undefined
+  readonly hydrateContextTree?:
+    | (() => Effect.Effect<Option.Option<BrowsingContext.GetTreeResult>>)
+    | undefined
   readonly onDocumentLoaded?: ((url: string) => Effect.Effect<void>) | undefined
   readonly onClose?: (() => void) | undefined
 }): Effect.fn.Return<PageHandle, BrowserError.BrowserError, Scope.Scope> {
@@ -340,7 +346,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const initialTree = yield* bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(Effect.option)
   if (Option.isSome(initialTree)) {
     for (const root of initialTree.value.contexts) {
-      recordTree(root, undefined)
+      if (root.context === contextId) {
+        recordTree(root, undefined)
+      }
     }
   }
 
@@ -1033,38 +1041,51 @@ export const makePage = Effect.fnUntraced(function*(options: {
   }
 
   const handleUserPrompt = (ev: BrowsingContext.UserPromptOpenedParameters): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      let handled = false
-      const dismissPrompt = (accept: boolean, userText?: string | undefined) =>
-        Effect.suspend(() => {
-          if (handled) return Effect.void
-          handled = true
-          return bidi.send(BrowsingContext.handleUserPrompt, {
-            context: ev.context,
-            accept,
-            userText
-          }).pipe(
-            Effect.catch((error) =>
-              Effect.logDebug("BiDi browsingContext.handleUserPrompt failed", { context: ev.context, error })
-            )
-          )
-        })
-      return Effect.gen(function*() {
-        const action = yield* dialogManager.resolve({
-          type: ev.type,
-          message: ev.message,
-          defaultValue: ev.defaultValue ?? ""
-        })
-        yield* dismissPrompt(
-          action._tag === "Accept",
-          action._tag === "Accept" && action.promptText !== undefined
-            ? InternalEncoding.revealSecret(action.promptText)
-            : undefined
-        )
-      }).pipe(
-        Effect.onInterrupt(() => dismissPrompt(false).pipe(Effect.timeoutOption("2 seconds"), Effect.asVoid))
-      )
-    }).pipe(Effect.forkIn(subscriptionScope, { startImmediately: true }), Effect.asVoid)
+    InternalDialog.forkDialogHandler({
+      manager: dialogManager,
+      dialog: {
+        type: ev.type,
+        message: ev.message,
+        defaultValue: ev.defaultValue ?? ""
+      },
+      scope: subscriptionScope,
+      send: (accept, userText) =>
+        bidi.send(BrowsingContext.handleUserPrompt, {
+          context: ev.context,
+          accept,
+          userText
+        }),
+      logLabel: "BiDi browsingContext.handleUserPrompt failed",
+      logMeta: { context: ev.context }
+    })
+
+  const hydrateAndHandle = (
+    targetContext: BrowsingContext.BrowsingContext,
+    onMatch: () => Effect.Effect<void>
+  ): Effect.Effect<void> => {
+    if (options.isOwnedByOtherPage?.(targetContext, contextId) === true) {
+      return Effect.void
+    }
+    const fetchTree = options.hydrateContextTree !== undefined
+      ? options.hydrateContextTree()
+      : bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(Effect.option)
+    return fetchTree.pipe(
+      Effect.flatMap((tree) => {
+        if (Option.isSome(tree)) {
+          for (const root of tree.value.contexts) {
+            if (root.context === contextId) {
+              recordTree(root, undefined)
+            }
+          }
+        }
+        return belongsToPage(targetContext) && !isPageClosed() && !detachedFrames.has(targetContext)
+          ? onMatch()
+          : Effect.void
+      }),
+      Effect.forkIn(subscriptionScope),
+      Effect.asVoid
+    )
+  }
 
   // Single wire-ordered event loop for frame lifecycle, navigation URLs, dialogs, and file choosers
   yield* Stream.runForEach(pageRawStream, (raw) => {
@@ -1121,50 +1142,30 @@ export const makePage = Effect.fnUntraced(function*(options: {
         if (typeof ev.context !== "string" || isPageClosed() || detachedFrames.has(ev.context)) {
           return Effect.void
         }
-        if (belongsToPage(ev.context)) {
-          return handleUserPrompt(ev)
-        }
-        return bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(
-          Effect.option,
-          Effect.flatMap((tree) => {
-            if (Option.isSome(tree)) {
-              for (const root of tree.value.contexts) {
-                recordTree(root, undefined)
-              }
-            }
-            return belongsToPage(ev.context) && !isPageClosed() && !detachedFrames.has(ev.context)
-              ? handleUserPrompt(ev)
-              : Effect.void
-          }),
-          Effect.forkIn(subscriptionScope),
-          Effect.asVoid
-        )
+        return belongsToPage(ev.context)
+          ? handleUserPrompt(ev)
+          : hydrateAndHandle(ev.context, () => handleUserPrompt(ev))
       }
       case Input.fileDialogOpened.method: {
         const ev = raw.params as unknown as Input.FileDialogInfo
-        if (typeof ev.context !== "string") return Effect.void
+        if (
+          typeof ev.context !== "string" ||
+          !fileChoosers.hasSubscribers() ||
+          detachedFrames.has(ev.context) ||
+          isPageClosed()
+        ) {
+          return Effect.void
+        }
         if (belongsToPage(ev.context)) {
           publishFileChooser(ev)
           return Effect.void
         }
-        if (!fileChoosers.hasSubscribers() || detachedFrames.has(ev.context) || isPageClosed()) {
-          return Effect.void
-        }
-        return bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(
-          Effect.option,
-          Effect.map((tree) => {
-            if (Option.isSome(tree)) {
-              for (const root of tree.value.contexts) {
-                recordTree(root, undefined)
-              }
-            }
-            if (belongsToPage(ev.context)) {
+        return hydrateAndHandle(ev.context, () =>
+          Effect.sync(() => {
+            if (fileChoosers.hasSubscribers()) {
               publishFileChooser(ev)
             }
-          }),
-          Effect.forkIn(subscriptionScope),
-          Effect.asVoid
-        )
+          }))
       }
       default:
         return Effect.void

@@ -22,6 +22,14 @@ const TRANSIENT_PROTOCOL_CODES = new Set([
   "no such element"
 ])
 
+const MISSING_EXECUTION_CONTEXT_FRAGMENTS: ReadonlyArray<string> = [
+  "cannot find context with specified id",
+  "cannot find context with id",
+  "cannot find execution context",
+  "no execution context",
+  "uniquecontextid not found"
+]
+
 const TRANSIENT_EVALUATION_FRAGMENTS: ReadonlyArray<string> = [
   "execution context was destroyed",
   "cannot find context with specified id",
@@ -58,6 +66,19 @@ export const formatStackTrace = (
       })
       .join("\n")
 
+const isInvalidParamsProtocolCode = (code: number | string | undefined): boolean =>
+  code === -32602 || code === "invalid argument"
+
+const matchesMissingContextMessage = (msg: string): boolean =>
+  MISSING_EXECUTION_CONTEXT_FRAGMENTS.some((fragment) => msg.includes(fragment))
+
+/** @internal */
+export const isMissingExecutionContextError = (error: BrowserError.BrowserError): boolean => {
+  const reason = error.reason
+  if (reason._tag !== "ProtocolError" || isInvalidParamsProtocolCode(reason.code)) return false
+  return matchesMissingContextMessage((reason.description ?? reason.message).toLowerCase())
+}
+
 /** @internal */
 export const isTransientEvaluationError = (error: BrowserError.BrowserError): boolean => {
   const reason = error.reason
@@ -66,7 +87,8 @@ export const isTransientEvaluationError = (error: BrowserError.BrowserError): bo
       return true
     }
     const msg = (reason.description ?? reason.message).toLowerCase()
-    return TRANSIENT_EVALUATION_FRAGMENTS.some((fragment) => msg.includes(fragment))
+    return (!isInvalidParamsProtocolCode(reason.code) && matchesMissingContextMessage(msg)) ||
+      TRANSIENT_EVALUATION_FRAGMENTS.some((fragment) => msg.includes(fragment))
   }
   if (reason._tag === "EvaluationError") {
     const msg = reason.message.toLowerCase()

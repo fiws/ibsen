@@ -8,6 +8,7 @@ import type * as BidiClient from "../../bidi/BidiClient.ts"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
+import type * as Option from "effect/Option"
 import * as Scope from "effect/Scope"
 import type * as Browser from "../../Browser.ts"
 import type * as BrowserContext from "../../BrowserContext.ts"
@@ -134,6 +135,12 @@ export const makeContext = Effect.fnUntraced(function*(options: {
   readonly scope: Scope.Scope
   readonly isBrowserClosed?: (() => boolean) | undefined
   readonly isContextDestroyed?: ((contextId: BrowsingContext.BrowsingContext) => boolean) | undefined
+  readonly isOwnedByOtherPage?:
+    | ((frameId: BrowsingContext.BrowsingContext, selfPageId: BrowsingContext.BrowsingContext) => boolean)
+    | undefined
+  readonly hydrateContextTree?:
+    | (() => Effect.Effect<Option.Option<BrowsingContext.GetTreeResult>>)
+    | undefined
   readonly onClose?: (() => void) | undefined
 }): Effect.fn.Return<ContextHandle, BrowserError.BrowserError> {
   const { bidi, contextOptions, defaultTimeout, isDefault, pageSetups, scope, userContext } = options
@@ -305,6 +312,8 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       defaultTimeout,
       getClosedTarget,
       closeContext,
+      isOwnedByOtherPage: options.isOwnedByOtherPage,
+      hydrateContextTree: options.hydrateContextTree,
       onDocumentLoaded: (url) => markOriginHydrated !== undefined ? markOriginHydrated(url) : Effect.void,
       onClose: () => {
         activePages.delete(contextId)

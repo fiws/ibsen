@@ -242,24 +242,89 @@ const modifiersBitmask = (modifiers?: ReadonlyArray<Locator.Modifier> | undefine
 const sendEventsPipelined = (
   events: ReadonlyArray<Effect.Effect<void, BrowserError.BrowserError>>
 ): Effect.Effect<void, BrowserError.BrowserError> =>
-  Effect.uninterruptible(
+  Effect.uninterruptibleMask((restore) =>
     Effect.gen(function*() {
       const fibers: Array<Fiber.Fiber<void, BrowserError.BrowserError>> = new Array(events.length)
       for (let i = 0; i < events.length; i++) {
-        fibers[i] = yield* Effect.forkChild(events[i], { startImmediately: true })
+        fibers[i] = yield* Effect.forkChild(restore(events[i]), { startImmediately: true })
       }
-      let firstFailure: Exit.Failure<void, BrowserError.BrowserError> | undefined = undefined
-      for (let i = 0; i < fibers.length; i++) {
-        const exit = yield* Fiber.await(fibers[i])
-        if (Exit.isFailure(exit) && firstFailure === undefined) {
-          firstFailure = exit
+      const awaitAll = Effect.gen(function*() {
+        let firstFailure: Exit.Failure<void, BrowserError.BrowserError> | undefined = undefined
+        for (let i = 0; i < fibers.length; i++) {
+          const exit = yield* Fiber.await(fibers[i])
+          if (Exit.isFailure(exit) && firstFailure === undefined) {
+            firstFailure = exit
+          }
         }
-      }
-      if (firstFailure !== undefined) {
-        return yield* Effect.failCause(firstFailure.cause)
-      }
+        if (firstFailure !== undefined) {
+          return yield* Effect.failCause(firstFailure.cause)
+        }
+      })
+      yield* restore(awaitAll).pipe(
+        Effect.onInterrupt(() => Fiber.interruptAll(fibers))
+      )
     })
   )
+
+// Pipeline mouseMoved + mousePressed + mouseReleased in strict FIFO wire order so
+// Chromium flushes the coalesced mouseMoved immediately instead of waiting for the
+// next 60Hz BeginMainFrame (~16.7ms).
+const buildPipelinedClickEvents = (
+  cdp: CdpClient.CdpSession,
+  options: {
+    readonly x: number
+    readonly y: number
+    readonly button: Locator.MouseButton
+    readonly clickCount: number
+    readonly baseButtons?: number | undefined
+    readonly modifiers?: number | undefined
+    readonly onMove?: (() => void) | undefined
+    readonly onPress?: (() => void) | undefined
+    readonly onRelease?: (() => void) | undefined
+  }
+): Array<Effect.Effect<void, BrowserError.BrowserError>> => {
+  const { button, clickCount, modifiers, onMove, onPress, onRelease, x, y } = options
+  const tapSync = (fn: (() => void) | undefined) =>
+    (eff: Effect.Effect<void, BrowserError.BrowserError>): Effect.Effect<void, BrowserError.BrowserError> =>
+      fn === undefined ? eff : Effect.tap(eff, () => Effect.sync(fn))
+  const base = options.baseButtons ?? 0
+  const bit = buttonToButtonsBit(button)
+  const pressedMask = base | bit
+  const releasedMask = base & ~bit
+  const modField = modifiers !== undefined ? { modifiers } : {}
+  const events: Array<Effect.Effect<void, BrowserError.BrowserError>> = [
+    cdp.send(Input.dispatchMouseEvent, {
+      type: "mouseMoved",
+      x,
+      y,
+      ...(options.baseButtons !== undefined ? { buttons: options.baseButtons } : {}),
+      ...modField
+    }).pipe(CdpErrors.mapCdpError, tapSync(onMove))
+  ]
+  for (let i = 1; i <= clickCount; i++) {
+    events.push(
+      cdp.send(Input.dispatchMouseEvent, {
+        type: "mousePressed",
+        x,
+        y,
+        button,
+        buttons: pressedMask,
+        clickCount: i,
+        ...modField
+      }).pipe(CdpErrors.mapCdpError, tapSync(onPress)),
+      cdp.send(Input.dispatchMouseEvent, {
+        type: "mouseReleased",
+        x,
+        y,
+        button,
+        buttons: releasedMask,
+        clickCount: i,
+        ...modField
+      }).pipe(CdpErrors.mapCdpError, tapSync(onRelease))
+    )
+  }
+  return events
+}
 
 /** @internal */
 export const dispatchClickAt = (
@@ -279,40 +344,9 @@ export const dispatchClickAt = (
     const modifiers = modifiersBitmask(options?.modifiers)
 
     if (options?.delay === undefined) {
-      // Pipeline mouseMoved + mousePressed + mouseReleased in strict FIFO wire order so
-      // Chromium flushes the coalesced mouseMoved immediately instead of waiting for the
-      // next 60Hz BeginMainFrame (~16.7ms).
-      const events: Array<Effect.Effect<void, BrowserError.BrowserError>> = [
-        cdp.send(Input.dispatchMouseEvent, {
-          type: "mouseMoved",
-          x: point.x,
-          y: point.y,
-          modifiers
-        }).pipe(CdpErrors.mapCdpError)
-      ]
-      for (let i = 1; i <= clickCount; i++) {
-        events.push(
-          cdp.send(Input.dispatchMouseEvent, {
-            type: "mousePressed",
-            x: point.x,
-            y: point.y,
-            button,
-            buttons: buttonToButtonsBit(button),
-            clickCount: i,
-            modifiers
-          }).pipe(CdpErrors.mapCdpError),
-          cdp.send(Input.dispatchMouseEvent, {
-            type: "mouseReleased",
-            x: point.x,
-            y: point.y,
-            button,
-            buttons: 0,
-            clickCount: i,
-            modifiers
-          }).pipe(CdpErrors.mapCdpError)
-        )
-      }
-      yield* sendEventsPipelined(events)
+      yield* sendEventsPipelined(
+        buildPipelinedClickEvents(cdp, { x: point.x, y: point.y, button, clickCount, modifiers })
+      )
       return
     }
 
@@ -583,39 +617,25 @@ export const makeMouse = (
     const clickCount = options?.clickCount ?? 1
     if (options?.delay === undefined) {
       yield* ensureOpen
-      const baseButtons = getButtonsMask()
-      const pressedMask = baseButtons | buttonToButtonsBit(button)
-      const events: Array<Effect.Effect<void, BrowserError.BrowserError>> = [
-        cdp.send(Input.dispatchMouseEvent, {
-          type: "mouseMoved",
+      yield* sendEventsPipelined(
+        buildPipelinedClickEvents(cdp, {
           x,
           y,
-          buttons: baseButtons
-        }).pipe(CdpErrors.mapCdpError)
-      ]
-      for (let i = 1; i <= clickCount; i++) {
-        events.push(
-          cdp.send(Input.dispatchMouseEvent, {
-            type: "mousePressed",
-            x,
-            y,
-            button,
-            buttons: pressedMask,
-            clickCount: i
-          }).pipe(CdpErrors.mapCdpError),
-          cdp.send(Input.dispatchMouseEvent, {
-            type: "mouseReleased",
-            x,
-            y,
-            button,
-            buttons: baseButtons,
-            clickCount: i
-          }).pipe(CdpErrors.mapCdpError)
-        )
-      }
-      yield* sendEventsPipelined(events)
-      currentX = x
-      currentY = y
+          button,
+          clickCount,
+          baseButtons: getButtonsMask(),
+          onMove: () => {
+            currentX = x
+            currentY = y
+          },
+          onPress: () => {
+            pressedButtons.add(button)
+          },
+          onRelease: () => {
+            pressedButtons.delete(button)
+          }
+        })
+      )
       return
     }
     yield* move(x, y)

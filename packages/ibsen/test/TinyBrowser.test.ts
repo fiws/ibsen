@@ -28,7 +28,8 @@ import {
   makeErrorWebSocketLayer,
   makeLocalHttpServer,
   makeMockBidiBrowser,
-  makeMockChildProcessHandle
+  makeMockChildProcessHandle,
+  makeMockExecutableFs
 } from "./fixtures.ts"
 
 const makeTinyBidiWsLayer = (onConnect?: ((url: string) => void) | undefined) =>
@@ -52,7 +53,7 @@ describe("TinyBrowser", () => {
         "/path/bin/tinybrowser",
         "C:\\Tools\\tinybrowser.exe"
       ])
-      const fs = FileSystem.makeNoop({ exists: (path) => Effect.succeed(existing.has(path)) })
+      const fs = makeMockExecutableFs((path) => existing.has(path))
 
       assert.strictEqual(
         yield* TinyBrowser.resolveExecutable({ executablePath: "/opt/tinybrowser/tinybrowser" }).pipe(
@@ -134,8 +135,7 @@ describe("TinyBrowser", () => {
         }
         return Effect.succeed(mockHandle)
       })
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/local/bin/tinybrowser"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/local/bin/tinybrowser", {
         makeTempDirectoryScoped: (opts) => Effect.succeed(`/tmp/${opts?.prefix ?? "tmp"}test`)
       })
 
@@ -187,8 +187,7 @@ describe("TinyBrowser", () => {
   it.effect("reports LaunchError diagnostics on early exit and launchTimeout, and maps unsupported BiDi commands", () =>
     Effect.gen(function*() {
       const encoder = new TextEncoder()
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/local/bin/tinybrowser"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/local/bin/tinybrowser", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-tinybrowser-err")
       })
 

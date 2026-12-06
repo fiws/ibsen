@@ -1,7 +1,7 @@
 import { BrowserError, Chromium, Firefox } from "ibsen"
 import { Expect } from "ibsen/testing"
 import { assert } from "@effect/vitest"
-import { Cause, type Duration, Effect, Layer, Queue, Ref, Sink, Stream } from "effect"
+import { ByteSize, Cause, type Duration, Effect, FileSystem, Layer, Option, Queue, Ref, Sink, Stream } from "effect"
 import { BidiClient, type BidiError, BidiTransport } from "ibsen/bidi"
 import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
@@ -699,3 +699,32 @@ export const makeLocalHttpServer = Effect.fnUntraced(function*(
   }
   return { server, port: address.port, url: `http://127.0.0.1:${address.port}` }
 })
+
+const noopFs = FileSystem.makeNoop({})
+
+const executableFileInfo: FileSystem.File.Info = {
+  type: "File",
+  mode: 0o755,
+  mtime: Option.none(),
+  atime: Option.none(),
+  birthtime: Option.none(),
+  dev: 0n,
+  ino: Option.none(),
+  nlink: Option.none(),
+  uid: Option.none(),
+  gid: Option.none(),
+  rdev: Option.none(),
+  size: ByteSize.zero,
+  blksize: Option.none(),
+  blocks: Option.none()
+}
+
+export const makeMockExecutableFs = (
+  hasPath: (path: string) => boolean,
+  overrides?: Partial<FileSystem.FileSystem> | undefined
+): FileSystem.FileSystem =>
+  FileSystem.makeNoop({
+    exists: (path) => Effect.succeed(hasPath(path)),
+    stat: (path) => hasPath(path) ? Effect.succeed(executableFileInfo) : noopFs.stat(path),
+    ...overrides
+  })

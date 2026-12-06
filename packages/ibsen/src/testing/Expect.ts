@@ -340,26 +340,19 @@ const toStrictOutcome = <A>(
   return evaluate(result.value)
 }
 
+// Lexical binding provided inside the wrapper emitted by `internal/locator.ts` (`runHelper`).
+declare const __h: {
+  readonly isVisible: (el: Element) => boolean
+  readonly isDisabled: (el: Element) => boolean
+}
+
 const probeVisibility = (
   locator: Locator.Locator
 ): Effect.Effect<VisibilitySnapshot, BrowserError.BrowserError, Frame.Frame> =>
-  Locator.evaluateAll(locator, (els): VisibilitySnapshot => {
-    const checkVisible = (el: Element): boolean => {
-      if (!el.isConnected) return false
-      const win = el.ownerDocument?.defaultView
-      if (!win) return false
-      const style = win.getComputedStyle(el)
-      if (!style || style.visibility === "hidden" || style.visibility === "collapse" || style.display === "none") {
-        return false
-      }
-      const rect = el.getBoundingClientRect()
-      return rect.width > 0 && rect.height > 0
-    }
-    return {
-      count: els.length,
-      anyVisible: els.some(checkVisible)
-    }
-  })
+  Locator.evaluateAll(locator, (els): VisibilitySnapshot => ({
+    count: els.length,
+    anyVisible: els.some((el) => __h.isVisible(el))
+  }))
 
 const probeDisabled = (
   locator: Locator.Locator
@@ -367,11 +360,7 @@ const probeDisabled = (
   Locator.evaluateAll(locator, (els): StrictProbeResult<boolean> => {
     if (els.length === 0) return { status: "none" }
     if (els.length > 1) return { status: "multiple", count: els.length }
-    const el = els[0] as Element & { readonly disabled?: boolean }
-    const isDis = el.disabled === true ||
-      el.getAttribute("aria-disabled") === "true" ||
-      (typeof el.matches === "function" && el.matches(":disabled"))
-    return { status: "ok", value: isDis }
+    return { status: "ok", value: __h.isDisabled(els[0]) }
   })
 
 const probeChecked = (
@@ -590,10 +579,7 @@ const probeEditable = (
     if (!isFormEditable && !isContentEditable && !isEditableRole) {
       return { status: "ok", value: { editable: false, reason: "not editable" } }
     }
-    const isDis = el.disabled === true ||
-      el.getAttribute("aria-disabled") === "true" ||
-      (typeof el.matches === "function" && el.matches(":disabled"))
-    if (isDis) {
+    if (__h.isDisabled(el)) {
       return { status: "ok", value: { editable: false, reason: "disabled" } }
     }
     const isReadOnly = el.readOnly === true ||
@@ -1107,7 +1093,8 @@ export const focused = dualStrictState({
  * `hidden`, `button`, `submit`, `reset`, `image`, `checkbox`, `radio`, and
  * `file`), `<textarea>`, `<select>`, `contenteditable` elements, and ARIA
  * editable roles (`textbox`, `searchbox`, `spinbutton`, `combobox`) that are
- * neither disabled (`disabled`, `:disabled`, `aria-disabled="true"`) nor
+ * neither disabled (`disabled`, `:disabled`, case-insensitive `aria-disabled="true"`,
+ * or inside an `[inert]` / `[aria-disabled="true" i]` ancestor across shadow roots) nor
  * read-only (`readOnly`, `readonly`, `aria-readonly="true"`).
  *
  * **Gotchas**

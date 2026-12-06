@@ -5,6 +5,7 @@ import type * as Bidi from "../../bidi/Bidi.ts"
 import * as BidiClient from "../../bidi/BidiClient.ts"
 import * as BidiTransport from "../../bidi/BidiTransport.ts"
 import * as Cause from "effect/Cause"
+import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -298,6 +299,8 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     scope: browserScope,
     isBrowserClosed: () => closed,
     isContextDestroyed,
+    isOwnedByOtherPage: (frameId, selfPageId) => isOwnedByOtherPage(frameId, selfPageId),
+    hydrateContextTree: () => hydrateContextTree,
     onClose: () => {
       downloadTracker.closeContext("default")
     }
@@ -397,6 +400,8 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
             scope: ctxScope,
             isBrowserClosed: () => closed,
             isContextDestroyed,
+            isOwnedByOtherPage: (frameId, selfPageId) => isOwnedByOtherPage(frameId, selfPageId),
+            hydrateContextTree: () => hydrateContextTree,
             onClose: () => {
               activeContexts.delete(userContext)
               downloadTracker.closeContext(userContext)
@@ -578,6 +583,43 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     owner.page.notifyDownload(entry.download)
   }
 
+  const isOwnedByOtherPage = (
+    frameId: BrowsingContext.BrowsingContext,
+    selfPageId: BrowsingContext.BrowsingContext
+  ): boolean => {
+    const rootContextId = resolveRootContext(frameId)
+    const owner = searchPage(frameId) ?? (rootContextId !== frameId ? searchPage(rootContextId) : undefined)
+    return owner !== undefined && owner.page.id !== selfPageId
+  }
+
+  let inFlightTree: Deferred.Deferred<Option.Option<BrowsingContext.GetTreeResult>> | undefined = undefined
+  const hydrateContextTree: Effect.Effect<Option.Option<BrowsingContext.GetTreeResult>> = Effect.suspend(() => {
+    if (inFlightTree !== undefined) return Deferred.await(inFlightTree)
+    const deferred = Deferred.makeUnsafe<Option.Option<BrowsingContext.GetTreeResult>>()
+    inFlightTree = deferred
+    return Effect.uninterruptibleMask((restore) =>
+      restore(bidi.send(BrowsingContext.getTree, {}).pipe(Effect.option)).pipe(
+        Effect.tap((tree) =>
+          Effect.sync(() => {
+            if (Option.isSome(tree)) {
+              for (const root of tree.value.contexts) {
+                if (root.children != null) {
+                  recordChildTree(root.children, root.context)
+                }
+              }
+            }
+          })
+        ),
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (inFlightTree === deferred) inFlightTree = undefined
+            Deferred.doneUnsafe(deferred, Exit.isSuccess(exit) ? exit : Exit.succeed(Option.none()))
+          })
+        )
+      )
+    )
+  })
+
   const resolveDownloadOwnerAsync = (
     downloadId: string,
     ev: BrowsingContext.DownloadWillBeginParams
@@ -588,14 +630,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
       if (closed) return
       let owner = resolveDownloadOwner(ev.context, ev.userContext)
       if (owner === undefined) {
-        const tree = yield* bidi.send(BrowsingContext.getTree, {}).pipe(Effect.option)
-        if (Option.isSome(tree)) {
-          for (const root of tree.value.contexts) {
-            if (root.children != null) {
-              recordChildTree(root.children, root.context)
-            }
-          }
-        }
+        yield* hydrateContextTree
         if (closed) return
         owner = resolveDownloadOwner(ev.context, ev.userContext)
       }

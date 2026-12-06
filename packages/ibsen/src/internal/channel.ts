@@ -29,6 +29,7 @@ export interface EventChannel<A> {
   >
   readonly publish: (value: A) => void
   readonly end: () => void
+  readonly fail: (error: BrowserError.BrowserError) => void
   readonly hasSubscribers: () => boolean
   readonly withLock: <B, E, R>(effect: Effect.Effect<B, E, R>) => Effect.Effect<B, E, R>
 }
@@ -47,6 +48,7 @@ export const makeEventChannel = <A>(options: {
 }): EventChannel<A> => {
   const subscribers = new Set<Queue.Queue<A, Cause.Done | BrowserError.BrowserError>>()
   let active = false
+  let terminalError: BrowserError.BrowserError | undefined = undefined
   const lifecycleSemaphore = Semaphore.makeUnsafe(1)
 
   const withLock = <B, E, R>(effect: Effect.Effect<B, E, R>): Effect.Effect<B, E, R> =>
@@ -60,10 +62,24 @@ export const makeEventChannel = <A>(options: {
     }
   }
 
+  const fail = (error: BrowserError.BrowserError) => {
+    active = false
+    terminalError ??= error
+    const cause = Cause.fail(terminalError)
+    for (const q of subscribers) {
+      subscribers.delete(q)
+      Queue.failCauseUnsafe(q, cause)
+    }
+  }
+
   const acquireQueue = Effect.acquireRelease(
     withLock(
       Effect.gen(function*() {
         const queue = yield* Queue.unbounded<A, Cause.Done | BrowserError.BrowserError>()
+        if (terminalError !== undefined) {
+          Queue.failCauseUnsafe(queue, Cause.fail(terminalError))
+          return queue
+        }
         if (options.isClosed()) {
           Queue.endUnsafe(queue)
           return queue
@@ -116,11 +132,13 @@ export const makeEventChannel = <A>(options: {
     subscribe: Effect.map(subscribeQueue, streamSingle),
     subscribeQueue,
     publish: (value) => {
+      if (terminalError !== undefined) return
       for (const q of subscribers) {
         Queue.offerUnsafe(q, value)
       }
     },
     end,
+    fail,
     hasSubscribers: () => subscribers.size > 0,
     withLock
   }

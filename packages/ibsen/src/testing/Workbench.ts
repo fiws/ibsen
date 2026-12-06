@@ -329,25 +329,6 @@ const readWorkbenchRootDiagnostic = (page: Page.Page): Effect.Effect<string | un
     Effect.orElseSucceed(() => undefined)
   )
 
-const enrichReadyError = (err: Play.PlayError, diagnostic: string | undefined): Play.PlayError => {
-  if (diagnostic === undefined) return err
-  const cause = new Expect.AssertionError({
-    assertion: "Workbench.ready",
-    expected: "#root[data-workbench-ready] to be attached",
-    actual: diagnostic,
-    cause: err.cause
-  })
-  return new Play.PlayError({
-    stepIndex: err.stepIndex,
-    stepLabel: err.stepLabel,
-    transcript: err.transcript,
-    pendingRequests: err.pendingRequests,
-    pageErrors: err.pageErrors,
-    consoleErrors: err.consoleErrors,
-    cause
-  })
-}
-
 const launchInScopedPlay = <R>(
   site: Error,
   create: (
@@ -368,12 +349,26 @@ const launchInScopedPlay = <R>(
           Effect.gen(function*() {
             const play = yield* create(playOptions).pipe(Scope.provide(childScope))
             if (waitForReady) {
-              yield* play.expect(readyLocator).toBeAttached().pipe(
-                Effect.catch((err) =>
-                  Effect.flatMap(readWorkbenchRootDiagnostic(play.page), (diagnostic) =>
-                    Effect.fail(Runtime.pinStack(enrichReadyError(err, diagnostic), site)))
-                )
-              )
+              const readyAssertion = Expect.attached(readyLocator)
+              yield* play.run(
+                readyAssertion.pipe(
+                  Effect.catch((cause) =>
+                    Effect.flatMap(readWorkbenchRootDiagnostic(play.page), (diagnostic) =>
+                      Effect.fail(
+                        diagnostic === undefined
+                          ? cause
+                          : new Expect.AssertionError({
+                            assertion: "Workbench.ready",
+                            expected: "#root[data-workbench-ready] to be attached",
+                            actual: diagnostic,
+                            cause
+                          })
+                      )
+                    )
+                  )
+                ),
+                Runtime.getStepLabel(readyAssertion)
+              ).pipe(Effect.mapError((err) => Runtime.pinStack(err, site)))
             }
             return play
           })

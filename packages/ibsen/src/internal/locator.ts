@@ -525,14 +525,17 @@ export const nthLocator = (base: Locator.Locator, index: number): Locator.Locato
 
 const STRICT_MODE_ENVELOPE_TAG = "__ibsen_locator_envelope__" as const
 
-const HELPER_GLOBAL_KEY = "__ibsen_locator_v2"
+/** @internal */
+export const HELPER_GLOBAL_KEY = "__ibsen_locator_v2"
 
 /**
  * Self-contained browser-side helper factory installed on
  * `globalThis[Symbol.for("__ibsen_locator_v2")]` on first call per
  * execution context so subsequent locator invocations send only a tiny invoker.
+ *
+ * @internal
  */
-const RESOLVE_HELPER_SOURCE = `
+export const RESOLVE_HELPER_SOURCE = `
 const __installHelper = () => {
 const __strictModeErr = Symbol();
 const isVisible = (el) => {

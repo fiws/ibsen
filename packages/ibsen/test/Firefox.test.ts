@@ -45,6 +45,7 @@ import {
   makeMockBidiBrowser,
   makeMockBrowser,
   makeMockChildProcessHandle,
+  makeMockExecutableFs,
   makeMockWebSocketLayer
 } from "./fixtures.ts"
 
@@ -79,9 +80,7 @@ describe("Firefox / BiDi backend", () => {
   it.effect("resolves executablePath, ConfigProvider env vars, channel precedence, and fails with LaunchError", () =>
     Effect.gen(function*() {
       const existing = new Set(["/opt/firefox/firefox", "/env/firefox", "/usr/bin/firefox-esr"])
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(existing.has(path))
-      })
+      const fs = makeMockExecutableFs((path) => existing.has(path))
 
       const explicit = yield* Firefox.resolveExecutable({ executablePath: "/opt/firefox/firefox" }).pipe(
         Effect.provideService(FileSystem.FileSystem, fs)
@@ -136,8 +135,7 @@ describe("Firefox / BiDi backend", () => {
         return Effect.succeed(mockHandle)
       })
 
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/firefox"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/firefox", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-firefox-test-profile"),
         writeFileString: (_path, content) =>
           Effect.sync(() => {
@@ -922,8 +920,7 @@ describe("Firefox / BiDi backend", () => {
         )
       })
 
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/firefox"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/firefox", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-firefox-stdout"),
         writeFileString: () => Effect.void
       })
@@ -2203,9 +2200,7 @@ describe("Firefox / BiDi backend", () => {
 
   it.effect("resolveExecutable searches PATH and Firefox.connect upgrades HTTP URLs with HeadersInput", () =>
     Effect.gen(function*() {
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/custom/bin/firefox")
-      })
+      const fs = makeMockExecutableFs((path) => path === "/custom/bin/firefox")
       const found = yield* Firefox.resolveExecutable().pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(
@@ -2470,5 +2465,109 @@ describe("Firefox / BiDi backend", () => {
         Effect.provide(makeMockWebSocketLayer(() => {})),
         expectBrowserReason("LaunchError")
       )
+    }))
+
+  it.effect("routes BiDi userPromptOpened and fileDialogOpened without N-1 getTree RPCs and hydrates nested iframes", () =>
+    Effect.gen(function*() {
+      let getTreeCalls = 0
+      let includeUnknownIframe = false
+      const promptReplies: Array<string> = []
+      const firstHandled = yield* Deferred.make<void>()
+      const secondHandled = yield* Deferred.make<void>()
+      const mock = yield* makeMockBidiBrowser((cmd) => {
+        if (cmd.method === "browsingContext.getTree") {
+          getTreeCalls += 1
+          const allContexts = [
+            {
+              context: "ctx-1",
+              url: "https://app.test/1",
+              userContext: "default",
+              parent: null,
+              children: includeUnknownIframe
+                ? [
+                  {
+                    context: "unknown-iframe",
+                    url: "https://app.test/sub",
+                    userContext: "default",
+                    parent: "ctx-1",
+                    children: [
+                      {
+                        context: "leaf-iframe",
+                        url: "https://app.test/leaf",
+                        userContext: "default",
+                        parent: "unknown-iframe",
+                        children: []
+                      }
+                    ]
+                  }
+                ]
+                : []
+            },
+            { context: "ctx-2", url: "https://app.test/2", userContext: "default", parent: null, children: [] }
+          ]
+          const root = typeof cmd.params.root === "string" ? cmd.params.root : undefined
+          return {
+            result: {
+              contexts: root === undefined ? allContexts : allContexts.filter((c) => c.context === root)
+            }
+          }
+        }
+        if (cmd.method === "browsingContext.handleUserPrompt") {
+          const ctx = String(cmd.params.context)
+          promptReplies.push(ctx)
+          if (ctx === "unknown-iframe") {
+            Deferred.doneUnsafe(secondHandled, Exit.void)
+          } else {
+            Deferred.doneUnsafe(firstHandled, Exit.void)
+          }
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const id1 = yield* Page.id
+        const chooserSub = yield* Page.subscribe("fileChooser")
+        yield* Effect.gen(function*() {
+          getTreeCalls = 0
+
+          // Known tab dialog triggers zero getTree calls even with another tab open
+          mock.pushEvent("browsingContext.userPromptOpened", {
+            context: id1,
+            type: "alert",
+            message: "tab-1",
+            handler: "ignore"
+          })
+          yield* Deferred.await(firstHandled)
+          yield* Effect.yieldNow
+          assert.strictEqual(getTreeCalls, 0)
+          assert.deepStrictEqual(promptReplies, [id1])
+
+          // Unknown child frame coalesces concurrent tab hydration into a single getTree call
+          includeUnknownIframe = true
+          mock.pushEvent("browsingContext.userPromptOpened", {
+            context: "unknown-iframe",
+            type: "alert",
+            message: "sub",
+            handler: "ignore"
+          })
+          yield* Deferred.await(secondHandled)
+          yield* Effect.yieldNow
+          assert.strictEqual(getTreeCalls, 1)
+          assert.deepStrictEqual(promptReplies, [id1, "unknown-iframe"])
+
+          // Nested grandchild frame hydrated by page.recordTree serves fileDialogOpened with 0 extra getTree calls
+          mock.pushEvent("input.fileDialogOpened", {
+            context: "leaf-iframe",
+            multiple: false
+          })
+          const chooser = (yield* Stream.runCollect(Stream.take(chooserSub, 1)))[0]!
+          assert.strictEqual(getTreeCalls, 1)
+          const chooserFrameId = yield* Frame.id.pipe(Effect.provideService(Frame.Frame, chooser.frame))
+          const parentFrameId = yield* Frame.inParent(Frame.id).pipe(Effect.provideService(Frame.Frame, chooser.frame))
+          assert.strictEqual(chooserFrameId, "leaf-iframe")
+          assert.strictEqual(parentFrameId, "unknown-iframe")
+        }).pipe(Page.withNew)
+      }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
     }))
 })

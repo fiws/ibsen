@@ -98,10 +98,7 @@ const readResponseBody = (
 const mapResponseEvent = (
   cdp: CdpClient.CdpSession,
   ev: Network.ResponseReceivedEvent,
-  prepareRequestFinishedWait?: (
-    requestId: Network.RequestId,
-    sessionId: Cdp.SessionId
-  ) => Deferred.Deferred<boolean> | undefined
+  prepareRequestFinishedWait?: () => Deferred.Deferred<boolean> | undefined
 ): Page.NetworkResponse => ({
   requestId: ev.requestId,
   url: ev.response.url,
@@ -111,10 +108,9 @@ const mapResponseEvent = (
   headers: InternalEncoding.headersFromRecord(ev.response.headers),
   fromCache: ev.response.fromDiskCache === true || ev.response.fromServiceWorker === true,
   body: Effect.suspend(() => {
-    // Capture/register the completion Deferred BEFORE the first getResponseBody RPC so a
-    // loadingFinished arriving while getResponseBody is in flight (or before rawEventStream
-    // handles responseReceived) cannot be missed.
-    const pending = prepareRequestFinishedWait?.(ev.requestId, cdp.sessionId)
+    // Materialize the in-flight completion Deferred BEFORE getResponseBody so a loadingFinished
+    // arriving mid-RPC isn't missed; returns undefined for already-settled or evicted requests.
+    const pending = prepareRequestFinishedWait?.()
     return readResponseBody(cdp, ev.requestId).pipe(
       Effect.catch((error) =>
         pending !== undefined && isPendingBodyError(error)
@@ -206,12 +202,15 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const frameParents = new Map<CdpPage.FrameId, CdpPage.FrameId>()
   const frameLoaders = new Map<CdpPage.FrameId, string>()
   const frameNetworkIdle = new Map<CdpPage.FrameId, string>()
-  const pendingResponseBodies = new Map<
-    Network.RequestId,
-    { readonly deferred: Deferred.Deferred<boolean>; readonly sessionId: Cdp.SessionId }
-  >()
-  const settledResponseBodies = new Set<Network.RequestId>()
-  const MAX_PENDING_RESPONSE_BODIES = 512
+  type InFlightResponseBody = {
+    readonly sessionId: Cdp.SessionId
+    settled: boolean
+    deferred: Deferred.Deferred<boolean> | undefined
+  }
+  const inFlightResponseBodies = new Map<string, InFlightResponseBody>()
+  const MAX_IN_FLIGHT_RESPONSE_BODIES = 512
+  const responseBodyKey = (sessionId: Cdp.SessionId, requestId: Network.RequestId): string =>
+    `${sessionId}\0${requestId}`
   const frameObjects = new Map<CdpPage.FrameId, Frame.Frame>()
   const detachedFrames = new Set<CdpPage.FrameId>()
   const recentlyDetachedFrames = new Set<CdpPage.FrameId>()
@@ -259,51 +258,85 @@ export const makePage = Effect.fnUntraced(function*(options: {
     onLastSubscriber: disableFileChooserInterception
   })
 
-  const trackPendingResponseBody = (
-    requestId: Network.RequestId,
-    sessionId: Cdp.SessionId
-  ): Deferred.Deferred<boolean> | undefined => {
-    if (isPageClosed() || settledResponseBodies.has(requestId)) return undefined
-    const existing = pendingResponseBodies.get(requestId)
-    if (existing !== undefined) return existing.deferred
-    if (pendingResponseBodies.size >= MAX_PENDING_RESPONSE_BODIES) {
-      const oldest = pendingResponseBodies.entries().next().value
-      if (oldest !== undefined) {
-        pendingResponseBodies.delete(oldest[0])
-        Deferred.doneUnsafe(oldest[1].deferred, Exit.succeed(false))
-      }
-    }
-    const deferred = Deferred.makeUnsafe<boolean>()
-    pendingResponseBodies.set(requestId, { deferred, sessionId })
-    return deferred
-  }
+  const responses = InternalChannel.makeEventChannel<Page.NetworkResponse>({
+    isClosed: isPageClosed,
+    ensureOpen
+  })
 
-  const settlePendingResponseBody = (requestId: Network.RequestId, loaded: boolean): void => {
-    InternalJs.addBoundedSet(settledResponseBodies, requestId, MAX_PENDING_RESPONSE_BODIES)
-    const entry = pendingResponseBodies.get(requestId)
-    if (entry !== undefined) {
-      pendingResponseBodies.delete(requestId)
+  const resolveInFlight = (entry: InFlightResponseBody, loaded: boolean): void => {
+    entry.settled = true
+    if (entry.deferred !== undefined) {
       Deferred.doneUnsafe(entry.deferred, Exit.succeed(loaded))
     }
   }
 
+  const recordInFlightResponseBody = (
+    requestId: Network.RequestId,
+    sessionId: Cdp.SessionId
+  ): InFlightResponseBody => {
+    const key = responseBodyKey(sessionId, requestId)
+    const existing = inFlightResponseBodies.get(key)
+    if (existing !== undefined) {
+      inFlightResponseBodies.delete(key)
+      resolveInFlight(existing, false)
+    } else if (inFlightResponseBodies.size >= MAX_IN_FLIGHT_RESPONSE_BODIES) {
+      const oldest = inFlightResponseBodies.entries().next().value
+      if (oldest !== undefined) {
+        inFlightResponseBodies.delete(oldest[0])
+        resolveInFlight(oldest[1], false)
+      }
+    }
+    const entry: InFlightResponseBody = { sessionId, settled: false, deferred: undefined }
+    inFlightResponseBodies.set(key, entry)
+    return entry
+  }
+
+  const settlePendingResponseBody = (
+    requestId: Network.RequestId,
+    sessionId: Cdp.SessionId,
+    loaded: boolean
+  ): void => {
+    const key = responseBodyKey(sessionId, requestId)
+    const entry = inFlightResponseBodies.get(key)
+    if (entry !== undefined) {
+      inFlightResponseBodies.delete(key)
+      resolveInFlight(entry, loaded)
+    }
+  }
+
+  const handleResponseReceived = (
+    session: CdpClient.CdpSession,
+    ev: Network.ResponseReceivedEvent
+  ): void => {
+    if (isPageClosed() || typeof ev.requestId !== "string") return
+    const entry = recordInFlightResponseBody(ev.requestId, session.sessionId)
+    const sessionActive = session === cdp || oopifSessionsById.get(session.sessionId) === session
+    if (sessionActive && responses.hasSubscribers() && ev.response != null) {
+      responses.publish(
+        mapResponseEvent(
+          session,
+          ev,
+          () => (entry.settled || isPageClosed() ? undefined : (entry.deferred ??= Deferred.makeUnsafe<boolean>()))
+        )
+      )
+    }
+  }
+
   const settleSessionPendingResponseBodies = (sessionId: Cdp.SessionId): void => {
-    for (const [reqId, entry] of Array.from(pendingResponseBodies.entries())) {
+    for (const [key, entry] of Array.from(inFlightResponseBodies.entries())) {
       if (entry.sessionId === sessionId) {
-        pendingResponseBodies.delete(reqId)
-        InternalJs.addBoundedSet(settledResponseBodies, reqId, MAX_PENDING_RESPONSE_BODIES)
-        Deferred.doneUnsafe(entry.deferred, Exit.succeed(false))
+        inFlightResponseBodies.delete(key)
+        resolveInFlight(entry, false)
       }
     }
   }
 
   const endChannels = (): void => {
     Deferred.doneUnsafe(closedDeferred, Exit.void)
-    for (const entry of pendingResponseBodies.values()) {
-      Deferred.doneUnsafe(entry.deferred, Exit.succeed(false))
+    for (const entry of inFlightResponseBodies.values()) {
+      resolveInFlight(entry, false)
     }
-    pendingResponseBodies.clear()
-    settledResponseBodies.clear()
+    inFlightResponseBodies.clear()
     popups.end()
     downloads.end()
     fileChoosers.end()
@@ -325,6 +358,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const markDestroyed = (): void => {
     if (closed) return
     closed = true
+    responses.end()
     endChannels()
     detachedFrames.clear()
     options.onClose?.()
@@ -332,10 +366,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
 
   const closeTargetBestEffort = Effect.suspend(() => {
     if (closed) return Effect.void
-    closed = true
-    endChannels()
-    detachedFrames.clear()
-    options.onClose?.()
+    markDestroyed()
     return closeEventScopes.pipe(
       Effect.andThen(closeOopifScopes),
       Effect.andThen(
@@ -446,32 +477,17 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ev: CdpPage.JavascriptDialogOpeningEvent,
     targetScope: Scope.Scope
   ): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      let handled = false
-      const respond = (accept: boolean, promptText?: string | undefined) =>
-        Effect.suspend(() => {
-          if (handled) return Effect.void
-          handled = true
-          return session.send(CdpPage.handleJavaScriptDialog, { accept, promptText }).pipe(
-            Effect.catch((error) => Effect.logDebug("CDP Page.handleJavaScriptDialog failed", { error }))
-          )
-        })
-      return Effect.gen(function*() {
-        const action = yield* dialogManager.resolve({
-          type: ev.type,
-          message: ev.message,
-          defaultValue: ev.defaultPrompt ?? ""
-        })
-        yield* respond(
-          action._tag === "Accept",
-          action._tag === "Accept" && action.promptText !== undefined
-            ? InternalEncoding.revealSecret(action.promptText)
-            : undefined
-        )
-      }).pipe(
-        Effect.onInterrupt(() => respond(false).pipe(Effect.timeoutOption("2 seconds"), Effect.asVoid))
-      )
-    }).pipe(Effect.forkIn(targetScope, { startImmediately: true }), Effect.asVoid)
+    InternalDialog.forkDialogHandler({
+      manager: dialogManager,
+      dialog: {
+        type: ev.type,
+        message: ev.message,
+        defaultValue: ev.defaultPrompt ?? ""
+      },
+      scope: targetScope,
+      send: (accept, promptText) => session.send(CdpPage.handleJavaScriptDialog, { accept, promptText }),
+      logLabel: "CDP Page.handleJavaScriptDialog failed"
+    })
 
   const invalidateFrameSubtreeCache = (rootId: CdpPage.FrameId): void => {
     const queue: Array<CdpPage.FrameId> = [rootId]
@@ -716,18 +732,17 @@ export const makePage = Effect.fnUntraced(function*(options: {
         return frameUrl !== undefined && frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
       }
       case Network.responseReceived.method: {
-        const ev = raw.params as unknown as Network.ResponseReceivedEvent
-        if (typeof ev.requestId === "string") trackPendingResponseBody(ev.requestId, cdp.sessionId)
+        handleResponseReceived(cdp, raw.params as unknown as Network.ResponseReceivedEvent)
         return Effect.void
       }
       case Network.loadingFinished.method: {
         const ev = raw.params as unknown as Network.LoadingFinishedEvent
-        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, true)
+        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, cdp.sessionId, true)
         return Effect.void
       }
       case Network.loadingFailed.method: {
         const ev = raw.params as unknown as Network.LoadingFailedEvent
-        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, false)
+        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, cdp.sessionId, false)
         return Effect.void
       }
       case Target.attachedToTarget.method: {
@@ -766,9 +781,28 @@ export const makePage = Effect.fnUntraced(function*(options: {
     }
   }).pipe(
     Effect.onExit((exit) => {
-      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return closeEventScopes
-      const cleanup = Exit.isSuccess(exit) && options.getClosedTarget?.() === undefined ? markDestroyed : endChannels
-      return Effect.sync(cleanup).pipe(Effect.andThen(closeEventScopes))
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) {
+        responses.end()
+        return closeEventScopes
+      }
+      return Effect.sync(() => {
+        if (Exit.isFailure(exit)) {
+          const failure = Cause.findErrorOption(exit.cause)
+          if (Option.isSome(failure)) {
+            responses.fail(CdpErrors.fromCdpError(failure.value))
+          } else {
+            responses.end()
+          }
+          endChannels()
+        } else {
+          responses.end()
+          if (options.getClosedTarget?.() === undefined) {
+            markDestroyed()
+          } else {
+            endChannels()
+          }
+        }
+      }).pipe(Effect.andThen(closeEventScopes))
     }),
     Effect.ignore,
     Effect.forkIn(pageScope)
@@ -1255,18 +1289,21 @@ export const makePage = Effect.fnUntraced(function*(options: {
                     return Effect.void
                   }
                   case Network.responseReceived.method: {
-                    const ev = raw.params as unknown as Network.ResponseReceivedEvent
-                    if (typeof ev.requestId === "string") trackPendingResponseBody(ev.requestId, oopifCdp.sessionId)
+                    handleResponseReceived(oopifCdp, raw.params as unknown as Network.ResponseReceivedEvent)
                     return Effect.void
                   }
                   case Network.loadingFinished.method: {
                     const ev = raw.params as unknown as Network.LoadingFinishedEvent
-                    if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, true)
+                    if (typeof ev.requestId === "string") {
+                      settlePendingResponseBody(ev.requestId, oopifCdp.sessionId, true)
+                    }
                     return Effect.void
                   }
                   case Network.loadingFailed.method: {
                     const ev = raw.params as unknown as Network.LoadingFailedEvent
-                    if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, false)
+                    if (typeof ev.requestId === "string") {
+                      settlePendingResponseBody(ev.requestId, oopifCdp.sessionId, false)
+                    }
                     return Effect.void
                   }
                   case Target.attachedToTarget.method: {
@@ -1889,21 +1926,11 @@ export const makePage = Effect.fnUntraced(function*(options: {
       : Result.failVoid
   }
 
-  const decodeResponseParams = (
-    session: CdpClient.CdpSession,
-    params: Readonly<Record<string, unknown>>
-  ): Result.Result<Page.NetworkResponse, void> => {
-    const ev = params as unknown as Network.ResponseReceivedEvent
-    return ev.response != null && typeof ev.requestId === "string"
-      ? Result.succeed(mapResponseEvent(session, ev, trackPendingResponseBody))
-      : Result.failVoid
-  }
-
   const eventStreams = {
     console: Stream.unwrap(subscribeCdpEvent(Runtime.consoleAPICalled.method, decodeConsoleParams, false)),
     pageError: Stream.unwrap(subscribeCdpEvent(Runtime.exceptionThrown.method, decodeExceptionParams, false)),
     request: Stream.unwrap(subscribeCdpEvent(Network.requestWillBeSent.method, decodeRequestParams, false)),
-    response: Stream.unwrap(subscribeCdpEvent(Network.responseReceived.method, decodeResponseParams, false)),
+    response: responses.events,
     popup: popups.events,
     download: downloads.events,
     fileChooser: fileChoosers.events
@@ -1915,7 +1942,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     console: subscribeCdpEvent(Runtime.consoleAPICalled.method, decodeConsoleParams, true),
     pageError: subscribeCdpEvent(Runtime.exceptionThrown.method, decodeExceptionParams, true),
     request: subscribeCdpEvent(Network.requestWillBeSent.method, decodeRequestParams, true),
-    response: subscribeCdpEvent(Network.responseReceived.method, decodeResponseParams, true),
+    response: responses.subscribe,
     popup: popups.subscribe,
     download: downloads.subscribe,
     fileChooser: fileChoosers.subscribe

@@ -1,12 +1,14 @@
-import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Page } from "ibsen"
+import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Mouse, Page } from "ibsen"
+import { CdpError } from "ibsen/cdp"
 import * as CdpPage from "ibsen/cdp-protocol/Page"
 import { assert, describe, it } from "@effect/vitest"
 import {
   ByteSize,
-  type Cause,
+  Cause,
   ConfigProvider,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   FileSystem,
   Layer,
@@ -24,19 +26,19 @@ import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   makeCdpFrameTree,
+  makeControllableCdpBrowser,
   makeErrorWebSocketLayer,
   makeMockBidiBrowser,
   makeMockBrowser,
-  makeMockChildProcessHandle
+  makeMockChildProcessHandle,
+  makeMockExecutableFs
 } from "./fixtures.ts"
 
 describe("Chromium launcher", () => {
   it.effect("resolves configured executablePath, ConfigProvider env vars, or fails with LaunchError", () =>
     Effect.gen(function*() {
       const existing = new Set(["/opt/chromium/chrome", "/env/chromium"])
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(existing.has(path))
-      })
+      const fs = makeMockExecutableFs((path) => existing.has(path))
 
       const found = yield* Chromium.resolveExecutable({ executablePath: "/opt/chromium/chrome" }).pipe(
         Effect.provideService(FileSystem.FileSystem, fs)
@@ -101,8 +103,7 @@ describe("Chromium launcher", () => {
         return Effect.succeed(mockHandle)
       })
 
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/chromium"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/chromium", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-test-profile")
       })
 
@@ -159,8 +160,7 @@ describe("Chromium launcher", () => {
           return Effect.succeed(mockHandle)
         })
 
-        const fs = FileSystem.makeNoop({
-          exists: (path) => Effect.succeed(path === "/usr/bin/chromium"),
+        const fs = makeMockExecutableFs((path) => path === "/usr/bin/chromium", {
           makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-test-profile")
         })
 
@@ -205,8 +205,7 @@ describe("Chromium launcher", () => {
       })
 
       const spawner = ChildProcessSpawner.make(() => Effect.succeed(mockHandle))
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/chromium"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/chromium", {
         makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-crash-test")
       })
 
@@ -1117,5 +1116,266 @@ describe("Chromium.connect", () => {
       }).pipe(Effect.provide(mock.layer))
 
       assert.isFalse(receivedInB)
+    }))
+
+  it.effect("fails immediately on response.body for an old settled response after >512 subsequent responses and propagates transport errors", () =>
+    Effect.gen(function*() {
+      let bodyCalls = 0
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Network.getResponseBody") {
+          bodyCalls += 1
+          return {
+            error: {
+              code: -32000,
+              message: "No data found for resource with given identifier"
+            }
+          }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        const sub = yield* Page.subscribe("response")
+        mock.pushEvent(
+          "Network.responseReceived",
+          {
+            requestId: "old-req",
+            frameId: pageId,
+            response: { url: "https://app.test/old", status: 200, statusText: "OK", headers: {} }
+          },
+          sessionId
+        )
+        mock.pushEvent("Network.loadingFinished", { requestId: "old-req", timestamp: 1, encodedDataLength: 5 }, sessionId)
+        for (let i = 0; i < 520; i++) {
+          const reqId = `later-${i}`
+          mock.pushEvent(
+            "Network.responseReceived",
+            {
+              requestId: reqId,
+              frameId: pageId,
+              response: { url: `https://app.test/${i}`, status: 200, statusText: "OK", headers: {} }
+            },
+            sessionId
+          )
+          mock.pushEvent("Network.loadingFinished", { requestId: reqId, timestamp: i + 2, encodedDataLength: 1 }, sessionId)
+        }
+        // Drain all 521 responses so old-req's loadingFinished and the 520 subsequent events have been processed
+        const collected = yield* Stream.runCollect(Stream.take(sub, 521))
+        const first = collected[0]!
+        assert.strictEqual(first.requestId, "old-req")
+        const reason = yield* first.body.pipe(expectBrowserReason("ProtocolError"))
+        assert.include(reason.description ?? "", "No data found for resource with given identifier")
+        assert.strictEqual(bodyCalls, 1)
+
+        // RequestId reuse after settle does not cross-talk with an earlier response handle
+        mock.pushEvent(
+          "Network.responseReceived",
+          {
+            requestId: "old-req",
+            frameId: pageId,
+            response: { url: "https://app.test/reused", status: 200, statusText: "OK", headers: {} }
+          },
+          sessionId
+        )
+        yield* Stream.runCollect(Stream.take(sub, 1))
+        yield* first.body.pipe(expectBrowserReason("ProtocolError"))
+        assert.strictEqual(bodyCalls, 2)
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+
+      // Transport errors propagate through Page.subscribe("response") instead of completing as Done
+      const ctrl = yield* makeControllableCdpBrowser(() => false)
+      yield* Effect.gen(function*() {
+        const sub = yield* Page.subscribe("response")
+        const collectFiber = yield* Effect.forkChild(
+          Stream.runCollect(sub).pipe(expectBrowserReason("TransportError"))
+        )
+        yield* Effect.yieldNow
+        ctrl.failTransport(
+          new CdpError.CdpError({ reason: new CdpError.TransportError({ description: "socket dropped" }) })
+        )
+        const err = yield* Fiber.join(collectFiber)
+        assert.include(err.description ?? "", "socket dropped")
+      }).pipe(Page.withIsolated(), Effect.provide(ctrl.layer))
+    }))
+
+  it.effect("falls back to globalThis on missing execution context CDP protocol errors but not -32602 invalid params", () =>
+    Effect.gen(function*() {
+      const messages = [
+        "No execution context",
+        "uniqueContextId not found",
+        "Cannot find execution context"
+      ]
+      let msgIndex = 0
+      let invalidParamsMode = false
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Runtime.evaluate" && cmd.params?.expression === "globalThis") {
+          return { result: { result: { type: "object", objectId: "global-obj" } } }
+        }
+        if (cmd.method === "Runtime.callFunctionOn") {
+          if (invalidParamsMode) {
+            return {
+              error: {
+                code: -32602,
+                message: "executionContextId and uniqueContextId cannot both be specified"
+              }
+            }
+          }
+          if (cmd.params?.executionContextId !== undefined) {
+            return { error: { code: -32000, message: messages[msgIndex++]! } }
+          }
+          return { result: { result: { type: "number", value: msgIndex } } }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        for (let i = 0; i < messages.length; i++) {
+          mock.pushEvent(
+            "Runtime.executionContextCreated",
+            {
+              context: {
+                id: 100 + i,
+                origin: "https://app.test",
+                name: "",
+                auxData: { frameId: pageId, isDefault: true }
+              }
+            },
+            sessionId
+          )
+          yield* Effect.yieldNow
+          yield* Effect.yieldNow
+          assert.strictEqual(yield* Page.evaluate(() => 1), i + 1)
+        }
+
+        // Permanent -32602 referencing uniqueContextId must fail without globalThis fallback
+        invalidParamsMode = true
+        mock.pushEvent(
+          "Runtime.executionContextCreated",
+          {
+            context: {
+              id: 200,
+              origin: "https://app.test",
+              name: "",
+              auxData: { frameId: pageId, isDefault: true }
+            }
+          },
+          sessionId
+        )
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        const err = yield* Page.evaluate(() => 1).pipe(expectBrowserReason("ProtocolError"))
+        assert.strictEqual(err.code, -32602)
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("clears held mouse button on no-delay Mouse.click, preserves other held buttons, handles clickCount 0, and interrupts pipelined clicks", () =>
+    Effect.gen(function*() {
+      const mouseEvents: Array<Record<string, unknown>> = []
+      const threeHeld = Deferred.makeUnsafe<void>()
+      let holdClick = false
+      let heldCount = 0
+      const ctrl = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Input.dispatchMouseEvent") {
+          mouseEvents.push(cmd.params ?? {})
+          if (holdClick) {
+            hold()
+            if (++heldCount === 3) Deferred.doneUnsafe(threeHeld, Exit.void)
+          } else {
+            reply({})
+          }
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        yield* Mouse.down({ button: "left" })
+        // clickCount: 0 moves without releasing held left button
+        mouseEvents.length = 0
+        yield* Mouse.click(5, 6, { button: "left", clickCount: 0 })
+        assert.strictEqual(mouseEvents.length, 1)
+        assert.strictEqual(mouseEvents[0]?.buttons, 1)
+
+        // Re-clicking already-held left button sends released buttons: 0 and clears pressed state
+        mouseEvents.length = 0
+        yield* Mouse.click(10, 20, { button: "left" })
+        assert.deepStrictEqual(
+          mouseEvents.map((e) => [e.type, e.buttons]),
+          [["mouseMoved", 1], ["mousePressed", 1], ["mouseReleased", 0]]
+        )
+        mouseEvents.length = 0
+        yield* Mouse.move(30, 40)
+        assert.strictEqual(mouseEvents[0]?.buttons, 0)
+
+        // Left-clicking while right button (bit 2) is held preserves right bit across release
+        yield* Mouse.down({ button: "right" })
+        mouseEvents.length = 0
+        yield* Mouse.click(15, 25, { button: "left" })
+        assert.deepStrictEqual(
+          mouseEvents.map((e) => [e.type, e.buttons]),
+          [["mouseMoved", 2], ["mousePressed", 3], ["mouseReleased", 2]]
+        )
+        yield* Mouse.up({ button: "right" })
+
+        // Pipelined click waiting on a stalled reply (e.g. blocking dialog) is interruptible
+        holdClick = true
+        const clickFiber = yield* Effect.forkChild(Mouse.click(50, 60))
+        yield* Deferred.await(threeHeld)
+        yield* Fiber.interrupt(clickFiber)
+        const exit = yield* Fiber.await(clickFiber)
+        assert.isTrue(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause))
+      }).pipe(Page.withIsolated(), Effect.provide(ctrl.layer))
+    }))
+
+  it.effect("dismisses CDP dialog when interrupted while handleJavaScriptDialog accept RPC is in flight", () =>
+    Effect.gen(function*() {
+      const dialogReplies: Array<boolean> = []
+      const acceptInFlight = Deferred.makeUnsafe<void>()
+      const ctrl = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Page.handleJavaScriptDialog") {
+          const accept = Boolean(cmd.params?.accept)
+          dialogReplies.push(accept)
+          if (accept) {
+            hold()
+            Deferred.doneUnsafe(acceptInFlight, Exit.void)
+          } else {
+            reply({})
+          }
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = ctrl.sessionForTarget(pageId)!
+        ctrl.pushEvent(
+          "Page.javascriptDialogOpening",
+          { type: "confirm", message: "mid-rpc", url: "https://app.test/" },
+          sessionId
+        )
+        yield* Deferred.await(acceptInFlight)
+      }).pipe(
+        Dialog.withHandler(() => Dialog.accept()),
+        Page.withNew,
+        BrowserContext.withNew(),
+        Effect.provide(ctrl.layer)
+      )
+
+      assert.deepStrictEqual(dialogReplies, [true, false])
+    }))
+
+  it.effect("treats FileSystem.makeNoop stat NotFound as missing rather than executable", () =>
+    Effect.gen(function*() {
+      const fs = FileSystem.makeNoop({ exists: () => Effect.succeed(true) })
+      const reason = yield* Chromium.resolveExecutable({ executablePath: "/usr/bin/chromium" }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        expectBrowserReason("LaunchError")
+      )
+      assert.include(reason.description, "does not exist")
     }))
 })

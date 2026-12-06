@@ -1,4 +1,4 @@
-import { BrowserContext, Intercept, Page } from "ibsen"
+import { BrowserContext, BrowserError, Intercept, Page } from "ibsen"
 import * as InternalIntercept from "ibsen/internal/intercept"
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, pipe, Redacted, Scope, Stream } from "effect"
@@ -1535,5 +1535,60 @@ describe("Intercept", () => {
           "text/plain"
         )
       }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("does not expose uncommitted context routes in snapshot() while syncInterceptors is in flight or after failure", () =>
+    Effect.gen(function*() {
+      const syncStarted = yield* Deferred.make<void>()
+      const releaseSync = yield* Deferred.make<void>()
+      const syncedCounts: Array<number> = []
+      let failNext = false
+      const registry = yield* InternalIntercept.makeContextInterceptorRegistry({
+        ensureOpen: Effect.void,
+        getPages: () => [
+          {
+            syncInterceptors: (desired) => {
+              syncedCounts.push(desired.length)
+              if (failNext) {
+                failNext = false
+                return Effect.fail(
+                  new BrowserError.BrowserError({
+                    reason: new BrowserError.ProtocolError({ method: "Fetch.enable", description: "boom" })
+                  })
+                )
+              }
+              return Deferred.succeed(syncStarted, undefined).pipe(Effect.andThen(Deferred.await(releaseSync)))
+            }
+          }
+        ]
+      })
+
+      const routeScope = yield* Scope.make()
+      const addFiber = yield* Effect.forkChild(
+        registry.addRoute(Intercept.route("https://app.test/**", () => Intercept.abort())).pipe(
+          Scope.provide(routeScope)
+        )
+      )
+      yield* Deferred.await(syncStarted)
+      assert.strictEqual(registry.snapshot().entries.length, 0)
+      assert.strictEqual(registry.snapshot().version, 0)
+
+      yield* Deferred.succeed(releaseSync, undefined)
+      yield* Fiber.join(addFiber)
+      assert.strictEqual(registry.snapshot().entries.length, 1)
+      assert.strictEqual(registry.snapshot().version, 1)
+
+      // Failed second addRoute never mutates snapshot and rolls back page sync to [1]
+      failNext = true
+      syncedCounts.length = 0
+      yield* registry.addRoute(Intercept.route("https://app.test/2", () => Intercept.abort())).pipe(
+        Scope.provide(routeScope),
+        expectBrowserReason("ProtocolError")
+      )
+      assert.strictEqual(registry.snapshot().entries.length, 1)
+      assert.strictEqual(registry.snapshot().version, 1)
+      assert.deepStrictEqual(syncedCounts, [2, 1])
+
+      yield* Scope.close(routeScope, Exit.void)
     }))
 })

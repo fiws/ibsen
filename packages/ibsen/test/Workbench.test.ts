@@ -431,4 +431,35 @@ describe("Workbench readiness diagnostics", () => {
       assert.strictEqual(cause.assertion, "Workbench.ready")
       assert.strictEqual(cause.actual, rendered)
     }))
+
+  it.effect("passes the enriched Workbench.ready step context to onFailure hooks", () =>
+    Effect.gen(function*() {
+      const rendered = "Case \"TodoItem/broken\" failed."
+      const mock = yield* makeWorkbenchMock({ neverReady: true, rootDiagnostic: rendered })
+      const hookContexts: Array<Play.FailureContext> = []
+
+      const fiber = yield* Workbench.make("TodoItem/broken", {
+        url: "http://127.0.0.1:5173",
+        timeout: "30 millis",
+        onFailure: (ctx) =>
+          Effect.sync(() => {
+            hookContexts.push(ctx)
+          })
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer), Effect.flip, Effect.forkChild)
+      yield* mock.awaitReadyProbes(1)
+      yield* TestClock.adjust("30 millis")
+      const err = yield* Fiber.join(fiber)
+
+      if (!Play.isPlayError(err)) {
+        return assert.fail(`expected PlayError, received: ${String(err)}`)
+      }
+      assert.strictEqual(hookContexts.length, 1)
+      const ctx = hookContexts[0]!
+      assert.strictEqual(ctx.stepIndex, err.stepIndex)
+      assert.strictEqual(ctx.stepLabel, err.stepLabel)
+      assert.strictEqual(ctx.stepLabel, `Expect.attached "#root[data-workbench-ready]"`)
+      const cause = expectAssertionError(ctx.error)
+      assert.strictEqual(cause.assertion, "Workbench.ready")
+      assert.strictEqual(cause.actual, rendered)
+    }))
 })

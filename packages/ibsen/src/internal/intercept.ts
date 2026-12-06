@@ -932,14 +932,14 @@ export const makeContextInterceptorRegistry = Effect.fnUntraced(function*(option
   let nextGroupId = 1
   const semaphore = yield* Semaphore.make(1)
 
-  const syncAllPages = Effect.suspend(() => {
-    const current = [...entries]
-    return Effect.forEach(
+  const syncAllPages = (
+    desired: ReadonlyArray<InterceptorEntry>
+  ): Effect.Effect<void, BrowserError.BrowserError> =>
+    Effect.forEach(
       options.getPages(),
-      (handle) => handle.syncInterceptors(current),
+      (handle) => handle.syncInterceptors(desired),
       { concurrency: "unbounded", discard: true }
     )
-  })
 
   const removeBatch = (batch: ReadonlyArray<InterceptorEntry>): void => {
     let changed = false
@@ -963,16 +963,12 @@ export const makeContextInterceptorRegistry = Effect.fnUntraced(function*(option
         if (batch.length === 0) return batch
         return yield* semaphore.withPermit(
           Effect.gen(function*() {
+            // Sync before publishing so concurrent page snapshots never see an uncommitted route.
+            yield* syncAllPages([...entries, ...batch]).pipe(
+              Effect.onError(() => syncAllPages([...entries]).pipe(Effect.ignore))
+            )
             entries.push(...batch)
             version += 1
-            yield* syncAllPages.pipe(
-              Effect.onError(() =>
-                Effect.gen(function*() {
-                  removeBatch(batch)
-                  yield* syncAllPages.pipe(Effect.ignore)
-                })
-              )
-            )
             return batch
           })
         )
@@ -983,7 +979,7 @@ export const makeContextInterceptorRegistry = Effect.fnUntraced(function*(option
           : semaphore.withPermit(
             Effect.gen(function*() {
               removeBatch(batch)
-              yield* syncAllPages.pipe(Effect.ignore)
+              yield* syncAllPages([...entries]).pipe(Effect.ignore)
             })
           )
     ).pipe(Effect.asVoid)

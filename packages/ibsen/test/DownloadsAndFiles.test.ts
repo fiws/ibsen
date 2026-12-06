@@ -26,7 +26,8 @@ import {
   makeLocalHttpServer,
   makeMockBidiBrowser,
   makeMockBrowser,
-  makeMockChildProcessHandle
+  makeMockChildProcessHandle,
+  makeMockExecutableFs
 } from "./fixtures.ts"
 
 const makeMemoryFs = (initialFiles: Readonly<Record<string, Uint8Array | string>> = {}) => {
@@ -1520,8 +1521,7 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
       const spawner = ChildProcessSpawner.make(() =>
         Effect.succeed(makeMockChildProcessHandle({ pid: 9099, stderr: stderrStream }))
       )
-      const fs = FileSystem.makeNoop({
-        exists: (path) => Effect.succeed(path === "/usr/bin/firefox"),
+      const fs = makeMockExecutableFs((path) => path === "/usr/bin/firefox", {
         makeTempDirectoryScoped: (opts) => Effect.succeed(`/tmp/${opts?.prefix ?? "tmp"}dir`),
         writeFileString: () => Effect.void
       })

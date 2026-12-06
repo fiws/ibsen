@@ -1,4 +1,5 @@
 import { Browser, BrowserContext, BrowserError, Locator, Page } from "ibsen"
+import * as InternalLocator from "ibsen/internal/locator"
 import { Expect, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Schema } from "effect"
@@ -56,6 +57,21 @@ const trackUnhandledRejections = (expectedMessages: ReadonlySet<string>) =>
     ).pipe(Effect.as(unhandled))
   })
 
+const locatorHelper = (() => {
+  const sym = Symbol.for(InternalLocator.HELPER_GLOBAL_KEY)
+  const hadPrev = sym in globalThis
+  const prev = (globalThis as Record<symbol, unknown>)[sym]
+  try {
+    return new Function(`${InternalLocator.RESOLVE_HELPER_SOURCE}\nreturn __h;`)()
+  } finally {
+    if (hadPrev) {
+      ;(globalThis as Record<symbol, unknown>)[sym] = prev
+    } else {
+      delete (globalThis as Record<symbol, unknown>)[sym]
+    }
+  }
+})()
+
 /**
  * Extracts and executes the callback passed to `Locator.evaluateAll` inside a
  * CDP `Runtime.callFunctionOn` declaration against fake DOM elements, allowing
@@ -74,7 +90,7 @@ const runEvaluateAllProbe = (
     throw new Error(`Unexpected evaluateAll declaration: ${decl}`)
   }
   const fnSource = decl.slice(start + marker.length, end)
-  const fn = new Function(`return (${fnSource})`)() as (
+  const fn = new Function("__h", `return (${fnSource})`)(locatorHelper) as (
     els: ReadonlyArray<unknown>,
     ...args: ReadonlyArray<unknown>
   ) => unknown
@@ -111,7 +127,7 @@ describe("ibsen/testing/Expect", () => {
             }
             return okObj({ count: 1, anyVisible: true })
           }
-          if (body.includes("aria-disabled")) {
+          if (body.includes("__h.isDisabled(els[0])")) {
             if (selector === ".missing") return okObj({ status: "none" })
             if (selector === ".duplicate") return okObj({ status: "multiple", count: 2 })
             return okObj({ status: "ok", value: false })
@@ -1058,7 +1074,7 @@ describe("ibsen/testing/Expect", () => {
             return undefined
           }
 
-          if (body.includes("aria-disabled")) {
+          if (body.includes("__h.isDisabled(els[0])")) {
             if (selector === ".fieldset-disabled") {
               return okObj(
                 runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "BUTTON", matchesDisabled: true })], [])
@@ -2309,6 +2325,39 @@ describe("ibsen/testing/Expect", () => {
           if (Expect.isAssertionError(urlErr)) {
             assert.include(urlErr.actual ?? "", "url predicate bug")
           }
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("probeDisabled and probeEditable delegate to locator isDisabled (case-insensitive, inert ancestor, throwing matches)", () =>
+      Effect.gen(function*() {
+        const upperAria = makeFakeEditableEl({ tagName: "INPUT", attrs: { "aria-disabled": "TRUE" } })
+        const inertAncestor = {
+          ...makeFakeEditableEl({ tagName: "INPUT" }),
+          closest: (sel: string) => (sel.includes("[inert]") ? {} : null)
+        }
+        const throwingMatches = {
+          ...makeFakeEditableEl({ tagName: "BUTTON" }),
+          matches: () => {
+            throw new Error("unsupported selector")
+          }
+        }
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method !== "Runtime.callFunctionOn") return undefined
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
+          const selector = args[0]?.value?.selector ?? ""
+          if (selector === ".upper") return okObj(runEvaluateAllProbe(decl, [upperAria], []))
+          if (selector === ".inert") return okObj(runEvaluateAllProbe(decl, [inertAncestor], []))
+          if (selector === ".throw") return okObj(runEvaluateAllProbe(decl, [throwingMatches], []))
+          return undefined
+        })
+
+        yield* Effect.gen(function*() {
+          yield* Expect.disabled(Locator.css(".upper"), { timeout: "0 millis" })
+          yield* Expect.not(Expect.editable(Locator.css(".upper")), { timeout: "0 millis" })
+          yield* Expect.disabled(Locator.css(".inert"), { timeout: "0 millis" })
+          yield* Expect.not(Expect.editable(Locator.css(".inert")), { timeout: "0 millis" })
+          yield* Expect.enabled(Locator.css(".throw"), { timeout: "0 millis" })
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
   })
