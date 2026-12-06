@@ -132,9 +132,10 @@ describe("ibsen/bidi-protocol", () => {
       )
       const evalResult = yield* Fiber.join(evalFiber)
       assert.strictEqual(evalResult.type, "success")
-      if (evalResult.type === "success" && evalResult.result.type === "number") {
-        assert.strictEqual(evalResult.result.value, 2)
-      }
+      if (evalResult.type !== "success") return assert.fail("expected success evalResult")
+      assert.strictEqual(evalResult.result.type, "number")
+      if (evalResult.result.type !== "number") return assert.fail("expected number remote value")
+      assert.strictEqual(evalResult.result.value, 2)
 
       // Permissions.setPermission (void result)
       const permFiber = yield* Effect.forkChild(

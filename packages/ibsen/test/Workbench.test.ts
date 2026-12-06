@@ -1,11 +1,12 @@
 import { BrowserPool, Page } from "ibsen"
-import { Dialogs, Expect, Play, Workbench } from "ibsen/testing"
+import { Dialogs, Play, Workbench } from "ibsen/testing"
 import { assert, describe, it, layer } from "@effect/vitest"
-import { Cause, Effect, Exit, Layer, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Schema } from "effect"
+import * as TestClock from "effect/testing/TestClock"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Case } from "effect/ui/testing"
-import { makeMockBrowser } from "./fixtures.ts"
+import { expectAssertionError, makeCdpNavigationHandler, makeMockBrowser, okNum, okStr } from "./fixtures.ts"
 
 const TodoMessage = UiSchema.TaggedEnum({
   ClickedSave: {},
@@ -43,46 +44,71 @@ const TodoCases = Case.make(TodoItem, {
   "with space/slash%": { props: { id: "t3" }, model: { saved: false }, layer: SavePending }
 })
 
-const okNum = (value: number) => ({ result: { result: { type: "number", value } } })
+const isReadyProbe = (cmd: { readonly method: string; readonly params?: Record<string, unknown> | undefined }) => {
+  if (cmd.method !== "Runtime.callFunctionOn") return false
+  const decl = String(cmd.params?.functionDeclaration ?? "")
+  const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
+  return decl.includes("return resolve(document, spec).length;") &&
+    args[0]?.value?.selector === "#root[data-workbench-ready]"
+}
 
 const makeWorkbenchMock = (options?: {
   readonly readyAfter?: number | undefined
   readonly neverReady?: boolean | undefined
+  readonly isReady?: (() => boolean) | undefined
+  readonly rootDiagnostic?: string | undefined
 }) => {
   const readyAfter = options?.readyAfter ?? 1
   const navigated: Array<{ readonly url: string; readonly referrer?: string | undefined }> = []
   let readyProbes = 0
+  const probeWaiters: Array<{ readonly target: number; readonly deferred: Deferred.Deferred<void> }> = []
 
-  return makeMockBrowser((cmd, pushEvent) => {
-    if (cmd.method === "Page.navigate") {
-      const frameId = String(cmd.params?.frameId ?? "target-1")
-      const url = String(cmd.params?.url ?? "about:blank")
-      const referrer = typeof cmd.params?.referrer === "string" ? cmd.params.referrer : undefined
-      navigated.push(referrer !== undefined ? { url, referrer } : { url })
-      const loaderId = `loader-${cmd.id}`
-      queueMicrotask(() => {
-        pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-        pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 }, cmd.sessionId)
-        pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-      })
-      return { result: { frameId, loaderId } }
-    }
-    if (cmd.method === "Runtime.callFunctionOn") {
-      const decl = String(cmd.params?.functionDeclaration ?? "")
-      const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
-      const selector = args[0]?.value?.selector
-      if (decl.includes("return resolve(document, spec).length;") && selector === "#root[data-workbench-ready]") {
-        readyProbes += 1
-        if (options?.neverReady === true) return okNum(0)
-        return okNum(readyProbes >= readyAfter ? 1 : 0)
+  return makeMockBrowser(
+    makeCdpNavigationHandler({
+      onNavigate: (url, cmd) => {
+        const referrer = typeof cmd.params?.referrer === "string" ? cmd.params.referrer : undefined
+        navigated.push(referrer !== undefined ? { url, referrer } : { url })
+      },
+      extra: (cmd) => {
+        if (cmd.method !== "Runtime.callFunctionOn") return undefined
+        const decl = String(cmd.params?.functionDeclaration ?? "")
+        if (options?.rootDiagnostic !== undefined && decl.includes("#root") && decl.includes("main > p")) {
+          return okStr(options.rootDiagnostic)
+        }
+        if (isReadyProbe(cmd)) {
+          readyProbes += 1
+          for (let i = probeWaiters.length - 1; i >= 0; i--) {
+            if (readyProbes >= probeWaiters[i].target) {
+              const [waiter] = probeWaiters.splice(i, 1)
+              Deferred.doneUnsafe(waiter.deferred, Effect.void)
+            }
+          }
+          if (options?.isReady !== undefined) return okNum(options.isReady() ? 1 : 0)
+          if (options?.neverReady === true) return okNum(0)
+          return okNum(readyProbes >= readyAfter ? 1 : 0)
+        }
+        return undefined
       }
-    }
-    return undefined
-  }).pipe(
+    })
+  ).pipe(
     Effect.map((mock) => ({
       ...mock,
       navigated,
-      getReadyProbes: () => readyProbes
+      getReadyProbes: () => readyProbes,
+      awaitReadyProbes: (target: number) =>
+        Effect.suspend(() => {
+          if (readyProbes >= target) return Effect.void
+          const entry = { target, deferred: Deferred.makeUnsafe<void>() }
+          probeWaiters.push(entry)
+          return Deferred.await(entry.deferred).pipe(
+            Effect.onInterrupt(() =>
+              Effect.sync(() => {
+                const idx = probeWaiters.indexOf(entry)
+                if (idx >= 0) probeWaiters.splice(idx, 1)
+              })
+            )
+          )
+        })
     }))
   )
 }
@@ -178,15 +204,21 @@ describe("ibsen/testing Workbench", () => {
   })
 
   describe("make", () => {
-    it.live("navigates to the case URL, polls readyLocator, and supports explicit options.url without Workbench layer", () =>
+    it.effect("navigates to the case URL, polls readyLocator, and supports explicit options.url without Workbench layer", () =>
       Effect.gen(function*() {
         const mock = yield* makeWorkbenchMock({ readyAfter: 2 })
         yield* Effect.gen(function*() {
-          const play = yield* Workbench.make(TodoCases["a?b#1"], {
+          const fiber = yield* Workbench.make(TodoCases["a?b#1"], {
             url: "http://127.0.0.1:5173/app/",
             referer: "http://127.0.0.1:5173/",
             viewport: { width: 1024, height: 768 }
-          })
+          }).pipe(Effect.forkChild)
+          yield* mock.awaitReadyProbes(1)
+          for (let i = 0; i < 5 && mock.getReadyProbes() < 2; i++) {
+            yield* Effect.yieldNow
+            yield* TestClock.adjust("50 millis")
+          }
+          const play = yield* Fiber.join(fiber)
           assert.isTrue(Play.isPlay(play))
           assert.deepStrictEqual(mock.navigated, [{
             url: "http://127.0.0.1:5173/app/__workbench/TodoItem/a%3Fb%231?bare",
@@ -241,7 +273,7 @@ describe("ibsen/testing Workbench", () => {
         assert.include(err.stack ?? "", "invalidWorkbenchCall")
       }))
 
-    it.live("pins ready timeout stack traces to caller, runs onFailure, and avoids phantom end-check defects", () =>
+    it.effect("pins ready timeout stack traces to caller, runs onFailure, and avoids phantom end-check defects", () =>
       Effect.gen(function*() {
         const mock = yield* makeWorkbenchMock({ neverReady: true })
         let onFailureCalls = 0
@@ -257,7 +289,10 @@ describe("ibsen/testing Workbench", () => {
 
         yield* Effect.scoped(
           Effect.gen(function*() {
-            const err = yield* callTimedOutMake().pipe(Effect.flip)
+            const fiber = yield* callTimedOutMake().pipe(Effect.flip, Effect.forkChild)
+            yield* mock.awaitReadyProbes(1)
+            yield* TestClock.adjust("60 millis")
+            const err = yield* Fiber.join(fiber)
             assert.isTrue(Play.isPlayError(err))
             assert.include(err.stack ?? "", "callTimedOutMake")
           })
@@ -296,41 +331,11 @@ describe("ibsen/testing Workbench", () => {
   })
 
   describe("open", () => {
-    it.live("acquires an isolated pooled page with context options and releases slots immediately when ready times out", () =>
+    it.effect("acquires an isolated pooled page with context options and releases slots immediately when ready times out", () =>
       Effect.gen(function*() {
         let shouldBeReady = false
-        const navigated: Array<string> = []
         let onFailureCalls = 0
-
-        const mock = yield* makeMockBrowser((cmd, pushEvent) => {
-          if (cmd.method === "Page.navigate") {
-            const frameId = String(cmd.params?.frameId ?? "target-1")
-            const url = String(cmd.params?.url ?? "about:blank")
-            navigated.push(url)
-            const loaderId = `loader-${cmd.id}`
-            queueMicrotask(() => {
-              pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-              pushEvent(
-                "Page.lifecycleEvent",
-                { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-                cmd.sessionId
-              )
-              pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-            })
-            return { result: { frameId, loaderId } }
-          }
-          if (cmd.method === "Runtime.callFunctionOn") {
-            const decl = String(cmd.params?.functionDeclaration ?? "")
-            const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
-            if (
-              decl.includes("return resolve(document, spec).length;") &&
-              args[0]?.value?.selector === "#root[data-workbench-ready]"
-            ) {
-              return okNum(shouldBeReady ? 1 : 0)
-            }
-          }
-          return undefined
-        })
+        const mock = yield* makeWorkbenchMock({ isReady: () => shouldBeReady })
 
         const poolLayer = BrowserPool.layerFromBrowser({ maxPages: 2 }).pipe(Layer.provide(mock.layer))
         const env = Layer.mergeAll(mock.layer, poolLayer, Workbench.layer("http://127.0.0.1:5173"))
@@ -348,7 +353,11 @@ describe("ibsen/testing Workbench", () => {
           Effect.gen(function*() {
             // Exceed maxPages (2) to prove failed readiness closes the pooled page immediately.
             for (let i = 0; i < 4; i++) {
-              const err = yield* openTimedOutCase().pipe(Effect.flip)
+              const before = mock.getReadyProbes()
+              const fiber = yield* openTimedOutCase().pipe(Effect.flip, Effect.forkChild)
+              yield* mock.awaitReadyProbes(before + 1)
+              yield* TestClock.adjust("50 millis")
+              const err = yield* Fiber.join(fiber)
               assert.isTrue(Play.isPlayError(err))
               assert.include(err.stack ?? "", "openTimedOutCase")
             }
@@ -362,8 +371,8 @@ describe("ibsen/testing Workbench", () => {
         ).pipe(Effect.provide(env))
 
         assert.strictEqual(onFailureCalls, 4)
-        assert.strictEqual(navigated.length, 5)
-        assert.strictEqual(navigated[4], "http://127.0.0.1:5173/__workbench/TodoItem/saved?bare")
+        assert.strictEqual(mock.navigated.length, 5)
+        assert.strictEqual(mock.navigated[4]?.url, "http://127.0.0.1:5173/__workbench/TodoItem/saved?bare")
 
         const cmds = yield* mock.sentCommands
         assert.isTrue(
@@ -399,43 +408,27 @@ layer(sharedSuiteLayer, { excludeTestServices: true })(
 )
 
 describe("Workbench readiness diagnostics", () => {
-  it.live("surfaces #root diagnostics on readiness timeout without mutating transcript", () =>
+  it.effect("surfaces #root diagnostics on readiness timeout without mutating transcript", () =>
     Effect.gen(function*() {
       const rendered = "Case \"TodoItem/missing\" not found."
-      const mock = yield* makeMockBrowser((cmd, pushEvent) => {
-        if (cmd.method === "Page.navigate") {
-          const frameId = String(cmd.params?.frameId ?? "target-1")
-          const url = String(cmd.params?.url ?? "about:blank")
-          queueMicrotask(() => {
-            pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-            pushEvent("Page.lifecycleEvent", { frameId, loaderId: "l1", name: "load", timestamp: 1 }, cmd.sessionId)
-          })
-          return { result: { frameId, loaderId: "l1" } }
-        }
-        if (cmd.method === "Runtime.callFunctionOn") {
-          const decl = String(cmd.params?.functionDeclaration ?? "")
-          if (decl.includes("#root") && decl.includes("main > p")) {
-            return { result: { result: { type: "string", value: rendered } } }
-          }
-          return { result: { result: { type: "number", value: 0 } } }
-        }
-        return undefined
-      })
+      const mock = yield* makeWorkbenchMock({ neverReady: true, rootDiagnostic: rendered })
 
-      const err = yield* Workbench.make("TodoItem/missing", {
+      const fiber = yield* Workbench.make("TodoItem/missing", {
         url: "http://127.0.0.1:5173",
         timeout: "30 millis"
-      }).pipe(Page.withIsolated(), Effect.provide(mock.layer), Effect.flip)
-      assert.isTrue(Play.isPlayError(err))
-      if (Play.isPlayError(err)) {
-        assert.include(err.message, rendered)
-        // Diagnostic probe evaluates directly via FrameDriver and must not append an extra step to transcript.
-        assert.strictEqual(err.transcript.length, 2)
-        assert.isTrue(Expect.isAssertionError(err.cause))
-        if (Expect.isAssertionError(err.cause)) {
-          assert.strictEqual(err.cause.assertion, "Workbench.ready")
-          assert.strictEqual(err.cause.actual, rendered)
-        }
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer), Effect.flip, Effect.forkChild)
+      yield* mock.awaitReadyProbes(1)
+      yield* TestClock.adjust("30 millis")
+      const err = yield* Fiber.join(fiber)
+
+      if (!Play.isPlayError(err)) {
+        return assert.fail(`expected PlayError, received: ${String(err)}`)
       }
+      assert.include(err.message, rendered)
+      // Diagnostic probe evaluates directly via FrameDriver and must not append an extra step to transcript.
+      assert.strictEqual(err.transcript.length, 2)
+      const cause = expectAssertionError(err.cause)
+      assert.strictEqual(cause.assertion, "Workbench.ready")
+      assert.strictEqual(cause.actual, rendered)
     }))
 })

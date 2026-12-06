@@ -18,15 +18,15 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
 import * as NodeFs from "node:fs"
-import * as NodeHttp from "node:http"
 import * as NodePath from "node:path"
 import {
   expectBrowserReason,
+  makeBidiHandshakeWebSocketLayer,
+  makeCdpFrameTree,
+  makeLocalHttpServer,
   makeMockBidiBrowser,
   makeMockBrowser,
-  makeMockChildProcessHandle,
-  makeMockWebSocketLayer,
-  type SentBidiCommand
+  makeMockChildProcessHandle
 } from "./fixtures.ts"
 
 const makeMemoryFs = (initialFiles: Readonly<Record<string, Uint8Array | string>> = {}) => {
@@ -101,33 +101,6 @@ const makeMemoryFs = (initialFiles: Readonly<Record<string, Uint8Array | string>
 
   return { fs, files, createdDirs, copied, removed }
 }
-
-const makeHttpServer = Effect.fnUntraced(function*(
-  handler: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void
-) {
-  const openSockets = new Set<NodeHttp.ServerResponse>()
-  const server = yield* Effect.acquireRelease(
-    Effect.callback<NodeHttp.Server>((resume) => {
-      const srv = NodeHttp.createServer((req, res) => {
-        openSockets.add(res)
-        res.on("close", () => openSockets.delete(res))
-        handler(req, res)
-      })
-      srv.listen(0, "127.0.0.1", () => resume(Effect.succeed(srv)))
-    }),
-    (srv) =>
-      Effect.callback<void>((resume) => {
-        for (const res of openSockets) {
-          if (!res.writableEnded) res.destroy()
-        }
-        openSockets.clear()
-        srv.close(() => resume(Effect.void))
-      })
-  )
-  const addr = server.address()
-  const port = typeof addr === "object" && addr !== null ? addr.port : 0
-  return { server, port, url: `http://127.0.0.1:${port}` }
-})
 
 const hasLocalExecutable = (envKeys: ReadonlyArray<string>, candidates: ReadonlyArray<string>): boolean => {
   for (const key of envKeys) {
@@ -421,9 +394,9 @@ describe("CDP Downloads (mock)", () => {
       )
     }))
 
-  it.effect("handles <a target='_blank'> transient popup attribution, acceptDownloads/remote options, cancellation on trigger/handler failure, context/page close semantics, and timeout precedence", () =>
+  it.effect("enforces remote acceptDownloads defaults, UnsupportedError without downloadsPath, and deny behavior", () =>
     Effect.gen(function*() {
-      const mock = yield* makeMockBrowser(undefined, { defaultTimeout: "200 millis" })
+      const mock = yield* makeMockBrowser()
 
       yield* Effect.gen(function*() {
         // Remote default context (no downloadsPath, no acceptDownloads) skips Browser.setDownloadBehavior
@@ -443,216 +416,196 @@ describe("CDP Downloads (mock)", () => {
         )
         assert.isDefined(denyCmd)
         assert.strictEqual(denyCmd?.params?.eventsEnabled, false)
+      }).pipe(Effect.provide(mock.layer))
+    }))
 
-        // <a target="_blank"> transient popup attribution via popupOpeners (popup destroyed before downloadWillBegin)
-        yield* Page.withIsolated(
-          Effect.gen(function*() {
-            const openerId = yield* Page.id
-            const dl = yield* Effect.sync(() => {
-              mock.pushEvent("Target.targetCreated", {
-                targetInfo: {
-                  targetId: "popup-transient-1",
-                  type: "page",
-                  title: "",
-                  url: "about:blank",
-                  attached: false,
-                  openerId,
-                  browserContextId: "ctx-2",
-                  canAccessOpener: false
-                }
-              })
-              mock.pushEvent("Target.targetDestroyed", { targetId: "popup-transient-1" })
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: "popup-transient-1",
-                guid: "guid-blank",
-                url: "https://app.test/blank.pdf",
-                suggestedFilename: "blank.pdf"
-              })
-              mock.pushEvent("Browser.downloadProgress", {
-                guid: "guid-blank",
-                totalBytes: 5,
-                receivedBytes: 5,
-                state: "completed",
-                filePath: "/ctx-dl/guid-blank"
-              })
-            }).pipe(Page.expectEvent("download"))
-            assert.strictEqual(dl.suggestedFilename, "blank.pdf")
-            assert.strictEqual(yield* Download.path(dl), "/ctx-dl/guid-blank")
+  it.effect("attributes <a target='_blank'> transient popup downloads and cancels in-progress downloads on trigger or handler exit", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
 
-            // Trigger failure cancels already-acquired AND queued-but-unpolled in-progress downloads deterministically
-            const triggerFailErr = yield* Effect.gen(function*() {
-              const probe = yield* Page.subscribe("download")
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-trig-fail-1",
-                url: "https://app.test/trig-fail-1.bin",
-                suggestedFilename: "trig-fail-1.bin"
-              })
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-trig-fail-2",
-                url: "https://app.test/trig-fail-2.bin",
-                suggestedFilename: "trig-fail-2.bin"
-              })
-              yield* Stream.runCollect(Stream.take(probe, 2))
-              return yield* Effect.fail("trigger-boom" as const)
-            }).pipe(
-              Effect.scoped,
-              Download.withDownload((d) => Download.path(d)),
-              Effect.flip
-            )
-            assert.strictEqual(triggerFailErr, "trigger-boom")
-            assert.isDefined(
-              (yield* mock.sentCommands).find(
-                (c) => c.method === "Browser.cancelDownload" && c.params?.guid === "guid-trig-fail-1"
-              )
-            )
-            assert.isDefined(
-              (yield* mock.sentCommands).find(
-                (c) => c.method === "Browser.cancelDownload" && c.params?.guid === "guid-trig-fail-2"
-              )
+      yield* Page.withIsolated(
+        Effect.gen(function*() {
+          const openerId = yield* Page.id
+          const begin = (frameId: string, guid: string, filename: string) =>
+            mock.pushEvent("Browser.downloadWillBegin", {
+              frameId,
+              guid,
+              url: `https://app.test/${filename}`,
+              suggestedFilename: filename
+            })
+          const hasCancel = (guid: string) =>
+            Effect.map(
+              mock.sentCommands,
+              (cmds) => cmds.some((c) => c.method === "Browser.cancelDownload" && c.params?.guid === guid)
             )
 
-            // Trigger interruption cancels already-acquired/queued in-progress download deterministically
-            const interruptGate = yield* Deferred.make<void>()
-            const interruptFiber = yield* Effect.gen(function*() {
-              const probe = yield* Page.subscribe("download")
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-trig-int",
-                url: "https://app.test/trig-int.bin",
-                suggestedFilename: "trig-int.bin"
-              })
-              yield* Stream.runHead(probe)
-              yield* Deferred.succeed(interruptGate, undefined)
-              return yield* Effect.never
-            }).pipe(
-              Effect.scoped,
-              Download.withDownload((d) => Download.path(d)),
-              Effect.forkChild
-            )
-            yield* Deferred.await(interruptGate)
-            yield* Fiber.interrupt(interruptFiber)
-            assert.isDefined(
-              (yield* mock.sentCommands).find(
-                (c) => c.method === "Browser.cancelDownload" && c.params?.guid === "guid-trig-int"
-              )
-            )
+          // <a target="_blank"> transient popup attribution via popupOpeners (popup destroyed before downloadWillBegin)
+          const dl = yield* Effect.sync(() => {
+            mock.pushEvent("Target.targetCreated", {
+              targetInfo: {
+                targetId: "popup-transient-1",
+                type: "page",
+                title: "",
+                url: "about:blank",
+                attached: false,
+                openerId,
+                browserContextId: "ctx-1",
+                canAccessOpener: false
+              }
+            })
+            mock.pushEvent("Target.targetDestroyed", { targetId: "popup-transient-1" })
+            begin("popup-transient-1", "guid-blank", "blank.pdf")
+            mock.pushEvent("Browser.downloadProgress", {
+              guid: "guid-blank",
+              totalBytes: 5,
+              receivedBytes: 5,
+              state: "completed",
+              filePath: "/ctx-dl/guid-blank"
+            })
+          }).pipe(Page.expectEvent("download"))
+          assert.strictEqual(dl.suggestedFilename, "blank.pdf")
+          assert.strictEqual(yield* Download.path(dl), "/ctx-dl/guid-blank")
 
-            // Handler early return without awaiting path cancels in-progress download
-            const earlyResult = yield* Effect.sync(() => {
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-handler-exit",
-                url: "https://app.test/handler-exit.bin",
-                suggestedFilename: "handler-exit.bin"
-              })
-            }).pipe(Download.withDownload(() => Effect.succeed("returned-early")))
-            assert.strictEqual(earlyResult, "returned-early")
-            assert.isDefined(
-              (yield* mock.sentCommands).find(
-                (c) => c.method === "Browser.cancelDownload" && c.params?.guid === "guid-handler-exit"
-              )
-            )
+          // Trigger failure cancels already-acquired AND queued-but-unpolled in-progress downloads deterministically
+          const triggerFailErr = yield* Effect.gen(function*() {
+            const probe = yield* Page.subscribe("download")
+            begin(openerId, "guid-trig-fail-1", "trig-fail-1.bin")
+            begin(openerId, "guid-trig-fail-2", "trig-fail-2.bin")
+            yield* Stream.runCollect(Stream.take(probe, 2))
+            return yield* Effect.fail("trigger-boom" as const)
+          }).pipe(
+            Effect.scoped,
+            Download.withDownload((d) => Download.path(d)),
+            Effect.flip
+          )
+          assert.strictEqual(triggerFailErr, "trigger-boom")
+          assert.isTrue(yield* hasCancel("guid-trig-fail-1"))
+          assert.isTrue(yield* hasCancel("guid-trig-fail-2"))
 
-            // Handler failure while download is in progress cancels it
-            const handlerFailErr = yield* Effect.sync(() => {
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-handler-fail",
-                url: "https://app.test/handler-fail.bin",
-                suggestedFilename: "handler-fail.bin"
-              })
-            }).pipe(
-              Download.withDownload(() => Effect.fail("handler-boom" as const)),
-              Effect.flip
-            )
-            assert.strictEqual(handlerFailErr, "handler-boom")
-            assert.isDefined(
-              (yield* mock.sentCommands).find(
-                (c) => c.method === "Browser.cancelDownload" && c.params?.guid === "guid-handler-fail"
-              )
-            )
+          // Trigger interruption cancels already-acquired/queued in-progress download deterministically
+          const interruptGate = yield* Deferred.make<void>()
+          const interruptFiber = yield* Effect.gen(function*() {
+            const probe = yield* Page.subscribe("download")
+            begin(openerId, "guid-trig-int", "trig-int.bin")
+            yield* Stream.runHead(probe)
+            yield* Deferred.succeed(interruptGate, undefined)
+            return yield* Effect.never
+          }).pipe(
+            Effect.scoped,
+            Download.withDownload((d) => Download.path(d)),
+            Effect.forkChild
+          )
+          yield* Deferred.await(interruptGate)
+          yield* Fiber.interrupt(interruptFiber)
+          assert.isTrue(yield* hasCancel("guid-trig-int"))
 
-            // Timeout precedence: options.timeout > Browser.DefaultTimeout > browser defaultTimeout (200ms)
-            const optTimeoutFiber = yield* Effect.void.pipe(
-              Download.withDownload((d) => Download.path(d), { timeout: "40 millis" }),
-              Browser.withDefaultTimeout("500 millis"),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("50 millis")
-            const optTimeoutErr = yield* Fiber.join(optTimeoutFiber)
-            assert.strictEqual(optTimeoutErr.duration, "40ms")
+          // Handler early return without awaiting path cancels in-progress download
+          const earlyResult = yield* Effect.sync(() => {
+            begin(openerId, "guid-handler-exit", "handler-exit.bin")
+          }).pipe(Download.withDownload(() => Effect.succeed("returned-early")))
+          assert.strictEqual(earlyResult, "returned-early")
+          assert.isTrue(yield* hasCancel("guid-handler-exit"))
 
-            const ambientTimeoutFiber = yield* Effect.void.pipe(
-              Download.withDownload((d) => Download.path(d)),
-              Browser.withDefaultTimeout("80 millis"),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("90 millis")
-            const ambientTimeoutErr = yield* Fiber.join(ambientTimeoutFiber)
-            assert.strictEqual(ambientTimeoutErr.duration, "80ms")
+          // Handler failure while download is in progress cancels it
+          const handlerFailErr = yield* Effect.sync(() => {
+            begin(openerId, "guid-handler-fail", "handler-fail.bin")
+          }).pipe(
+            Download.withDownload(() => Effect.fail("handler-boom" as const)),
+            Effect.flip
+          )
+          assert.strictEqual(handlerFailErr, "handler-boom")
+          assert.isTrue(yield* hasCancel("guid-handler-fail"))
+        }),
+        { downloadsPath: "/ctx-dl" }
+      ).pipe(Effect.provide(mock.layer))
+    }))
 
-            const defaultTimeoutFiber = yield* Effect.void.pipe(
-              Download.withDownload((d) => Download.path(d)),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("210 millis")
-            const defaultTimeoutErr = yield* Fiber.join(defaultTimeoutFiber)
-            assert.strictEqual(defaultTimeoutErr.duration, "200ms")
+  it.effect("applies download timeout precedence and reports operation names", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser(undefined, { defaultTimeout: "200 millis" })
 
-            // Page.expectEvent("download") honors browser-level defaultTimeout (200ms)
-            const expectTimeoutFiber = yield* Effect.void.pipe(
-              Page.expectEvent("download"),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("210 millis")
-            const expectTimeoutErr = yield* Fiber.join(expectTimeoutFiber)
-            assert.strictEqual(expectTimeoutErr.duration, "200ms")
+      yield* Page.withIsolated(
+        Effect.gen(function*() {
+          const openerId = yield* Page.id
 
-            // Download.bytes / Download.saveAs timeouts report exact operation names
-            const mem = makeMemoryFs()
-            const slowDl = yield* Effect.sync(() => {
-              mock.pushEvent("Browser.downloadWillBegin", {
-                frameId: openerId,
-                guid: "guid-op-timeout",
-                url: "https://app.test/op-timeout.bin",
-                suggestedFilename: "op-timeout.bin"
-              })
-            }).pipe(Page.expectEvent("download"))
+          // Timeout precedence: options.timeout > Browser.DefaultTimeout > browser defaultTimeout (200ms)
+          const optTimeoutFiber = yield* Effect.void.pipe(
+            Download.withDownload((d) => Download.path(d), { timeout: "40 millis" }),
+            Browser.withDefaultTimeout("500 millis"),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("50 millis")
+          assert.strictEqual((yield* Fiber.join(optTimeoutFiber)).duration, "40ms")
 
-            const bytesTimeoutFiber = yield* Download.bytes(slowDl).pipe(
-              Browser.withDefaultTimeout("50 millis"),
-              Effect.provideService(FileSystem.FileSystem, mem.fs),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("60 millis")
-            const bytesTimeoutErr = yield* Fiber.join(bytesTimeoutFiber)
-            assert.strictEqual(bytesTimeoutErr.operation, "Download.bytes")
+          const ambientTimeoutFiber = yield* Effect.void.pipe(
+            Download.withDownload((d) => Download.path(d)),
+            Browser.withDefaultTimeout("80 millis"),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("90 millis")
+          assert.strictEqual((yield* Fiber.join(ambientTimeoutFiber)).duration, "80ms")
 
-            const saveAsTimeoutFiber = yield* Download.saveAs(slowDl, "/out/op-timeout.bin").pipe(
-              Browser.withDefaultTimeout("50 millis"),
-              Effect.provideService(FileSystem.FileSystem, mem.fs),
-              expectBrowserReason("TimeoutError"),
-              Effect.forkChild
-            )
-            yield* TestClock.adjust("60 millis")
-            const saveAsTimeoutErr = yield* Fiber.join(saveAsTimeoutFiber)
-            assert.strictEqual(saveAsTimeoutErr.operation, "Download.saveAs")
-          }),
-          { downloadsPath: "/ctx-dl" }
-        )
+          const defaultTimeoutFiber = yield* Effect.void.pipe(
+            Download.withDownload((d) => Download.path(d)),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("210 millis")
+          assert.strictEqual((yield* Fiber.join(defaultTimeoutFiber)).duration, "200ms")
 
+          // Page.expectEvent("download") honors browser-level defaultTimeout (200ms)
+          const expectTimeoutFiber = yield* Effect.void.pipe(
+            Page.expectEvent("download"),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("210 millis")
+          assert.strictEqual((yield* Fiber.join(expectTimeoutFiber)).duration, "200ms")
+
+          // Download.bytes / Download.saveAs timeouts report exact operation names
+          const mem = makeMemoryFs()
+          const slowDl = yield* Effect.sync(() => {
+            mock.pushEvent("Browser.downloadWillBegin", {
+              frameId: openerId,
+              guid: "guid-op-timeout",
+              url: "https://app.test/op-timeout.bin",
+              suggestedFilename: "op-timeout.bin"
+            })
+          }).pipe(Page.expectEvent("download"))
+
+          const bytesTimeoutFiber = yield* Download.bytes(slowDl).pipe(
+            Browser.withDefaultTimeout("50 millis"),
+            Effect.provideService(FileSystem.FileSystem, mem.fs),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("60 millis")
+          assert.strictEqual((yield* Fiber.join(bytesTimeoutFiber)).operation, "Download.bytes")
+
+          const saveAsTimeoutFiber = yield* Download.saveAs(slowDl, "/out/op-timeout.bin").pipe(
+            Browser.withDefaultTimeout("50 millis"),
+            Effect.provideService(FileSystem.FileSystem, mem.fs),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("60 millis")
+          assert.strictEqual((yield* Fiber.join(saveAsTimeoutFiber)).operation, "Download.saveAs")
+        }),
+        { downloadsPath: "/ctx-dl" }
+      ).pipe(Effect.provide(mock.layer))
+    }))
+
+  it.effect("fails in-progress downloads on context close while preserving started downloads across page close", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
+
+      yield* Effect.gen(function*() {
         // BrowserContext close fails in-progress download Deferred with ClosedError({ target: "context" })
         const ctxCloseScope = yield* Scope.make()
         let inProgressCtxDl!: Download.Download
-        const ctxLayer = BrowserContext.layer({ downloadsPath: "/ctx-close" })
-        const ctxService = yield* Layer.buildWithScope(ctxLayer, ctxCloseScope)
+        const ctxService = yield* Layer.buildWithScope(BrowserContext.layer({ downloadsPath: "/ctx-close" }), ctxCloseScope)
         yield* Effect.gen(function*() {
           const pageId = yield* Page.id
           inProgressCtxDl = yield* Effect.sync(() => {
@@ -671,8 +624,7 @@ describe("CDP Downloads (mock)", () => {
         )
         yield* Effect.yieldNow
         yield* Scope.close(ctxCloseScope, Exit.void)
-        const ctxClosedErr = yield* Fiber.join(ctxAwaitFiber)
-        assert.strictEqual(ctxClosedErr.target, "context")
+        assert.strictEqual((yield* Fiber.join(ctxAwaitFiber)).target, "context")
 
         // Page close ends "download" stream without failing already-started Download Deferred
         yield* BrowserContext.withNew(
@@ -691,7 +643,6 @@ describe("CDP Downloads (mock)", () => {
               }).pipe(Page.expectEvent("download"))
             }).pipe(Effect.provide(pageEnv))
 
-            // Start a waiter on the page's download stream before closing the page
             const streamCloseWaiter = yield* Effect.void.pipe(
               Download.withDownload((d) => Download.path(d)),
               expectBrowserReason("ClosedError"),
@@ -700,11 +651,9 @@ describe("CDP Downloads (mock)", () => {
             )
             yield* Effect.yieldNow
             yield* Scope.close(pageScope, Exit.void)
+            assert.strictEqual((yield* Fiber.join(streamCloseWaiter)).target, "page")
 
-            const pageClosedErr = yield* Fiber.join(streamCloseWaiter)
-            assert.strictEqual(pageClosedErr.target, "page")
-
-            // Already-started download still completes cleanly after page closes!
+            // Already-started download still completes cleanly after page closes
             const pathFiber = yield* Download.path(startedDl).pipe(Effect.forkChild)
             yield* Effect.yieldNow
             mock.pushEvent("Browser.downloadProgress", {
@@ -925,36 +874,18 @@ describe("CDP File Choosers & In-Memory FilePayload (mock)", () => {
       const mock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Page.getFrameTree") {
           return {
-            result: {
-              frameTree: {
+            result: makeCdpFrameTree(
+              { id: "frame-main", loaderId: "l-main", url: "https://app.test/" },
+              [{
                 frame: {
-                  id: "frame-main",
-                  loaderId: "l-main",
-                  url: "https://app.test/",
-                  domainAndRegistry: "",
-                  securityOrigin: "https://app.test",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                },
-                childFrames: [{
-                  frame: {
-                    id: "frame-child",
-                    parentId: "frame-main",
-                    loaderId: "l-child",
-                    name: "upload-iframe",
-                    url: "https://app.test/upload",
-                    domainAndRegistry: "",
-                    securityOrigin: "https://app.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  }
-                }]
-              }
-            }
+                  id: "frame-child",
+                  parentId: "frame-main",
+                  loaderId: "l-child",
+                  name: "upload-iframe",
+                  url: "https://app.test/upload"
+                }
+              }]
+            )
           }
         }
         if (cmd.method === "DOM.resolveNode") {
@@ -1594,35 +1525,18 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
         makeTempDirectoryScoped: (opts) => Effect.succeed(`/tmp/${opts?.prefix ?? "tmp"}dir`),
         writeFileString: () => Effect.void
       })
-      const wsLayer = makeMockWebSocketLayer((data, { sendMessage }) => {
-        const cmd = JSON.parse(data) as SentBidiCommand
-        if (cmd.method === "browser.setDownloadBehavior") {
-          sendMessage({
-            type: "error",
-            id: cmd.id,
-            error: "unknown command",
-            message: "not implemented"
-          })
-          return
-        }
-        let result: Record<string, unknown> = {}
-        if (cmd.method === "session.status") result = { ready: true, message: "" }
-        if (cmd.method === "session.new") {
-          result = {
-            sessionId: "ff-auto",
-            capabilities: {
-              acceptInsecureCerts: false,
-              browserName: "firefox",
-              browserVersion: "161.0",
-              platformName: "linux",
-              setWindowRect: true,
-              userAgent: "Firefox/161.0"
-            }
+      const wsLayer = makeBidiHandshakeWebSocketLayer({
+        sessionId: "ff-auto",
+        userAgent: "Firefox/161.0",
+        onCommand: (cmd) => {
+          if (cmd.method === "browser.setDownloadBehavior") {
+            return { error: "unknown command", message: "not implemented" }
           }
+          if (cmd.method === "browser.createUserContext") {
+            return { result: { userContext: "uc-auto" } }
+          }
+          return undefined
         }
-        if (cmd.method === "session.subscribe") result = { subscription: "s1" }
-        if (cmd.method === "browser.createUserContext") result = { userContext: "uc-auto" }
-        sendMessage({ type: "success", id: cmd.id, result })
       })
 
       yield* BrowserContext.withNew(Effect.void).pipe(
@@ -1792,94 +1706,59 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
-  it.effect("handles BiDi transient target='_blank' popup without leaking dead pages, hidden iframe downloads, and browser close settlement", () =>
+  it.effect("attributes BiDi transient target='_blank' popup and hidden iframe downloads without leaking dead pages", () =>
     Effect.gen(function*() {
       const mock = yield* makeMockBidiBrowser(undefined, { downloadsPath: "/bidi-dl" })
 
-      // 1. Transient <a target="_blank"> popup attribution + no dead page leak in BrowserContext.pages + hidden iframe download
       yield* BrowserContext.withNew(
         Page.withNew(
           Effect.gen(function*() {
             const openerId = yield* Page.id
             const userContext = (yield* BrowserContext.id) ?? "uc-1"
-
-            // Case A: popup created, download begins while popup is at about:blank without subscribers, then popup destroyed
-            const dlA = yield* Effect.sync(() => {
-              mock.pushEvent("browsingContext.contextCreated", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-popup-1",
-                originalOpener: openerId,
-                parent: null,
-                url: "about:blank",
-                userContext
-              })
+            const ctxInfo = (context: string, opts: { originalOpener?: string | null; parent?: string | null; url?: string }) => ({
+              children: [],
+              clientWindow: "win-1",
+              context,
+              originalOpener: opts.originalOpener ?? null,
+              parent: opts.parent ?? null,
+              url: opts.url ?? "about:blank",
+              userContext
+            })
+            const pushDl = (context: string, navigation: string, filename: string, ts: number, destroyBeforeBegin = false, infoOpts: { originalOpener?: string | null; parent?: string | null; url?: string } = {}) => {
+              const info = ctxInfo(context, infoOpts)
+              const url = `https://ff.test/${filename}`
+              mock.pushEvent("browsingContext.contextCreated", info)
+              if (destroyBeforeBegin) mock.pushEvent("browsingContext.contextDestroyed", info)
               mock.pushEvent("browsingContext.downloadWillBegin", {
-                context: "bidi-popup-1",
-                navigation: "dl-popup-a",
-                timestamp: 100,
-                url: "https://ff.test/popup-a.csv",
-                suggestedFilename: "popup-a.csv",
+                context,
+                navigation,
+                timestamp: ts,
+                url,
+                suggestedFilename: filename,
                 userContext
               })
-              mock.pushEvent("browsingContext.contextDestroyed", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-popup-1",
-                originalOpener: openerId,
-                parent: null,
-                url: "about:blank",
-                userContext
-              })
+              if (!destroyBeforeBegin) mock.pushEvent("browsingContext.contextDestroyed", info)
               mock.pushEvent("browsingContext.downloadEnd", {
                 status: "complete",
-                context: "bidi-popup-1",
-                navigation: "dl-popup-a",
-                timestamp: 110,
-                url: "https://ff.test/popup-a.csv",
-                filepath: "/bidi-dl/popup-a.csv"
+                context,
+                navigation,
+                timestamp: ts + 10,
+                url,
+                filepath: `/bidi-dl/${filename}`
               })
-            }).pipe(Page.expectEvent("download"))
+            }
+
+            // Case A: popup created, download begins while popup is at about:blank without subscribers, then popup destroyed
+            const dlA = yield* Effect.sync(() =>
+              pushDl("bidi-popup-1", "dl-popup-a", "popup-a.csv", 100, false, { originalOpener: openerId })
+            ).pipe(Page.expectEvent("download"))
             assert.strictEqual(dlA.suggestedFilename, "popup-a.csv")
             assert.strictEqual(yield* Download.path(dlA), "/bidi-dl/popup-a.csv")
 
             // Case B: popup destroyed BEFORE downloadWillBegin arrives
-            const dlB = yield* Effect.sync(() => {
-              mock.pushEvent("browsingContext.contextCreated", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-popup-2",
-                originalOpener: openerId,
-                parent: null,
-                url: "about:blank",
-                userContext
-              })
-              mock.pushEvent("browsingContext.contextDestroyed", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-popup-2",
-                originalOpener: openerId,
-                parent: null,
-                url: "about:blank",
-                userContext
-              })
-              mock.pushEvent("browsingContext.downloadWillBegin", {
-                context: "bidi-popup-2",
-                navigation: "dl-popup-b",
-                timestamp: 120,
-                url: "https://ff.test/popup-b.csv",
-                suggestedFilename: "popup-b.csv",
-                userContext
-              })
-              mock.pushEvent("browsingContext.downloadEnd", {
-                status: "complete",
-                context: "bidi-popup-2",
-                navigation: "dl-popup-b",
-                timestamp: 130,
-                url: "https://ff.test/popup-b.csv",
-                filepath: "/bidi-dl/popup-b.csv"
-              })
-            }).pipe(Page.expectEvent("download"))
+            const dlB = yield* Effect.sync(() =>
+              pushDl("bidi-popup-2", "dl-popup-b", "popup-b.csv", 120, true, { originalOpener: openerId })
+            ).pipe(Page.expectEvent("download"))
             assert.strictEqual(dlB.suggestedFilename, "popup-b.csv")
             assert.strictEqual(yield* Download.path(dlB), "/bidi-dl/popup-b.csv")
 
@@ -1890,50 +1769,22 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
             assert.strictEqual(pages[0].id, openerId)
 
             // Hidden <iframe src="/download"> child context download (even when iframe destroys immediately)
-            const iframeDl = yield* Effect.sync(() => {
-              mock.pushEvent("browsingContext.contextCreated", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-hidden-iframe-1",
-                originalOpener: null,
+            const iframeDl = yield* Effect.sync(() =>
+              pushDl("bidi-hidden-iframe-1", "dl-hidden-iframe", "hidden-iframe.csv", 140, false, {
                 parent: openerId,
-                url: "https://ff.test/download",
-                userContext
+                url: "https://ff.test/download"
               })
-              mock.pushEvent("browsingContext.downloadWillBegin", {
-                context: "bidi-hidden-iframe-1",
-                navigation: "dl-hidden-iframe",
-                timestamp: 140,
-                url: "https://ff.test/hidden-iframe.csv",
-                suggestedFilename: "hidden-iframe.csv",
-                userContext
-              })
-              mock.pushEvent("browsingContext.contextDestroyed", {
-                children: [],
-                clientWindow: "win-1",
-                context: "bidi-hidden-iframe-1",
-                originalOpener: null,
-                parent: openerId,
-                url: "https://ff.test/download",
-                userContext
-              })
-              mock.pushEvent("browsingContext.downloadEnd", {
-                status: "complete",
-                context: "bidi-hidden-iframe-1",
-                navigation: "dl-hidden-iframe",
-                timestamp: 150,
-                url: "https://ff.test/hidden-iframe.csv",
-                filepath: "/bidi-dl/hidden-iframe.csv"
-              })
-            }).pipe(Page.expectEvent("download"))
+            ).pipe(Page.expectEvent("download"))
             assert.strictEqual(iframeDl.suggestedFilename, "hidden-iframe.csv")
             assert.strictEqual(yield* Download.path(iframeDl), "/bidi-dl/hidden-iframe.csv")
           })
         ),
         { downloadsPath: "/bidi-dl" }
       ).pipe(Effect.provide(mock.layer))
+    }))
 
-      // 2. Browser close settles in-progress BiDi downloads with ClosedError({ target: "browser" })
+  it.effect("settles in-progress BiDi downloads with ClosedError on browser close", () =>
+    Effect.gen(function*() {
       const browserCloseMock = yield* makeMockBidiBrowser(undefined, { downloadsPath: "/bidi-browser-close" })
       const browserScope = yield* Scope.make()
       const browserEnv = yield* Layer.buildWithScope(browserCloseMock.layer, browserScope)
@@ -1961,8 +1812,7 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
       )
       yield* Effect.yieldNow
       yield* Scope.close(browserScope, Exit.void)
-      const closedErr = yield* Fiber.join(awaitFiber)
-      assert.strictEqual(closedErr.target, "browser")
+      assert.strictEqual((yield* Fiber.join(awaitFiber)).target, "browser")
       yield* Scope.close(ctxScope, Exit.void)
     }))
 })
@@ -2006,7 +1856,7 @@ const makeLiveDownloadFixtureServer = (options: {
   readonly frameMultiple?: boolean | undefined
   readonly oopifUrl?: string | undefined
 }) =>
-  makeHttpServer((req, res) => {
+  makeLocalHttpServer((req, res) => {
     if (req.url === "/download") {
       res.writeHead(200, {
         "content-type": "text/csv",
@@ -2140,7 +1990,7 @@ describe.skipIf(!HAS_CHROMIUM)("Live Chromium: Downloads, File Choosers & FilePa
         yield* fs.writeFileString(sampleDiskFile, "from-local-disk")
 
         // Origin B for real cross-origin OOPIF file chooser test
-        const originB = yield* makeHttpServer((req, res) => {
+        const originB = yield* makeLocalHttpServer((req, res) => {
           if (req.url === "/oopif-chooser") {
             res.writeHead(200, { "content-type": "text/html" })
             res.end(renderFileInputPage("oopif-file", "oopif-out"))

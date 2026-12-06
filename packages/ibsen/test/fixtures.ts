@@ -1,10 +1,12 @@
 import { BrowserError, Chromium, Firefox } from "ibsen"
+import { Expect } from "ibsen/testing"
 import { assert } from "@effect/vitest"
 import { Cause, type Duration, Effect, Layer, Queue, Ref, Sink, Stream } from "effect"
 import { BidiClient, type BidiError, BidiTransport } from "ibsen/bidi"
 import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
+import * as NodeHttp from "node:http"
 
 export interface SentCommand {
   readonly id: number
@@ -218,14 +220,16 @@ export const makeControllableCdpBrowser = Effect.fnUntraced(function*(
   }
 })
 
+export type MockCdpHandler = (
+  cmd: SentCommand,
+  pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
+) =>
+  | { readonly result: Record<string, unknown> }
+  | { readonly error: { readonly code: number; readonly message: string } }
+  | undefined
+
 export const makeMockBrowser = (
-  customHandler?: (
-    cmd: SentCommand,
-    pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
-  ) =>
-    | { readonly result: Record<string, unknown> }
-    | { readonly error: { readonly code: number; readonly message: string } }
-    | undefined,
+  customHandler?: MockCdpHandler,
   options?: {
     readonly defaultTimeout?: Duration.Input | undefined
     readonly downloadsPath?: string | undefined
@@ -500,3 +504,198 @@ export const expectBrowserReason =
       assert.strictEqual(error.reason._tag, tag)
       return error.reason as Extract<BrowserError.BrowserErrorReason, { _tag: Tag }>
     })
+
+export const okObj = (value: unknown) => ({ result: { result: { type: "object", value } } })
+export const okNum = (value: number) => ({ result: { result: { type: "number", value } } })
+export const okStr = (value: string) => ({ result: { result: { type: "string", value } } })
+
+export const probeBody = (decl: string): string => {
+  const idx = decl.lastIndexOf("const els = resolve(document, spec);")
+  return idx === -1 ? decl : decl.slice(idx)
+}
+
+export const expectAssertionError = (u: unknown): Expect.AssertionError => {
+  if (!Expect.isAssertionError(u)) {
+    return assert.fail(`expected Expect.AssertionError, received: ${String(u)}`)
+  }
+  return u
+}
+
+export const decodeBase64Utf8 = (b64: unknown): string =>
+  b64 === undefined ? "" : new TextDecoder().decode(Uint8Array.from(atob(String(b64)), (c) => c.charCodeAt(0)))
+
+export const makeCdpNavigationHandler = (options?: {
+  readonly onNavigate?: ((url: string, cmd: SentCommand) => void) | undefined
+  readonly emitResponse?: boolean | undefined
+  readonly emitFrameNavigated?: boolean | undefined
+  readonly handleSetContent?: boolean | undefined
+  readonly extra?: MockCdpHandler | undefined
+}): MockCdpHandler =>
+(cmd, pushEvent) => {
+  const handled = options?.extra?.(cmd, pushEvent)
+  if (handled !== undefined) return handled
+  if (cmd.method === "Page.navigate") {
+    const frameId = String(cmd.params?.frameId ?? "target-1")
+    const url = String(cmd.params?.url ?? "about:blank")
+    options?.onNavigate?.(url, cmd)
+    const loaderId = `loader-${cmd.id}`
+    queueMicrotask(() => {
+      if (options?.emitFrameNavigated !== false) {
+        pushEvent("Page.frameNavigated", { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) }, cmd.sessionId)
+      }
+      if (options?.emitResponse === true) {
+        pushEvent(
+          "Network.responseReceived",
+          {
+            requestId: `req-${cmd.id}`,
+            loaderId,
+            timestamp: 1,
+            type: "Document",
+            frameId,
+            response: {
+              url,
+              status: 200,
+              statusText: "OK",
+              headers: { "content-type": "text/html" },
+              mimeType: "text/html",
+              connectionReused: false,
+              connectionId: 1,
+              encodedDataLength: 64
+            }
+          },
+          cmd.sessionId
+        )
+      }
+      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 2 }, cmd.sessionId)
+      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 3 }, cmd.sessionId)
+    })
+    return { result: { frameId, loaderId } }
+  }
+  if (options?.handleSetContent === true && cmd.method === "Page.setDocumentContent") {
+    const frameId = String(cmd.params?.frameId ?? "target-1")
+    queueMicrotask(() => {
+      pushEvent(
+        "Page.lifecycleEvent",
+        { frameId, loaderId: "content", name: "DOMContentLoaded", timestamp: 1 },
+        cmd.sessionId
+      )
+      pushEvent("Page.lifecycleEvent", { frameId, loaderId: "content", name: "load", timestamp: 2 }, cmd.sessionId)
+    })
+    return { result: {} }
+  }
+  return undefined
+}
+
+export const makeCdpDialogMock = Effect.fnUntraced(function*(extra?: MockCdpHandler) {
+  const decisions: Array<Record<string, unknown>> = []
+  const mock = yield* makeMockBrowser((cmd, pushEvent) => {
+    const custom = extra?.(cmd, pushEvent)
+    if (custom !== undefined) return custom
+    if (cmd.method === "Page.handleJavaScriptDialog") {
+      decisions.push(cmd.params ?? {})
+      return { result: {} }
+    }
+    return undefined
+  })
+  const makeFireDialog = (sessionId: string | undefined, url = "https://app.test") =>
+  (
+    type: "alert" | "confirm" | "prompt",
+    message: string,
+    defaultPrompt = ""
+  ) =>
+    Effect.sync(() => {
+      mock.pushEvent(
+        "Page.javascriptDialogOpening",
+        { url, message, type, defaultPrompt },
+        sessionId
+      )
+    }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+  return { ...mock, decisions, makeFireDialog }
+})
+
+export const makeErrorWebSocketLayer = (
+  onConnect?: (url: string, options: Socket.WebSocketConstructorOptions | undefined) => void
+): Layer.Layer<Socket.WebSocketConstructor> =>
+  Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
+    onConnect?.(url, options)
+    const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
+    queueMicrotask(() => fake.dispatchEvent(new Event("error")))
+    return fake
+  })
+
+export const makeBidiHandshakeWebSocketLayer = (options?: {
+  readonly sessionId?: string | undefined
+  readonly browserName?: string | undefined
+  readonly browserVersion?: string | undefined
+  readonly userAgent?: string | undefined
+  readonly onConnect?: ((url: string) => void) | undefined
+  readonly onCommand?: (
+    cmd: SentBidiCommand
+  ) =>
+    | { readonly result: Record<string, unknown> }
+    | { readonly error: string; readonly message: string }
+    | undefined
+}): Layer.Layer<Socket.WebSocketConstructor> => {
+  const browserName = options?.browserName ?? "firefox"
+  const browserVersion = options?.browserVersion ?? "161.0"
+  const userAgent = options?.userAgent ?? `${browserName}/${browserVersion}`
+  return makeMockWebSocketLayer(
+    (data, { sendMessage }) => {
+      const cmd = JSON.parse(data) as SentBidiCommand
+      const custom = options?.onCommand?.(cmd)
+      if (custom !== undefined) {
+        if ("error" in custom) {
+          sendMessage({ type: "error", id: cmd.id, error: custom.error, message: custom.message })
+        } else {
+          sendMessage({ type: "success", id: cmd.id, result: custom.result })
+        }
+        return
+      }
+      let result: Record<string, unknown> = {}
+      if (cmd.method === "session.status") result = { ready: true, message: "" }
+      else if (cmd.method === "session.new") {
+        result = {
+          sessionId: options?.sessionId ?? "bidi-session-1",
+          capabilities: {
+            acceptInsecureCerts: false,
+            browserName,
+            browserVersion,
+            platformName: "linux",
+            setWindowRect: true,
+            userAgent
+          }
+        }
+      } else if (cmd.method === "session.subscribe") result = { subscription: "sub-1" }
+      sendMessage({ type: "success", id: cmd.id, result })
+    },
+    options?.onConnect !== undefined ? { onConnect: options.onConnect } : undefined
+  )
+}
+
+export const makeLocalHttpServer = Effect.fnUntraced(function*(
+  handler: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void
+) {
+  const openSockets = new Set<NodeHttp.ServerResponse>()
+  const server = yield* Effect.acquireRelease(
+    Effect.callback<NodeHttp.Server>((resume) => {
+      const srv = NodeHttp.createServer((req, res) => {
+        openSockets.add(res)
+        res.on("close", () => openSockets.delete(res))
+        handler(req, res)
+      })
+      srv.once("error", (err) => resume(Effect.die(err)))
+      srv.listen(0, "127.0.0.1", () => resume(Effect.succeed(srv)))
+    }),
+    (srv) =>
+      Effect.callback<void>((resume) => {
+        for (const res of openSockets) res.destroy()
+        openSockets.clear()
+        srv.close(() => resume(Effect.void))
+      })
+  )
+  const address = server.address()
+  if (address === null || typeof address === "string") {
+    return yield* Effect.die(new Error("Expected TCP server address"))
+  }
+  return { server, port: address.port, url: `http://127.0.0.1:${address.port}` }
+})

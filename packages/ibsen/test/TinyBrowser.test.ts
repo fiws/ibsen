@@ -11,6 +11,7 @@ import {
   TinyBrowser
 } from "ibsen"
 import { Dialogs, Network, Play } from "ibsen/testing"
+import { BidiClient } from "ibsen/bidi"
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Option, Redacted, Schema, Stream } from "effect"
@@ -20,40 +21,24 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
 import * as NodeFs from "node:fs"
-import * as NodeHttp from "node:http"
 import * as NodePath from "node:path"
 import {
   expectBrowserReason,
+  makeBidiHandshakeWebSocketLayer,
+  makeErrorWebSocketLayer,
+  makeLocalHttpServer,
   makeMockBidiBrowser,
-  makeMockChildProcessHandle,
-  makeMockWebSocketLayer,
-  type SentBidiCommand
+  makeMockChildProcessHandle
 } from "./fixtures.ts"
 
 const makeTinyBidiWsLayer = (onConnect?: ((url: string) => void) | undefined) =>
-  makeMockWebSocketLayer(
-    (data, { sendMessage }) => {
-      const cmd = JSON.parse(data) as SentBidiCommand
-      let result: Record<string, unknown> = {}
-      if (cmd.method === "session.status") result = { ready: true, message: "" }
-      if (cmd.method === "session.new") {
-        result = {
-          sessionId: "tb-1",
-          capabilities: {
-            acceptInsecureCerts: false,
-            browserName: "tinybrowser",
-            browserVersion: "0.0.17",
-            platformName: "linux",
-            setWindowRect: true,
-            userAgent: "TinyBrowser/0.0.17"
-          }
-        }
-      }
-      if (cmd.method === "session.subscribe") result = { subscription: "sub-1" }
-      sendMessage({ type: "success", id: cmd.id, result })
-    },
-    onConnect !== undefined ? { onConnect } : undefined
-  )
+  makeBidiHandshakeWebSocketLayer({
+    sessionId: "tb-1",
+    browserName: "tinybrowser",
+    browserVersion: "0.0.17",
+    userAgent: "TinyBrowser/0.0.17",
+    onConnect
+  })
 
 describe("TinyBrowser", () => {
   it.effect("resolves executablePath, ConfigProvider env vars, install dirs, PATH, and fails with LaunchError", () =>
@@ -253,8 +238,7 @@ describe("TinyBrowser", () => {
         return undefined
       })
       yield* Effect.gen(function*() {
-        const client = yield* TinyBrowser.bidi
-        assert.isDefined(client)
+        assert.isTrue(BidiClient.isBidiClient(yield* TinyBrowser.bidi))
         const status = yield* Page.withIsolated(
           Effect.gen(function*() {
             const ctxId = yield* TinyBrowser.bidiContext
@@ -276,12 +260,9 @@ describe("TinyBrowser", () => {
       let seenWsOptions:
         | { readonly headers?: Readonly<Record<string, string>>; readonly protocols?: unknown }
         | undefined
-      const captureWs = Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
+      const captureWs = makeErrorWebSocketLayer((url, options) => {
         seenWsUrl = url
         seenWsOptions = options as typeof seenWsOptions
-        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
-        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
-        return fake
       })
       yield* TinyBrowser.makeWebSocket("http://127.0.0.1:41234", {
         headers: [["X-Tiny-Token", Redacted.make("tiny-secret")]],
@@ -326,32 +307,6 @@ const LIVE_TINYBROWSER_PATH = process.env.TINYBROWSER_PATH ??
 
 const liveBaseLayer = Layer.merge(NodeServices.layer, Socket.layerWebSocketConstructorGlobal)
 
-const makeLiveHttpServer = Effect.fnUntraced(function*(
-  handler: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void
-) {
-  const openSockets = new Set<NodeHttp.ServerResponse>()
-  const server = yield* Effect.acquireRelease(
-    Effect.callback<NodeHttp.Server>((resume) => {
-      const srv = NodeHttp.createServer((req, res) => {
-        openSockets.add(res)
-        res.on("close", () => openSockets.delete(res))
-        handler(req, res)
-      })
-      srv.listen(0, "127.0.0.1", () => resume(Effect.succeed(srv)))
-    }),
-    (srv) =>
-      Effect.callback<void>((resume) => {
-        for (const res of openSockets) res.destroy()
-        srv.close(() => resume(Effect.void))
-      })
-  )
-  const address = server.address()
-  if (address === null || typeof address === "string") {
-    return yield* Effect.die(new Error("Expected TCP server address"))
-  }
-  return `http://127.0.0.1:${address.port}`
-})
-
 const LIVE_PAGE_HTML = `<!doctype html>
 <html>
   <head><title>TinyBrowser Live Test</title></head>
@@ -386,7 +341,7 @@ describe.skipIf(LIVE_TINYBROWSER_PATH === undefined)("Live TinyBrowser", () => {
     "drives navigation, locators, Schema evaluation, screenshots, cookies, init scripts, interception, dialogs, events, and UnsupportedError pdf",
     () =>
       Effect.gen(function*() {
-        const baseUrl = yield* makeLiveHttpServer((req, res) => {
+        const { url: baseUrl } = yield* makeLocalHttpServer((req, res) => {
           if (req.url === "/api/greeting") {
             res.writeHead(200, { "content-type": "application/json" })
             res.end(JSON.stringify({ message: "from-server" }))
@@ -459,7 +414,7 @@ describe.skipIf(LIVE_TINYBROWSER_PATH === undefined)("Live TinyBrowser", () => {
 
   it.live("drives ibsen/testing Play cursor via TinyBrowser.layerPool", () =>
     Effect.gen(function*() {
-      const baseUrl = yield* makeLiveHttpServer((req, res) => {
+      const { url: baseUrl } = yield* makeLocalHttpServer((req, res) => {
         if (req.url === "/api/greeting") {
           res.writeHead(200, { "content-type": "application/json" })
           res.end(JSON.stringify({ message: "from-server" }))

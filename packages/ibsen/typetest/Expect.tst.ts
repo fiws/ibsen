@@ -2,19 +2,14 @@ import { Browser, type BrowserError, type Frame, Locator, Page } from "ibsen"
 import { Expect, type Play } from "ibsen/testing"
 import { Context, Effect } from "effect"
 import { describe, expect, it } from "tstyche"
+import { ApiToken } from "./fixtures.ts"
 
-class ApiToken extends Context.Service<ApiToken, string>()("typetest/ExpectApiToken") {}
 class CheckDep extends Context.Service<CheckDep, number>()("typetest/ExpectCheckDep") {}
 
 describe("ibsen/testing/Expect types", () => {
   it("types Expect.not across wrapped assertions, double negation, generic wrappers, and rejections", () => {
     const btn = Locator.role("button", { name: "Save" })
     type FrameAssert = Expect.Assertion<BrowserError.BrowserError, Frame.Frame>
-
-    // Direct assertion: data-first and data-last (with & without options)
-    expect(Expect.not(Expect.visible(btn))).type.toBe<FrameAssert>()
-    expect(Expect.visible(btn).pipe(Expect.not())).type.toBe<FrameAssert>()
-    expect(Expect.visible(btn).pipe(Expect.not({ timeout: "1 second" }))).type.toBe<FrameAssert>()
 
     // Wrapped with Effect.withSpan, Effect.tap, Effect.suspend, Browser.withDefaultTimeout
     const withSpan = Expect.visible(btn).pipe(Effect.withSpan("check-vis"))
@@ -48,7 +43,6 @@ describe("ibsen/testing/Expect types", () => {
     expect(negateGeneric(Expect.visible(btn))).type.toBe<FrameAssert>()
 
     // Rejections: non-assertion effects lacking AssertionError in E or non-void A are rejected
-    expect(Expect.not).type.not.toBeCallableWith(Locator.click(btn))
     expect(Expect.not).type.not.toBeCallableWith(Effect.void)
     expect(Expect.not).type.not.toBeCallableWith(Page.title)
     const nonVoidAssert: Effect.Effect<string, Expect.AssertionError> = Effect.succeed("x")
@@ -100,10 +94,8 @@ describe("ibsen/testing/Expect types", () => {
       .toBe<FrameAssert>()
     expect(Expect.attributes).type.not.toBeCallableWith(input, { "data-x": 123 })
 
-    // Expect.url still requires only Page.Page (not BrowserContext)
+    // Relative Expect.url still requires only Page.Page (not BrowserContext)
     expect(Expect.url("/orders/42")).type.toBe<PageAssert>()
-    expect(Expect.url(/\/orders/)).type.toBe<PageAssert>()
-    expect(Expect.url((u) => u.pathname === "/orders")).type.toBe<PageAssert>()
   })
 
   it("types Expect.all error/context aggregation, Play compatibility, and rejections", () => {

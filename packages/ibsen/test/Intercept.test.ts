@@ -7,13 +7,44 @@ import * as Headers from "effect/http/Headers"
 import * as HttpBody from "effect/http/HttpBody"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as TestClock from "effect/testing/TestClock"
-import { expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
+import { decodeBase64Utf8, expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
 
 class ApiToken extends Context.Service<ApiToken, string>()("test/ApiToken") {}
 class AuditTag extends Context.Service<AuditTag, string>()("test/AuditTag") {}
 
-const decodeBase64Utf8 = (b64: unknown): string =>
-  new TextDecoder().decode(Uint8Array.from(atob(String(b64)), (c) => c.charCodeAt(0)))
+const pushPaused = (
+  mock: { readonly pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void },
+  sessionId: string | undefined,
+  requestId: string,
+  url: string,
+  options?: {
+    readonly method?: string | undefined
+    readonly headers?: Record<string, string> | undefined
+    readonly frameId?: string | undefined
+    readonly resourceType?: string | undefined
+    readonly responseStatusCode?: number | undefined
+    readonly responseErrorReason?: string | undefined
+    readonly responseHeaders?: ReadonlyArray<{ readonly name: string; readonly value: string }> | undefined
+  }
+) => {
+  mock.pushEvent(
+    "Fetch.requestPaused",
+    {
+      requestId,
+      request: {
+        url,
+        method: options?.method ?? "GET",
+        headers: options?.headers ?? {}
+      },
+      frameId: options?.frameId ?? "frame-1",
+      resourceType: options?.resourceType ?? "Fetch",
+      ...(options?.responseStatusCode !== undefined ? { responseStatusCode: options.responseStatusCode } : {}),
+      ...(options?.responseErrorReason !== undefined ? { responseErrorReason: options.responseErrorReason } : {}),
+      ...(options?.responseHeaders !== undefined ? { responseHeaders: options.responseHeaders } : {})
+    },
+    sessionId
+  )
+}
 
 describe("Intercept", () => {
   it.effect("builds pipeable actions and modifiers (json, jsonUnsafe, html, text, empty, uint8Array, body, fromHttpResponse)", () =>
@@ -170,32 +201,14 @@ describe("Intercept", () => {
             { urlPattern: "https://api.example.com/items", requestStage: "Response" }
           ])
 
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-img",
-              request: { url: "https://example.com/hero.png", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Image"
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-img", "https://example.com/hero.png", { resourceType: "Image" })
           const failParams = yield* Deferred.await(failed)
           assert.deepStrictEqual(failParams, {
             requestId: "req-img",
             errorReason: "BlockedByClient"
           })
 
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-users",
-              request: { url: "https://api.example.com/users", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-users", "https://api.example.com/users")
           const fulfillParams = yield* Deferred.await(fulfilled)
           assert.strictEqual(fulfillParams.requestId, "req-users")
           assert.strictEqual(fulfillParams.responseCode, 200)
@@ -263,16 +276,7 @@ describe("Intercept", () => {
           { urlPattern: "https://app.example.com/page" }
         ])
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-delayed",
-            request: { url: "https://api.example.com/delayed", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-delayed", "https://api.example.com/delayed")
 
         // Not fulfilled before delay elapses
         yield* TestClock.adjust("100 millis")
@@ -291,16 +295,7 @@ describe("Intercept", () => {
         assert.isDefined(delayedHeaders.find((h) => h.name === "content-type" && h.value === "application/json"))
 
         // HTML mock with middleware header
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-html",
-            request: { url: "https://app.example.com/page", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Document"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-html", "https://app.example.com/page", { resourceType: "Document" })
         yield* Deferred.await(htmlDone)
         const htmlParams = fulfilledList.find((r) => r.requestId === "req-html")!
         assert.strictEqual(decodeBase64Utf8(htmlParams.body), "<p>GET</p>")
@@ -373,20 +368,9 @@ describe("Intercept", () => {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-mod",
-            request: {
-              url: "https://example.com/api/mod",
-              method: "GET",
-              headers: { Accept: "application/json", "X-Orig": "remove-me" }
-            },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-mod", "https://example.com/api/mod", {
+          headers: { Accept: "application/json", "X-Orig": "remove-me" }
+        })
         yield* Deferred.await(req1Done)
 
         const modParams = continued.find((c) => c.requestId === "req-mod")!
@@ -400,16 +384,7 @@ describe("Intercept", () => {
           "x-env-token": "env-99"
         })
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-fallback",
-            request: { url: "https://example.com/api/fallback", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-fallback", "https://example.com/api/fallback")
         yield* Deferred.await(req2Done)
 
         const fbParams = continued.find((c) => c.requestId === "req-fallback")!
@@ -457,31 +432,13 @@ describe("Intercept", () => {
 
           // Outer page registration: Intercept.all has first-match-wins (first rule beats second rule)
           yield* Effect.gen(function*() {
-            mock.pushEvent(
-              "Fetch.requestPaused",
-              {
-                requestId: "req-all",
-                request: { url: "https://example.com/api/first", method: "GET", headers: {} },
-                frameId: "frame-1",
-                resourceType: "Fetch"
-              },
-              sessionId
-            )
+            pushPaused(mock, sessionId, "req-all", "https://example.com/api/first")
             yield* Deferred.await(doneAll)
             assert.strictEqual(decodeBase64Utf8(fulfilledByReq.get("req-all")?.body), "\"first-in-all\"")
 
             // Inner page registration beats outer page registration
             yield* Effect.gen(function*() {
-              mock.pushEvent(
-                "Fetch.requestPaused",
-                {
-                  requestId: "req-inner",
-                  request: { url: "https://example.com/api/first", method: "GET", headers: {} },
-                  frameId: "frame-1",
-                  resourceType: "Fetch"
-                },
-                sessionId
-              )
+              pushPaused(mock, sessionId, "req-inner", "https://example.com/api/first")
               yield* Deferred.await(doneInner)
               assert.strictEqual(decodeBase64Utf8(fulfilledByReq.get("req-inner")?.body), "\"inner-wins\"")
             }).pipe(
@@ -490,16 +447,7 @@ describe("Intercept", () => {
 
             // Context route registered AFTER page route still yields to page route (page beats context)
             yield* Effect.gen(function*() {
-              mock.pushEvent(
-                "Fetch.requestPaused",
-                {
-                  requestId: "req-page-vs-ctx",
-                  request: { url: "https://example.com/api/first", method: "GET", headers: {} },
-                  frameId: "frame-1",
-                  resourceType: "Fetch"
-                },
-                sessionId
-              )
+              pushPaused(mock, sessionId, "req-page-vs-ctx", "https://example.com/api/first")
               yield* Deferred.await(donePage)
               assert.strictEqual(decodeBase64Utf8(fulfilledByReq.get("req-page-vs-ctx")?.body), "\"first-in-all\"")
             }).pipe(
@@ -556,16 +504,7 @@ describe("Intercept", () => {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-track",
-            request: { url: "https://a.tracker.test/pixel.js", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Script"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-track", "https://a.tracker.test/pixel.js", { resourceType: "Script" })
 
         assert.deepStrictEqual(yield* Deferred.await(aborted), {
           requestId: "req-track",
@@ -573,16 +512,7 @@ describe("Intercept", () => {
         })
 
         // Unknown and prototype-key resource types safely fall back to "other"
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-unknown",
-            request: { url: "https://example.com/unknown-type", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "toString"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-unknown", "https://example.com/unknown-type", { resourceType: "toString" })
         while (seenTypes.length < 2) {
           yield* Effect.yieldNow
         }
@@ -628,16 +558,7 @@ describe("Intercept", () => {
         const patterns = (enableCmd?.params?.patterns ?? []) as Array<{ readonly requestStage?: string }>
         assert.isDefined(patterns.find((p) => p.requestStage === "Response"))
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-stream-fail",
-            request: { url: "https://example.com/failing-stream", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-stream-fail", "https://example.com/failing-stream")
 
         const failParams = yield* Deferred.await(failed)
         assert.deepStrictEqual(failParams, {
@@ -648,17 +569,7 @@ describe("Intercept", () => {
         const cmds = yield* mock.sentCommands
         assert.isUndefined(cmds.find((c) => c.method === "Fetch.fulfillRequest"))
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-bad-b64",
-            request: { url: "https://example.com/bad-base64", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch",
-            responseStatusCode: 200
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-bad-b64", "https://example.com/bad-base64", { responseStatusCode: 200 })
 
         const badBase64Exit = yield* Deferred.await(bodyExit)
         const badBase64Reason = yield* Effect.suspend(() => badBase64Exit).pipe(
@@ -708,28 +619,8 @@ describe("Intercept", () => {
         ])
 
         yield* Effect.gen(function*() {
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-resp-1",
-              request: { url: "https://example.com/resp/plain", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch",
-              responseStatusCode: 200
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-resp-2",
-              request: { url: "https://example.com/resp/headers", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch",
-              responseStatusCode: 202
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-resp-1", "https://example.com/resp/plain", { responseStatusCode: 200 })
+          pushPaused(mock, sessionId, "req-resp-2", "https://example.com/resp/headers", { responseStatusCode: 202 })
 
           yield* Deferred.await(secondResponseDone)
           assert.strictEqual(requestRuleHits, 0)
@@ -769,16 +660,7 @@ describe("Intercept", () => {
             yield* Effect.yieldNow
           }
 
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-concurrent",
-              request: { url: "https://example.com/concurrent-b", method: "GET", headers: {} },
-              frameId: "frame-2",
-              resourceType: "Fetch"
-            },
-            session2
-          )
+          pushPaused(mock, session2, "req-concurrent", "https://example.com/concurrent-b", { frameId: "frame-2" })
           yield* Fiber.join(fiberA)
           yield* Fiber.join(fiberB)
           yield* Fiber.join(fiberC)
@@ -842,16 +724,7 @@ describe("Intercept", () => {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-form",
-            request: { url: "https://example.com/upload", method: "POST", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-form", "https://example.com/upload", { method: "POST" })
 
         const formFulfill = yield* Deferred.await(fulfilled)
         assert.include(decodeBase64Utf8(formFulfill.body), "hello-form")
@@ -860,16 +733,7 @@ describe("Intercept", () => {
         assert.isDefined(ct)
         assert.include(ct?.value ?? "", "multipart/form-data")
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-cdn",
-            request: { url: "https://cdn.test/assets/sub/app.js", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Script"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-cdn", "https://cdn.test/assets/sub/app.js", { resourceType: "Script" })
         const abortParams = yield* Deferred.await(aborted)
         assert.strictEqual(abortParams.requestId, "req-cdn")
 
@@ -881,33 +745,16 @@ describe("Intercept", () => {
         assert.isUndefined(latestPatterns.find((p) => p.urlPattern === "https://cdn.test/*.{js,css}"))
         assert.isDefined(latestPatterns.find((p) => p.urlPattern === "https://example.com/items/{123}"))
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-multi",
-            request: { url: "https://example.com/multi-header", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch",
-            responseStatusCode: 200,
-            responseHeaders: [
-              { name: "X-Multi", value: "first" },
-              { name: "X-Multi", value: "second" }
-            ]
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-multi", "https://example.com/multi-header", {
+          responseStatusCode: 200,
+          responseHeaders: [
+            { name: "X-Multi", value: "first" },
+            { name: "X-Multi", value: "second" }
+          ]
+        })
         assert.strictEqual(yield* Deferred.await(seenMultiHeader), "first, second")
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-defect",
-            request: { url: "https://example.com/defect", method: "GET", headers: {} },
-            frameId: "frame-1",
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-defect", "https://example.com/defect")
         const defectContinue = yield* Deferred.await(continuedDefect)
         assert.strictEqual(defectContinue.requestId, "req-defect")
       }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
@@ -933,16 +780,7 @@ describe("Intercept", () => {
       yield* Effect.gen(function*() {
         const result = yield* Effect.gen(function*() {
           const pageId = yield* Page.id
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-with-routes",
-              request: { url: "https://example.com/api/scoped", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            mock.sessionForTarget(pageId)
-          )
+          pushPaused(mock, mock.sessionForTarget(pageId), "req-with-routes", "https://example.com/api/scoped")
           const params = yield* Deferred.await(fulfilled)
           return params.responseCode
         }).pipe(
@@ -970,16 +808,10 @@ describe("Intercept", () => {
         yield* Effect.gen(function*() {
           yield* Effect.gen(function*() {
             const pageId = yield* Page.id
-            mock.pushEvent(
-              "Fetch.requestPaused",
-              {
-                requestId: "req-ctx-with-routes",
-                request: { url: "https://tracker.example/pixel.js", method: "GET", headers: {} },
-                frameId: "frame-2",
-                resourceType: "Script"
-              },
-              mock.sessionForTarget(pageId)
-            )
+            pushPaused(mock, mock.sessionForTarget(pageId), "req-ctx-with-routes", "https://tracker.example/pixel.js", {
+              frameId: "frame-2",
+              resourceType: "Script"
+            })
             const params = yield* Deferred.await(ctxAborted)
             assert.strictEqual(params.requestId, "req-ctx-with-routes")
           }).pipe(
@@ -1065,16 +897,7 @@ describe("Intercept", () => {
                 ["req-undef", "https://example.com/raw-undefined"]
               ] as const
             ) {
-              mock.pushEvent(
-                "Fetch.requestPaused",
-                {
-                  requestId: id,
-                  request: { url, method: "GET", headers: {} },
-                  frameId: "frame-1",
-                  resourceType: "Fetch"
-                },
-                sessionId
-              )
+              pushPaused(mock, sessionId, id, url)
             }
             yield* Deferred.await(done)
           })
@@ -1132,20 +955,9 @@ describe("Intercept", () => {
         const sessionId = mock.sessionForTarget(pageId)
 
         yield* Effect.gen(function*() {
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-replace",
-              request: {
-                url: "https://api.example.com/api/replace",
-                method: "GET",
-                headers: { "x-secret": "drop-me", "x-keep": "yes" }
-              },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-replace", "https://api.example.com/api/replace", {
+            headers: { "x-secret": "drop-me", "x-keep": "yes" }
+          })
           const contParams = yield* Deferred.await(continued)
           assert.strictEqual(contParams.url, "https://api.example.com/api/replace?v=2")
           assert.strictEqual(contParams.method, "POST")
@@ -1157,18 +969,10 @@ describe("Intercept", () => {
           assert.isDefined(hdrs.find((h) => h.name.toLowerCase() === "x-added" && h.value === "1"))
           assert.isDefined(hdrs.find((h) => h.name.toLowerCase() === "x-extra" && h.value === "2"))
 
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-resp",
-              request: { url: "https://api.example.com/api/resp", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch",
-              responseStatusCode: 200,
-              responseHeaders: []
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-resp", "https://api.example.com/api/resp", {
+            responseStatusCode: 200,
+            responseHeaders: []
+          })
           yield* Deferred.await(fulfilled)
         }).pipe(Intercept.withRoute(routes))
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
@@ -1215,94 +1019,25 @@ describe("Intercept", () => {
 
         yield* Effect.gen(function*() {
           // 1. Wildcards inside {*.png,*.jpg}
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-png",
-              request: { url: "https://cdn.example.com/img/logo.png", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Image"
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-jpg",
-              request: { url: "https://cdn.example.com/photo.jpg", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Image"
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-js",
-              request: { url: "https://cdn.example.com/app.js", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Script"
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-png", "https://cdn.example.com/img/logo.png", { resourceType: "Image" })
+          pushPaused(mock, sessionId, "req-jpg", "https://cdn.example.com/photo.jpg", { resourceType: "Image" })
+          pushPaused(mock, sessionId, "req-js", "https://cdn.example.com/app.js", { resourceType: "Script" })
 
           // 2. Wildcards (? and *) inside {a?b,c*d}
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-qmark",
-              request: { url: "https://example.com/axb", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-qmark-miss",
-              request: { url: "https://example.com/ab", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-qmark", "https://example.com/axb")
+          pushPaused(mock, sessionId, "req-qmark-miss", "https://example.com/ab")
 
           // 3. withStage(withFilter(...), "response") matches POST at response stage, NOT GET or request stage
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-stage-post",
-              request: { url: "https://api.example.com/items", method: "POST", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch"
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-resp-get",
-              request: { url: "https://api.example.com/items", method: "GET", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch",
-              responseStatusCode: 200,
-              responseHeaders: []
-            },
-            sessionId
-          )
-          mock.pushEvent(
-            "Fetch.requestPaused",
-            {
-              requestId: "req-resp-post",
-              request: { url: "https://api.example.com/items", method: "POST", headers: {} },
-              frameId: "frame-1",
-              resourceType: "Fetch",
-              responseStatusCode: 200,
-              responseHeaders: []
-            },
-            sessionId
-          )
+          pushPaused(mock, sessionId, "req-stage-post", "https://api.example.com/items", { method: "POST" })
+          pushPaused(mock, sessionId, "req-resp-get", "https://api.example.com/items", {
+            responseStatusCode: 200,
+            responseHeaders: []
+          })
+          pushPaused(mock, sessionId, "req-resp-post", "https://api.example.com/items", {
+            method: "POST",
+            responseStatusCode: 200,
+            responseHeaders: []
+          })
 
           yield* Deferred.await(lastDone)
         }).pipe(Intercept.withRoute(routes))
@@ -1373,16 +1108,7 @@ describe("Intercept", () => {
           | undefined
         assert.deepStrictEqual(lastPatterns?.map((p) => p.urlPattern), ["*/hang"])
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-hang",
-            request: { url: "https://app.test/hang", method: "GET", headers: {} },
-            frameId: pageId,
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-hang", "https://app.test/hang", { frameId: pageId })
         yield* Deferred.await(handlerStarted)
 
         // Closing routeScope disables interception and must interrupt the hanging handler immediately
@@ -1458,63 +1184,26 @@ describe("Intercept", () => {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)
 
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-strip",
-            request: {
-              url: "https://app.test/api/strip",
-              method: "GET",
-              headers: { "X-Secret": "s3cr3t", Accept: "application/json" }
-            },
-            frameId: pageId,
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-chain",
-            request: {
-              url: "https://app.test/api/chain",
-              method: "GET",
-              headers: { "x-drop": "gone", "x-keep": "stay" }
-            },
-            frameId: pageId,
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "req-readd",
-            request: {
-              url: "https://app.test/api/readd",
-              method: "GET",
-              headers: { "x-token": "old", "x-keep": "stay" }
-            },
-            frameId: pageId,
-            resourceType: "Fetch"
-          },
-          sessionId
-        )
-        mock.pushEvent(
-          "Fetch.requestPaused",
-          {
-            requestId: "resp-strip",
-            request: { url: "https://app.test/api/resp-strip", method: "GET", headers: {} },
-            frameId: pageId,
-            resourceType: "Fetch",
-            responseStatusCode: 200,
-            responseHeaders: [
-              { name: "Content-Type", value: "application/json" },
-              { name: "Set-Cookie", value: "sid=123" }
-            ]
-          },
-          sessionId
-        )
+        pushPaused(mock, sessionId, "req-strip", "https://app.test/api/strip", {
+          headers: { "X-Secret": "s3cr3t", Accept: "application/json" },
+          frameId: pageId
+        })
+        pushPaused(mock, sessionId, "req-chain", "https://app.test/api/chain", {
+          headers: { "x-drop": "gone", "x-keep": "stay" },
+          frameId: pageId
+        })
+        pushPaused(mock, sessionId, "req-readd", "https://app.test/api/readd", {
+          headers: { "x-token": "old", "x-keep": "stay" },
+          frameId: pageId
+        })
+        pushPaused(mock, sessionId, "resp-strip", "https://app.test/api/resp-strip", {
+          frameId: pageId,
+          responseStatusCode: 200,
+          responseHeaders: [
+            { name: "Content-Type", value: "application/json" },
+            { name: "Set-Cookie", value: "sid=123" }
+          ]
+        })
 
         yield* Deferred.await(req1Done)
         yield* Deferred.await(req2Done)
@@ -1603,29 +1292,16 @@ describe("Intercept", () => {
       yield* Effect.gen(function*() {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)!
-        mock.pushEvent("Fetch.requestPaused", {
-          requestId: "r-http",
-          request: { url: "https://app.test/from-http", method: "GET", headers: {} },
+        pushPaused(mock, sessionId, "r-http", "https://app.test/from-http", { frameId: pageId })
+        pushPaused(mock, sessionId, "r-direct", "https://app.test/direct", { frameId: pageId })
+        pushPaused(mock, sessionId, "r-pass", "https://app.test/passthrough", {
           frameId: pageId,
-          resourceType: "Fetch"
-        }, sessionId)
-        mock.pushEvent("Fetch.requestPaused", {
-          requestId: "r-direct",
-          request: { url: "https://app.test/direct", method: "GET", headers: {} },
-          frameId: pageId,
-          resourceType: "Fetch"
-        }, sessionId)
-        mock.pushEvent("Fetch.requestPaused", {
-          requestId: "r-pass",
-          request: { url: "https://app.test/passthrough", method: "GET", headers: {} },
-          frameId: pageId,
-          resourceType: "Fetch",
           responseStatusCode: 200,
           responseHeaders: [
             { name: "Set-Cookie", value: "e=5; Expires=Wed, 21 Oct 2030 07:28:00 GMT" },
             { name: "Set-Cookie", value: "f=6; HttpOnly" }
           ]
-        }, sessionId)
+        })
         yield* Deferred.await(allDone)
 
         const httpCookies = fulfilled.get("r-http")!.filter((h) => h.name === "set-cookie").map((h) => h.value)
@@ -1707,12 +1383,7 @@ describe("Intercept", () => {
           ["last", `https://app.test/${"seg/".repeat(25)}y`]
         ]
         for (const [requestId, url] of urls) {
-          mock.pushEvent("Fetch.requestPaused", {
-            requestId,
-            request: { url, method: "GET", headers: {} },
-            frameId: pageId,
-            resourceType: "Fetch"
-          }, sessionId)
+          pushPaused(mock, sessionId, requestId, url, { frameId: pageId })
         }
         yield* Deferred.await(done)
         assert.deepStrictEqual(matched, [
@@ -1770,20 +1441,20 @@ describe("Intercept", () => {
       yield* Effect.gen(function*() {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)!
-        const paused: ReadonlyArray<Record<string, unknown>> = [
+        const paused: ReadonlyArray<{
+          readonly requestId: string
+          readonly url: string
+          readonly responseErrorReason?: string
+          readonly responseStatusCode?: number
+        }> = [
           { requestId: "r-err", url: "https://app.test/err", responseErrorReason: "NameNotResolved" },
           { requestId: "r-fulfill", url: "https://app.test/bad-fulfill" },
           { requestId: "r-continue", url: "https://app.test/bad-continue" },
           { requestId: "r-resp-continue", url: "https://app.test/bad-resp-continue", responseStatusCode: 200 },
           { requestId: "r-resp-fulfill", url: "https://app.test/bad-resp-fulfill", responseStatusCode: 200 }
         ]
-        for (const { url, ...rest } of paused) {
-          mock.pushEvent("Fetch.requestPaused", {
-            ...rest,
-            request: { url, method: "GET", headers: {} },
-            frameId: pageId,
-            resourceType: "Fetch"
-          }, sessionId)
+        for (const { requestId, url, ...rest } of paused) {
+          pushPaused(mock, sessionId, requestId, url, { frameId: pageId, ...rest })
         }
         yield* Deferred.await(done)
 
@@ -1854,18 +1525,8 @@ describe("Intercept", () => {
       yield* Effect.gen(function*() {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)!
-        mock.pushEvent("Fetch.requestPaused", {
-          requestId: "r-no-ct",
-          request: { url: "https://app.test/no-ct", method: "GET", headers: {} },
-          frameId: pageId,
-          resourceType: "Fetch"
-        }, sessionId)
-        mock.pushEvent("Fetch.requestPaused", {
-          requestId: "r-reset-ct",
-          request: { url: "https://app.test/reset-ct", method: "GET", headers: {} },
-          frameId: pageId,
-          resourceType: "Fetch"
-        }, sessionId)
+        pushPaused(mock, sessionId, "r-no-ct", "https://app.test/no-ct", { frameId: pageId })
+        pushPaused(mock, sessionId, "r-reset-ct", "https://app.test/reset-ct", { frameId: pageId })
         yield* Deferred.await(done)
 
         assert.isUndefined(fulfilledHeaders.get("r-no-ct")?.find((h) => h.name === "content-type"))

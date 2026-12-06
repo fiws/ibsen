@@ -32,7 +32,9 @@ import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   type HeldCdpReply,
+  makeCdpFrameInfo,
   makeCdpFrameTree,
+  makeCdpNavigationHandler,
   makeControllableCdpBrowser,
   makeMockBrowser
 } from "./fixtures.ts"
@@ -810,39 +812,25 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
       const mock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Page.getFrameTree") {
           return {
-            result: {
-              frameTree: {
+            result: makeCdpFrameTree(
+              {
+                id: "frame-main",
+                loaderId: "loader-1",
+                url: "https://example.com",
+                name: "",
+                domainAndRegistry: "example.com"
+              },
+              [{
                 frame: {
-                  id: "frame-main",
-                  loaderId: "loader-1",
-                  url: "https://example.com",
-                  name: "",
-                  domainAndRegistry: "example.com",
-                  securityOrigin: "https://example.com",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                },
-                childFrames: [
-                  {
-                    frame: {
-                      id: "frame-child",
-                      parentId: "frame-main",
-                      loaderId: "loader-2",
-                      url: "https://example.com/embed",
-                      name: "embed",
-                      domainAndRegistry: "example.com",
-                      securityOrigin: "https://example.com",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    }
-                  }
-                ]
-              }
-            }
+                  id: "frame-child",
+                  parentId: "frame-main",
+                  loaderId: "loader-2",
+                  url: "https://example.com/embed",
+                  name: "embed",
+                  domainAndRegistry: "example.com"
+                }
+              }]
+            )
           }
         }
         return undefined
@@ -935,35 +923,17 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
       const mock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Page.getFrameTree") {
           return {
-            result: {
-              frameTree: {
+            result: makeCdpFrameTree(
+              { id: "target-1", loaderId: "loader-init", url: "https://example.com" },
+              [{
                 frame: {
-                  id: "target-1",
-                  loaderId: "loader-init",
-                  url: "https://example.com",
-                  domainAndRegistry: "",
-                  securityOrigin: "https://example.com",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                },
-                childFrames: [{
-                  frame: {
-                    id: "child-frame-1",
-                    parentId: "target-1",
-                    loaderId: "loader-child",
-                    url: "https://example.com/embed",
-                    domainAndRegistry: "",
-                    securityOrigin: "https://example.com",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  }
-                }]
-              }
-            }
+                  id: "child-frame-1",
+                  parentId: "target-1",
+                  loaderId: "loader-child",
+                  url: "https://example.com/embed"
+                }
+              }]
+            )
           }
         }
         if (cmd.method === "Runtime.callFunctionOn") {
@@ -1170,37 +1140,9 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
   it.effect("resolves relative URLs against ContextOptions.baseUrl in goto and waitForUrl", () =>
     Effect.gen(function*() {
       const navigatedUrls: Array<string> = []
-      const mock = yield* makeMockBrowser((cmd, pushEvent) => {
-        if (cmd.method === "Page.navigate") {
-          const url = String(cmd.params?.url)
-          const frameId = String(cmd.params?.frameId)
-          navigatedUrls.push(url)
-          const loaderId = `loader-${cmd.id}`
-          queueMicrotask(() => {
-            pushEvent(
-              "Page.frameNavigated",
-              {
-                frame: {
-                  id: frameId,
-                  loaderId,
-                  url,
-                  name: "",
-                  domainAndRegistry: "",
-                  securityOrigin: "",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                }
-              },
-              cmd.sessionId
-            )
-            pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 1 }, cmd.sessionId)
-          })
-          return { result: { frameId, loaderId } }
-        }
-        return undefined
-      })
+      const mock = yield* makeMockBrowser(
+        makeCdpNavigationHandler({ onNavigate: (url) => { navigatedUrls.push(url) } })
+      )
 
       yield* Effect.gen(function*() {
         yield* Page.goto("/alerts?tab=1")
@@ -1354,76 +1296,46 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
         if (cmd.method === "Page.getFrameTree") {
           if (cmd.sessionId !== undefined && cmd.sessionId === mock.sessionForTarget("oopif-1")) {
             return {
-              result: {
-                frameTree: {
-                  frame: {
-                    id: "oopif-1",
-                    loaderId: "loader-oopif",
-                    url: "https://embed.test/start",
-                    name: "embed",
-                    domainAndRegistry: "embed.test",
-                    securityOrigin: "https://embed.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  }
-                }
-              }
+              result: makeCdpFrameTree({
+                id: "oopif-1",
+                loaderId: "loader-oopif",
+                url: "https://embed.test/start",
+                name: "embed",
+                domainAndRegistry: "embed.test"
+              })
             }
           }
           if (cmd.sessionId !== undefined && cmd.sessionId === mock.sessionForTarget("popup-oopif-host")) {
             return {
-              result: {
-                frameTree: {
+              result: makeCdpFrameTree(
+                {
+                  id: "popup-oopif-host",
+                  loaderId: "loader-popup",
+                  url: "https://spa.test/popup",
+                  name: "",
+                  domainAndRegistry: "spa.test"
+                },
+                [{
                   frame: {
-                    id: "popup-oopif-host",
-                    loaderId: "loader-popup",
-                    url: "https://spa.test/popup",
-                    name: "",
-                    domainAndRegistry: "spa.test",
-                    securityOrigin: "https://spa.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  },
-                  childFrames: [{
-                    frame: {
-                      id: "oopif-1",
-                      parentId: "popup-oopif-host",
-                      loaderId: "loader-oopif",
-                      url: "https://embed.test/start",
-                      name: "embed",
-                      domainAndRegistry: "embed.test",
-                      securityOrigin: "https://embed.test",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    }
-                  }]
-                }
-              }
+                    id: "oopif-1",
+                    parentId: "popup-oopif-host",
+                    loaderId: "loader-oopif",
+                    url: "https://embed.test/start",
+                    name: "embed",
+                    domainAndRegistry: "embed.test"
+                  }
+                }]
+              )
             }
           }
           return {
-            result: {
-              frameTree: {
-                frame: {
-                  id: "target-1",
-                  loaderId: "loader-main",
-                  url: "https://spa.test/home",
-                  name: "",
-                  domainAndRegistry: "spa.test",
-                  securityOrigin: "https://spa.test",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                }
-              }
-            }
+            result: makeCdpFrameTree({
+              id: "target-1",
+              loaderId: "loader-main",
+              url: "https://spa.test/home",
+              name: "",
+              domainAndRegistry: "spa.test"
+            })
           }
         }
         if (cmd.method === "Target.getTargets") {
@@ -1707,8 +1619,8 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
-  it.effect("supports CDP OOPIF discovery, dialogs, popups, events, init scripts, interception, keyboard routing, swap/recursive detach, and malformed raw events", () =>
-    Effect.gen(function*() {
+  describe("CDP OOPIF sessions", () => {
+    const makeOopifMock = Effect.fnUntraced(function*() {
       let oopifAttached = false
       let oopifTargetAlive = true
       const dialogHandled = yield* Deferred.make<
@@ -1724,15 +1636,13 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
           return {
             result: {
               targetInfos: oopifTargetAlive
-                ? [
-                  {
-                    targetId: "oopif-child",
-                    type: "iframe",
-                    title: "",
-                    url: "https://oopif.test/",
-                    attached: oopifAttached
-                  }
-                ]
+                ? [{
+                  targetId: "oopif-child",
+                  type: "iframe",
+                  title: "",
+                  url: "https://oopif.test/",
+                  attached: oopifAttached
+                }]
                 : []
             }
           }
@@ -1741,76 +1651,40 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
           oopifAttached = true
         }
         if (cmd.method === "Page.getFrameTree") {
-          const oopifSess = getSessionForTarget("oopif-child")
-          if (cmd.sessionId !== undefined && cmd.sessionId === oopifSess) {
+          const oopifChildFrame = {
+            id: "oopif-child",
+            parentId: "target-1",
+            loaderId: "loader-oopif",
+            url: "https://oopif.test/",
+            name: "oopif",
+            domainAndRegistry: "oopif.test"
+          }
+          if (cmd.sessionId !== undefined && cmd.sessionId === getSessionForTarget("oopif-child")) {
             return {
-              result: {
-                frameTree: {
-                  frame: {
-                    id: "oopif-child",
-                    parentId: "target-1",
-                    loaderId: "loader-oopif",
-                    url: "https://oopif.test/",
-                    name: "oopif",
-                    domainAndRegistry: "oopif.test",
-                    securityOrigin: "https://oopif.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  },
-                  childFrames: [{
-                    frame: {
-                      id: "oopif-grandchild",
-                      parentId: "oopif-child",
-                      loaderId: "loader-gc",
-                      url: "https://oopif.test/inner",
-                      name: "gc",
-                      domainAndRegistry: "oopif.test",
-                      securityOrigin: "https://oopif.test",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    }
-                  }]
+              result: makeCdpFrameTree(oopifChildFrame, [{
+                frame: {
+                  id: "oopif-grandchild",
+                  parentId: "oopif-child",
+                  loaderId: "loader-gc",
+                  url: "https://oopif.test/inner",
+                  name: "gc",
+                  domainAndRegistry: "oopif.test"
                 }
-              }
+              }])
             }
           }
           if (cmd.sessionId === getSessionForTarget("target-1")) {
             return {
-              result: {
-                frameTree: {
-                  frame: {
-                    id: "target-1",
-                    loaderId: "loader-main",
-                    url: "https://main.test/",
-                    name: "",
-                    domainAndRegistry: "main.test",
-                    securityOrigin: "https://main.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  },
-                  childFrames: [{
-                    frame: {
-                      id: "oopif-child",
-                      parentId: "target-1",
-                      loaderId: "loader-oopif",
-                      url: "https://oopif.test/",
-                      name: "oopif",
-                      domainAndRegistry: "oopif.test",
-                      securityOrigin: "https://oopif.test",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    }
-                  }]
-                }
-              }
+              result: makeCdpFrameTree(
+                {
+                  id: "target-1",
+                  loaderId: "loader-main",
+                  url: "https://main.test/",
+                  name: "",
+                  domainAndRegistry: "main.test"
+                },
+                [{ frame: oopifChildFrame }]
+              )
             }
           }
         }
@@ -1838,63 +1712,73 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
       })
       getSessionForTarget = mock.sessionForTarget
 
-      yield* Effect.gen(function*() {
-        const pageId = yield* Page.id
-        const ctxId = yield* Page.context.pipe(
-          Effect.flatMap((ctx) => BrowserContext.id.pipe(BrowserContext.withContext(ctx)))
-        )
-        const mainSession = mock.sessionForTarget(pageId)
+      return {
+        mock,
+        dialogHandled,
+        interceptedOopif,
+        setOopifTargetAlive: (alive: boolean) => {
+          oopifTargetAlive = alive
+        }
+      }
+    })
 
-        // Malformed raw events on root & page sessions must not kill the event loops
-        mock.pushEvent("Target.targetCreated", { targetInfo: null as any })
-        mock.pushEvent("Page.frameNavigated", { frame: null as any }, mainSession)
-
-        // Register init script before OOPIF attaches -> replicated onto OOPIF when Page.frames attaches it
+    it.effect("discovers OOPIF grandchildren, replicates init scripts, and routes keyboard input", () =>
+      Effect.gen(function*() {
+        const { mock } = yield* makeOopifMock()
         yield* Effect.gen(function*() {
-          // 1. Page.frames attaches pending OOPIF and discovers its grandchild
-          const allFrames = yield* Page.frames
+          const mainSession = mock.sessionForTarget(yield* Page.id)
+
+          yield* Effect.gen(function*() {
+            const allFrames = yield* Page.frames
+            const oopifSession = mock.sessionForTarget("oopif-child")
+            assert.isDefined(oopifSession)
+            assert.notStrictEqual(oopifSession, mainSession)
+            assert.deepStrictEqual(allFrames.map((f) => f.id), ["target-1", "oopif-child", "oopif-grandchild"])
+
+            const cmdsAfterFrames = yield* mock.sentCommands
+            assert.isDefined(
+              cmdsAfterFrames.find(
+                (c) => c.method === "Page.addScriptToEvaluateOnNewDocument" && c.sessionId === oopifSession
+              )
+            )
+
+            mock.pushEvent(
+              "Runtime.executionContextCreated",
+              {
+                context: {
+                  id: 501,
+                  origin: "https://oopif.test",
+                  name: "",
+                  auxData: { frameId: "oopif-grandchild", isDefault: true }
+                }
+              },
+              oopifSession
+            )
+            yield* Effect.yieldNow
+            yield* Frame.inChild(Frame.inChild(Locator.press(Locator.css("input"), "Enter"), 0), 0)
+            const oopifKeyCmd = (yield* mock.sentCommands).find(
+              (c) => c.method === "Input.dispatchKeyEvent" && c.sessionId === oopifSession
+            )
+            assert.isDefined(oopifKeyCmd)
+          }).pipe(
+            Page.withInitScript(() => {
+              ;(globalThis as Record<string, unknown>).__boot = 1
+            })
+          )
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("routes OOPIF dialogs, popups (surviving malformed root events), response bodies, and request interception on the OOPIF session", () =>
+      Effect.gen(function*() {
+        const { dialogHandled, interceptedOopif, mock } = yield* makeOopifMock()
+        yield* Effect.gen(function*() {
+          const ctxId = yield* Page.context.pipe(
+            Effect.flatMap((ctx) => BrowserContext.id.pipe(BrowserContext.withContext(ctx)))
+          )
+          yield* Page.frames
           const oopifSession = mock.sessionForTarget("oopif-child")
           assert.isDefined(oopifSession)
-          assert.notStrictEqual(oopifSession, mainSession)
-          assert.deepStrictEqual(allFrames.map((f) => f.id), ["target-1", "oopif-child", "oopif-grandchild"])
 
-          const cmdsAfterFrames = yield* mock.sentCommands
-          assert.isDefined(
-            cmdsAfterFrames.find(
-              (c) => c.method === "Page.addScriptToEvaluateOnNewDocument" && c.sessionId === oopifSession
-            )
-          )
-
-          // 2. OOPIF grandchild keyboard routes through OOPIF session (not main session)
-          mock.pushEvent(
-            "Runtime.executionContextCreated",
-            {
-              context: {
-                id: 501,
-                origin: "https://oopif.test",
-                name: "",
-                auxData: { frameId: "oopif-grandchild", isDefault: true }
-              }
-            },
-            oopifSession
-          )
-          yield* Effect.yieldNow
-          const grandchild = yield* Frame.inChild(
-            Frame.inChild(
-              Effect.gen(function*() {
-                yield* Locator.press(Locator.css("input"), "Enter")
-                return yield* Frame.Frame
-              }),
-              0
-            ),
-            0
-          )
-          const oopifKeyCmd = (yield* mock.sentCommands).find(
-            (c) => c.method === "Input.dispatchKeyEvent" && c.sessionId === oopifSession
-          )
-          assert.isDefined(oopifKeyCmd)
-
-          // 3. OOPIF dialog handled on OOPIF session
           yield* Dialog.withHandler(
             Effect.gen(function*() {
               mock.pushEvent(
@@ -1909,8 +1793,8 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
             () => Dialog.accept()
           )
 
-          // 4. OOPIF popup resolves opener page via openerId = oopif-child; orphan context is ignored
           const popupId = yield* Effect.sync(() => {
+            mock.pushEvent("Target.targetCreated", { targetInfo: null as any })
             mock.pushEvent("Target.targetCreated", {
               targetInfo: {
                 targetId: "orphan-popup",
@@ -1938,7 +1822,6 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
           }).pipe(Page.withPopup(Page.id))
           assert.strictEqual(popupId, "oopif-popup-1")
 
-          // 5. OOPIF response event delivered via Page.expectEvent and response.body routes to OOPIF session
           const oopifResp = yield* Effect.sync(() => {
             mock.pushEvent(
               "Network.responseReceived",
@@ -1964,7 +1847,6 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
           assert.strictEqual(oopifResp.url, "https://oopif.test/api")
           assert.strictEqual(new TextDecoder().decode(yield* oopifResp.body), `from-${oopifSession}`)
 
-          // 6. OOPIF interception routes Fetch.enable & Fetch.fulfillRequest through OOPIF session
           yield* Effect.gen(function*() {
             mock.pushEvent(
               "Fetch.requestPaused",
@@ -1980,26 +1862,32 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
             assert.strictEqual(settled.sessionId, oopifSession)
             assert.strictEqual(settled.requestId, "paused-oopif-1")
           }).pipe(Intercept.withRoute(Intercept.route("**/data", () => Intercept.text("ok"))))
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
 
-          // 7. OOPIF target detaching and navigating back into main session (A -> B -> A) clears stale OOPIF routing
-          oopifTargetAlive = false
+    it.effect("survives malformed frameNavigated, clears stale OOPIF routing on same-origin swap, and closes grandchildren on recursive frame detach", () =>
+      Effect.gen(function*() {
+        const { mock, setOopifTargetAlive } = yield* makeOopifMock()
+        yield* Effect.gen(function*() {
+          const mainSession = mock.sessionForTarget(yield* Page.id)
+          yield* Page.frames
+          const oopifSession = mock.sessionForTarget("oopif-child")
+          const grandchild = yield* Frame.inChild(Frame.inChild(Frame.Frame, 0), 0)
+
+          setOopifTargetAlive(false)
           mock.pushEvent("Target.detachedFromTarget", { sessionId: oopifSession, targetId: "oopif-child" })
+          mock.pushEvent("Page.frameNavigated", { frame: null as any }, mainSession)
           mock.pushEvent(
             "Page.frameNavigated",
             {
-              frame: {
+              frame: makeCdpFrameInfo({
                 id: "oopif-child",
                 parentId: "target-1",
                 loaderId: "loader-back-main",
                 url: "https://main.test/same-origin-again",
                 name: "oopif",
-                domainAndRegistry: "main.test",
-                securityOrigin: "https://main.test",
-                mimeType: "text/html",
-                secureContextType: "Secure",
-                crossOriginIsolatedContextType: "NotIsolated",
-                gatedAPIFeatures: []
-              }
+                domainAndRegistry: "main.test"
+              })
             },
             mainSession
           )
@@ -2011,20 +1899,15 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
           )
           assert.strictEqual(swappedSessionId, mainSession)
 
-          // 8. Recursive frameDetached marks both oopif-child and oopif-grandchild closed
           mock.pushEvent("Page.frameDetached", { frameId: "oopif-child", reason: "remove" }, mainSession)
           while ((yield* Frame.children).length > 0) {
             yield* Effect.yieldNow
           }
           const gcClosed = yield* Frame.url.pipe(Frame.withFrame(grandchild), expectBrowserReason("ClosedError"))
           assert.strictEqual(gcClosed.target, "frame")
-        }).pipe(
-          Page.withInitScript(() => {
-            ;(globalThis as Record<string, unknown>).__boot = 1
-          })
-        )
-      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
-    }))
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
 
   it.effect("CDP defaultContext routes popups with non-empty browserContextId and ignores external contexts", () =>
     Effect.gen(function*() {
@@ -2124,18 +2007,13 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
         // Swap child-1 back to mainSession: stale executionContextId=1 from oopifSession must be cleared
         oopifTargetAlive = false
         mock.pushEvent("Page.frameNavigated", {
-          frame: {
+          frame: makeCdpFrameInfo({
             id: "child-1",
             parentId: "target-1",
             loaderId: "l-main-2",
             url: "https://a.test/back",
-            domainAndRegistry: "a.test",
-            securityOrigin: "https://a.test",
-            mimeType: "text/html",
-            secureContextType: "Secure",
-            crossOriginIsolatedContextType: "NotIsolated",
-            gatedAPIFeatures: []
-          }
+            domainAndRegistry: "a.test"
+          })
         }, mainSession)
         while ((yield* Frame.inChild(Frame.url, 0)) !== "https://a.test/back") {
           yield* Effect.yieldNow

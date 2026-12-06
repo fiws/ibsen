@@ -35,17 +35,17 @@ import {
 } from "effect"
 import { BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   type HeldBidiReply,
+  makeBidiHandshakeWebSocketLayer,
   makeControllableBidiBrowser,
+  makeErrorWebSocketLayer,
   makeMockBidiBrowser,
   makeMockBrowser,
   makeMockChildProcessHandle,
-  makeMockWebSocketLayer,
-  type SentBidiCommand
+  makeMockWebSocketLayer
 } from "./fixtures.ts"
 
 const makeNetworkReq = (id: string, url = `https://example.com/${id}`) => ({
@@ -145,33 +145,13 @@ describe("Firefox / BiDi backend", () => {
           })
       })
 
-      const wsLayer = makeMockWebSocketLayer(
-        (data, { sendMessage }) => {
-          const cmd = JSON.parse(data) as SentBidiCommand
-          let result: Record<string, unknown> = {}
-          if (cmd.method === "session.status") result = { ready: true, message: "" }
-          if (cmd.method === "session.new") {
-            result = {
-              sessionId: "ff-1",
-              capabilities: {
-                acceptInsecureCerts: false,
-                browserName: "firefox",
-                browserVersion: "161.0",
-                platformName: "linux",
-                setWindowRect: true,
-                userAgent: "Firefox/161.0"
-              }
-            }
-          }
-          if (cmd.method === "session.subscribe") result = { subscription: "s1" }
-          sendMessage({ type: "success", id: cmd.id, result })
-        },
-        {
-          onConnect: (url) => {
-            connectedUrl = url
-          }
+      const wsLayer = makeBidiHandshakeWebSocketLayer({
+        sessionId: "ff-1",
+        userAgent: "Firefox/161.0",
+        onConnect: (url) => {
+          connectedUrl = url
         }
-      )
+      })
 
       const ver = yield* Browser.version.pipe(
         Effect.provide(
@@ -949,28 +929,11 @@ describe("Firefox / BiDi backend", () => {
       })
 
       const makeWsLayer = (onConnect?: (url: string) => void) =>
-        makeMockWebSocketLayer(
-          (data, { sendMessage }) => {
-            const cmd = JSON.parse(data) as SentBidiCommand
-            const result = cmd.method === "session.status"
-              ? { ready: true, message: "" }
-              : cmd.method === "session.new"
-              ? {
-                sessionId: "ff-stdout",
-                capabilities: {
-                  acceptInsecureCerts: false,
-                  browserName: "firefox",
-                  browserVersion: "161.0",
-                  platformName: "linux",
-                  setWindowRect: true,
-                  userAgent: "Firefox/161.0"
-                }
-              }
-              : {}
-            sendMessage({ type: "success", id: cmd.id, result })
-          },
-          { onConnect }
-        )
+        makeBidiHandshakeWebSocketLayer({
+          sessionId: "ff-stdout",
+          userAgent: "Firefox/161.0",
+          onConnect
+        })
 
       const envLayer = Layer.mergeAll(
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -1795,7 +1758,7 @@ describe("Firefox / BiDi backend", () => {
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
-  it.effect("handles BiDi navigation parity (setContent waitUntil, goBack stale readyState & same-doc, reload commit correlation, waiter failure/close) and minor BiDi fixes", () =>
+  it.effect("handles BiDi setContent waitUntil, goBack/reload commit correlation, waiter close cleanup, Frame.name TransportError, and pre-existing session version fallback", () =>
     Effect.gen(function*() {
       let holdNextAddIntercept = false
       const addInterceptHeld = yield* Deferred.make<HeldBidiReply>()
@@ -2254,12 +2217,9 @@ describe("Firefox / BiDi backend", () => {
 
       let seenUrl = ""
       let seenHeaders: Readonly<Record<string, string>> | undefined = undefined
-      const wsLayer = Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
+      const wsLayer = makeErrorWebSocketLayer((url, options) => {
         seenUrl = url
         seenHeaders = (options as { readonly headers?: Readonly<Record<string, string>> } | undefined)?.headers
-        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
-        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
-        return fake
       })
       const opts: Firefox.ConnectOptions = {
         headers: [["X-BiDi-Token", Redacted.make("bidi-secret")]]

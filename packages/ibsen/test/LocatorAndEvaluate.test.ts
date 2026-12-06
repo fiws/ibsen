@@ -2,7 +2,7 @@ import { Browser, Chromium, Frame, Keyboard, Locator, Page } from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Equal, Fiber, Hash, HashSet, Layer, Option, Redacted, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
-import { expectBrowserReason, makeCdpFrameTree, makeMockBrowser } from "./fixtures.ts"
+import { expectBrowserReason, makeCdpFrameTree, makeMockBrowser, okNum, okObj } from "./fixtures.ts"
 
 declare const __name: <T>(target: T, name: string) => T
 
@@ -2014,23 +2014,13 @@ describe("Locator & Evaluate", () => {
       }
     }))
 
-  it.effect("fixes non-textbox input roles, select[size>1] listbox, scoped Label + aria-labelledby, TestId exact whitespace, and composite timeout operation & 1x budget", () =>
+  it.effect("resolves non-textbox input roles, select[size>1] listbox, scoped Label with aria-labelledby, and exact TestId whitespace", () =>
     Effect.gen(function*() {
       const decls: Array<string> = []
-      const mock = yield* makeMockBrowser((cmd) => {
-        if (cmd.method === "Runtime.callFunctionOn") {
-          decls.push(String(cmd.params?.functionDeclaration ?? ""))
-          // Return empty/not-found for timeout tests unless testing helper capture
-          return { result: { result: { type: "object", value: { status: "not-found" } } } }
-        }
-        return undefined
-      }, { defaultTimeout: "100 millis" })
-
-      // 1. Capture full locator helper source from a count call and verify behavioral DOM semantics
       const helperMock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Runtime.callFunctionOn") {
           decls.push(String(cmd.params?.functionDeclaration ?? ""))
-          return { result: { result: { type: "number", value: 0 } } }
+          return okNum(0)
         }
         return undefined
       })
@@ -2186,92 +2176,56 @@ describe("Locator & Evaluate", () => {
       } finally {
         delete (globalThis as Record<PropertyKey, unknown>)[helperKey]
       }
+    }))
 
-      // 2. Composite operations report their own TimeoutError.operation and enforce a single 1x timeout budget
+  it.effect("reports per-operation TimeoutError.operation and enforces 1x timeout budget on composite Locator actions", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          return okObj({ status: "not-found" })
+        }
+        return undefined
+      }, { defaultTimeout: "100 millis" })
+
       yield* Effect.gen(function*() {
-        const pressFiber = yield* Locator.press(Locator.css("#missing"), "Enter").pipe(
-          expectBrowserReason("TimeoutError"),
-          Effect.forkChild
-        )
-        yield* TestClock.adjust("100 millis")
-        const pressErr = yield* Fiber.join(pressFiber)
-        assert.strictEqual(pressErr.operation, "press")
-
-        const pressSeqFiber = yield* Locator.pressSequentially(Locator.css("#missing"), "hi").pipe(
-          expectBrowserReason("TimeoutError"),
-          Effect.forkChild
-        )
-        yield* TestClock.adjust("100 millis")
-        const pressSeqErr = yield* Fiber.join(pressSeqFiber)
-        assert.strictEqual(pressSeqErr.operation, "pressSequentially")
-
-        const checkFiber = yield* Locator.check(Locator.css("#missing")).pipe(
-          expectBrowserReason("TimeoutError"),
-          Effect.forkChild
-        )
-        yield* TestClock.adjust("100 millis")
-        const checkErr = yield* Fiber.join(checkFiber)
-        assert.strictEqual(checkErr.operation, "check")
-
-        const shotFiber = yield* Locator.screenshot(Locator.css("#missing")).pipe(
-          expectBrowserReason("TimeoutError"),
-          Effect.forkChild
-        )
-        yield* TestClock.adjust("100 millis")
-        const shotErr = yield* Fiber.join(shotFiber)
-        assert.strictEqual(shotErr.operation, "screenshot")
+        const cases: ReadonlyArray<readonly [string, Effect.Effect<unknown, unknown, Page.Page | Frame.Frame>]> = [
+          ["press", Locator.press(Locator.css("#missing"), "Enter")],
+          ["pressSequentially", Locator.pressSequentially(Locator.css("#missing"), "hi")],
+          ["check", Locator.check(Locator.css("#missing"))],
+          ["screenshot", Locator.screenshot(Locator.css("#missing"))]
+        ]
+        for (const [operation, action] of cases) {
+          const fiber = yield* action.pipe(expectBrowserReason("TimeoutError"), Effect.forkChild)
+          yield* TestClock.adjust("100 millis")
+          assert.strictEqual((yield* Fiber.join(fiber)).operation, operation)
+        }
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
-  it.effect("covers hardened AccName, Text script/style exclusion, Shadow DOM piercing, /v regex, non-fillable inputs, obscured click, and previously uncovered Locator helpers", () =>
+  it.effect("supports Locator.isFilePayload and query/action helpers", () =>
     Effect.gen(function*() {
-      const capturedDecls: Array<{ readonly decl: string; readonly args: ReadonlyArray<unknown> }> = []
       const mock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Runtime.callFunctionOn") {
           const decl = String(cmd.params?.functionDeclaration ?? "")
-          const args = ((cmd.params?.arguments as Array<{ value?: unknown }>) ?? []).map((a) => a.value)
-          capturedDecls.push({ decl, args })
-          if (decl.includes("point: { x, y }")) {
-            return { result: { result: { type: "object", value: { status: "ok", point: { x: 12, y: 18 } } } } }
-          }
+          if (decl.includes("point: { x, y }")) return okObj({ status: "ok", point: { x: 12, y: 18 } })
           const body = decl.includes("const els =")
             ? decl.slice(decl.lastIndexOf("const els ="))
             : decl.includes("return resolve(document, spec)")
             ? decl.slice(decl.lastIndexOf("return resolve(document, spec)"))
             : decl
-          if (body.includes("el.blur")) {
-            return { result: { result: { type: "object", value: { status: "ok" } } } }
-          }
-          if (body.includes("scrollIntoView")) {
-            return { result: { result: { type: "object", value: { status: "ok" } } } }
-          }
-          if (body.includes("el.innerHTML")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: "<b>hi</b>" } } } }
-          }
-          if (body.includes("el.value")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: "typed" } } } }
-          }
-          if (body.includes("el.checked")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
-          }
-          if (body.includes("!isDisabled(el)")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
-          }
-          if (body.includes("isDisabled(el)")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: false } } } }
-          }
-          if (body.includes("textContent")) {
-            return { result: { result: { type: "object", value: ["one", "two"] } } }
-          }
-          if (body.includes("isVisible(els[0])")) {
-            return { result: { result: { type: "boolean", value: true } } }
-          }
-          return { result: { result: { type: "number", value: 1 } } }
+          if (body.includes("el.blur") || body.includes("scrollIntoView")) return okObj({ status: "ok" })
+          if (body.includes("el.innerHTML")) return okObj({ status: "ok", value: "<b>hi</b>" })
+          if (body.includes("el.value")) return okObj({ status: "ok", value: "typed" })
+          if (body.includes("el.checked")) return okObj({ status: "ok", value: true })
+          if (body.includes("!isDisabled(el)")) return okObj({ status: "ok", value: true })
+          if (body.includes("isDisabled(el)")) return okObj({ status: "ok", value: false })
+          if (body.includes("textContent")) return okObj(["one", "two"])
+          if (body.includes("isVisible(els[0])")) return { result: { result: { type: "boolean", value: true } } }
+          return okNum(1)
         }
         return undefined
       })
 
-      // 1. Cover Locator.isFilePayload + previously untested query/action helpers
       assert.isTrue(Locator.isFilePayload({ name: "a.txt", buffer: new Uint8Array([1]) }))
       assert.isFalse(Locator.isFilePayload("a.txt"))
 
@@ -2290,9 +2244,20 @@ describe("Locator & Evaluate", () => {
         yield* Locator.uncheck(loc)
         yield* Locator.scrollIntoViewIfNeeded(loc)
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
 
-      // 2. Execute the captured RESOLVE_HELPER_SOURCE behaviorally in-memory
-      const fullDecl = capturedDecls.find((c) => c.decl.includes("__installHelper"))?.decl
+  it.effect("evaluates AccName precedence, Text script exclusion, Shadow DOM piercing, /v regex, fillability, and hit-test occlusion", () =>
+    Effect.gen(function*() {
+      let fullDecl: string | undefined = undefined
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (fullDecl === undefined && decl.includes("__installHelper")) fullDecl = decl
+          return okNum(0)
+        }
+        return undefined
+      })
+      yield* Locator.count(Locator.css("#seed")).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       assert.isDefined(fullDecl)
       const fakeGlobal: Record<symbol, any> = {}
       const initFn = new Function("document", "globalThis", `return (${fullDecl})`)(

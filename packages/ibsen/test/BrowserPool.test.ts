@@ -9,6 +9,7 @@ import * as Socket from "effect/socket/Socket"
 import {
   expectBrowserReason,
   makeCdpFrameTree,
+  makeCdpNavigationHandler,
   makeControllableCdpBrowser,
   makeMockBrowser,
   makeMockChildProcessHandle,
@@ -18,52 +19,18 @@ import {
 const makeNavigationHandler = (options?: {
   readonly onNavigate?: (url: string, cmd: { readonly params?: Record<string, unknown> | undefined }) => void
 }) =>
-(
-  cmd: {
-    readonly id: number
-    readonly method: string
-    readonly params?: Record<string, unknown> | undefined
-    readonly sessionId?: string | undefined
-  },
-  pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
-) => {
-  if (cmd.method === "Page.navigate") {
-    const url = String(cmd.params?.url)
-    options?.onNavigate?.(url, cmd)
-    const frameId = String(cmd.params?.frameId)
-    if (url.includes("dns-fail")) {
-      return { result: { frameId, errorText: "net::ERR_NAME_NOT_RESOLVED" } }
+  makeCdpNavigationHandler({
+    emitResponse: true,
+    emitFrameNavigated: false,
+    onNavigate: options?.onNavigate,
+    extra: (cmd) => {
+      if (cmd.method === "Page.navigate" && String(cmd.params?.url).includes("dns-fail")) {
+        options?.onNavigate?.(String(cmd.params?.url), cmd)
+        return { result: { frameId: String(cmd.params?.frameId), errorText: "net::ERR_NAME_NOT_RESOLVED" } }
+      }
+      return undefined
     }
-    const loaderId = `loader-${cmd.id}`
-    queueMicrotask(() => {
-      pushEvent(
-        "Network.responseReceived",
-        {
-          requestId: `req-${cmd.id}`,
-          loaderId,
-          timestamp: 1,
-          type: "Document",
-          frameId,
-          response: {
-            url,
-            status: 200,
-            statusText: "OK",
-            headers: { "content-type": "text/html" },
-            mimeType: "text/html",
-            connectionReused: false,
-            connectionId: 1,
-            encodedDataLength: 64
-          }
-        },
-        cmd.sessionId
-      )
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 2 }, cmd.sessionId)
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 3 }, cmd.sessionId)
-    })
-    return { result: { frameId, loaderId } }
-  }
-  return undefined
-}
+  })
 
 describe("BrowserPool", () => {
   it.effect("co-provides Page | Frame with URL navigation, merged defaultContext, and LIFO cleanup", () =>
@@ -395,7 +362,7 @@ describe("BrowserPool", () => {
               return
             }
             const custom = baseNav(cmd, pushEvent)
-            if (custom !== undefined) {
+            if (custom !== undefined && "result" in custom) {
               reply(custom.result)
             }
           })

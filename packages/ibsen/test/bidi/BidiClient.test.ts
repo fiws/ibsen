@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type Cause, Effect, Exit, Fiber, Layer, Option, Queue, Schema, Scope, Stream } from "effect"
+import { type Cause, Effect, Exit, Fiber, Layer, Queue, Schema, Scope, Stream } from "effect"
 import { Bidi, BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
-import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
+import { makeMockWebSocketLayer } from "../fixtures.ts"
 
 const makeMockTransport = Effect.fnUntraced(function*(
   handler?: (
@@ -246,40 +246,9 @@ describe("BidiClient & Bidi", () => {
 
   it.effect("connects over WebSocket via BidiClient.layerWebSocket", () =>
     Effect.gen(function*() {
-      const wsLayer = Layer.succeed(Socket.WebSocketConstructor, () => {
-        const listeners: Array<{
-          readonly type: "open" | "message" | "error" | "close"
-          readonly listener: (event: Socket.WebSocketEvent) => void
-        }> = []
-        const dispatch = (type: "open" | "message" | "error" | "close", event: Socket.WebSocketEvent) => {
-          for (const entry of listeners.slice()) {
-            if (entry.type === type) entry.listener(event)
-          }
-        }
-        const ws = {
-          readyState: 0,
-          addEventListener(type, listener) {
-            listeners.push({ type, listener })
-            if (type === "open" && ws.readyState === 0) {
-              ws.readyState = 1
-              queueMicrotask(() => dispatch("open", { type: "open" }))
-            }
-          },
-          removeEventListener(type, listener) {
-            const idx = listeners.findIndex((e) => e.type === type && e.listener === listener)
-            if (idx !== -1) listeners.splice(idx, 1)
-          },
-          send(data) {
-            const cmd = JSON.parse(String(data)) as { id: number; method: string }
-            const reply = { type: "success", id: cmd.id, result: { ready: true, message: "ws-ok" } }
-            queueMicrotask(() => dispatch("message", { data: JSON.stringify(reply) }))
-          },
-          close() {
-            ws.readyState = 3
-            dispatch("close", { code: 1000, reason: "" })
-          }
-        } satisfies Socket.WebSocketLike & { readyState: number }
-        return ws
+      const wsLayer = makeMockWebSocketLayer((data, { sendMessage }) => {
+        const cmd = JSON.parse(data) as { id: number; method: string }
+        sendMessage({ type: "success", id: cmd.id, result: { ready: true, message: "ws-ok" } })
       })
 
       const status = yield* Effect.flatMap(BidiClient.BidiClient, (c) => c.send(Bidi.Session.status)).pipe(
@@ -308,6 +277,5 @@ describe("BidiClient & Bidi", () => {
       reason: new BidiError.TransportError({ closeCode: 1006, description: "Socket dropped" })
     })
     assert.include(transport.message, "Socket dropped")
-    assert.isTrue(Option.isNone(Option.none()))
   })
 })

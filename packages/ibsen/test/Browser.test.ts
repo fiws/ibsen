@@ -24,6 +24,7 @@ import {
   expectBrowserReason,
   type HeldCdpReply,
   makeCdpFrameTree,
+  makeCdpNavigationHandler,
   makeControllableCdpBrowser,
   makeMockBrowser,
   makeMockWebSocketLayer
@@ -31,30 +32,7 @@ import {
 
 const makeNavigationHandler = (
   onNavigate?: (url: string, cmd: { readonly params?: Record<string, unknown> | undefined }) => void
-) =>
-(
-  cmd: {
-    readonly id: number
-    readonly method: string
-    readonly params?: Record<string, unknown> | undefined
-    readonly sessionId?: string | undefined
-  },
-  pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
-) => {
-  if (cmd.method === "Page.navigate") {
-    const url = String(cmd.params?.url)
-    onNavigate?.(url, cmd)
-    const frameId = String(cmd.params?.frameId)
-    const loaderId = `loader-${cmd.id}`
-    queueMicrotask(() => {
-      pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 2 }, cmd.sessionId)
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 3 }, cmd.sessionId)
-    })
-    return { result: { frameId, loaderId } }
-  }
-  return undefined
-}
+) => makeCdpNavigationHandler(onNavigate !== undefined ? { onNavigate } : undefined)
 
 describe("Browser & BrowserContext", () => {
   it.effect("manages scoped incognito context, page defaults, ambient CDP escape hatches, and LIFO cleanup", () =>
@@ -1033,36 +1011,7 @@ describe("Browser & BrowserContext", () => {
           return { result: {} }
         }
         if (cmd.method === "Page.navigate") {
-          const url = String(cmd.params?.url)
-          const frameId = String(cmd.params?.frameId)
-          const loaderId = `loader-${cmd.id}`
-          queueMicrotask(() => {
-            pushEvent(
-              "Page.frameNavigated",
-              {
-                frame: {
-                  id: frameId,
-                  loaderId,
-                  url,
-                  name: "",
-                  domainAndRegistry: "",
-                  securityOrigin: "",
-                  mimeType: "text/html",
-                  secureContextType: "Secure",
-                  crossOriginIsolatedContextType: "NotIsolated",
-                  gatedAPIFeatures: []
-                }
-              },
-              cmd.sessionId
-            )
-            pushEvent(
-              "Page.lifecycleEvent",
-              { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-              cmd.sessionId
-            )
-            pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-          })
-          return { result: { frameId, loaderId } }
+          return makeCdpNavigationHandler()(cmd, pushEvent)
         }
         if (cmd.method === "Runtime.callFunctionOn") {
           const fnDecl = String(cmd.params?.functionDeclaration ?? "")

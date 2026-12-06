@@ -333,9 +333,10 @@ describe("CdpClient", () => {
 
       // Responding after interruption is ignored safely.
       yield* harness.push({ id: req.id, result: {} })
-      const next = yield* Effect.forkChild(client.send(PageEnable))
+      const next = yield* Effect.forkChild(client.send(PageNavigate, { url: "https://after.test" }))
       const req2 = yield* harness.nextSent
-      yield* harness.push({ id: req2.id, result: {} })
-      yield* Fiber.join(next)
+      assert.notStrictEqual(req2.id, req.id)
+      yield* harness.push({ id: req2.id, result: { frameId: "F2" } })
+      assert.deepStrictEqual(yield* Fiber.join(next), { frameId: "F2" })
     }))
 })

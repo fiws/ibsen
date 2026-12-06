@@ -24,6 +24,7 @@ import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   makeCdpFrameTree,
+  makeErrorWebSocketLayer,
   makeMockBidiBrowser,
   makeMockBrowser,
   makeMockChildProcessHandle
@@ -758,11 +759,8 @@ describe("Chromium.connect", () => {
         httpCalled = true
         return Effect.never
       })
-      const captureWs = Layer.succeed(Socket.WebSocketConstructor, (url) => {
+      const captureWs = makeErrorWebSocketLayer((url) => {
         wsUrl = url
-        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
-        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
-        return fake
       })
       yield* Chromium.connect("WS://127.0.0.1:9222/devtools/browser/abc").pipe(
         Effect.provideService(HttpClient.HttpClient, guardHttp),
@@ -1049,11 +1047,7 @@ describe("Chromium.connect", () => {
 
   it.effect("surfaces TransportError/LaunchError on layerWebSocket, launchCdp, and layerLaunchCdp", () =>
     Effect.gen(function*() {
-      const wsLayer = Layer.succeed(Socket.WebSocketConstructor, () => {
-        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
-        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
-        return fake
-      })
+      const wsLayer = makeErrorWebSocketLayer()
       yield* Effect.void.pipe(
         Effect.provide(Chromium.layerWebSocket("ws://127.0.0.1:9999/devtools/browser/1")),
         Effect.provide(wsLayer),

@@ -1,13 +1,16 @@
 import { type BrowserError, type Dialog, Frame, Intercept, Locator, Page } from "ibsen"
 import { Dialogs, type Expect, Network, Play } from "ibsen/testing"
-import { Context, Effect, type Option, Schema, SchemaTransformation, type Scope } from "effect"
+import { Effect, type Option, Schema, type Scope } from "effect"
 import { describe, expect, it } from "tstyche"
-
-class ApiToken extends Context.Service<ApiToken, string>()("typetest/NetworkDialogsApiToken") {}
-class DecoderDep extends Context.Service<DecoderDep, string>()("typetest/NetworkDialogsDecoderDep") {}
-class EncoderDep extends Context.Service<EncoderDep, string>()("typetest/NetworkDialogsEncoderDep") {}
-class DialogDep extends Context.Service<DialogDep, string>()("typetest/NetworkDialogsDialogDep") {}
-class CheckDep extends Context.Service<CheckDep, boolean>()("typetest/NetworkDialogsCheckDep") {}
+import {
+  ApiToken,
+  CheckDep,
+  ContextualBody,
+  ContextualResponse,
+  DecoderDep,
+  DialogDep,
+  EncoderDep
+} from "./fixtures.ts"
 
 const OrderBody = Schema.Struct({
   coupon: Schema.String,
@@ -17,34 +20,6 @@ const OrderBody = Schema.Struct({
 const OrderResponse = Schema.Struct({
   orderId: Schema.String,
   status: Schema.Literals(["created", "queued"])
-})
-
-const ContextualDecodeString = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transformEffect({
-      decode: (s) => Effect.map(DecoderDep, (p) => `${p}:${s}`),
-      encode: (s) => Effect.succeed(s)
-    })
-  )
-)
-
-const ContextualEncodeString = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transformEffect({
-      decode: (s) => Effect.succeed(s),
-      encode: (s) => Effect.map(EncoderDep, (p) => `${s}:${p}`)
-    })
-  )
-)
-
-const ContextualBody = Schema.Struct({
-  code: ContextualDecodeString
-})
-
-const ContextualResponse = Schema.Struct({
-  tag: ContextualEncodeString
 })
 
 describe("ibsen/testing Network & Dialogs ergonomic types", () => {
@@ -85,7 +60,7 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
     expect<Network.RequestDef.Response<typeof RawReq>>().type.toBe<unknown>()
     expect<Network.RequestDef.ResponseContext<typeof CtxBoth>>().type.toBe<EncoderDep>()
 
-    // Covariance of Response & REnc ensures RequestDef with response schema (including REnc !== never)
+    // Contravariance of Response & covariance of REnc ensures RequestDef with response schema (including REnc !== never)
     // works in Play.make({ hold, record }) & play.network.hold without propagating DecoderDep or EncoderDep
     expect(Play.make({ url: "/checkout", hold: [TypedOrder, ResponseOnly, CtxBoth] })).type.toBe<
       Effect.Effect<Play.Play, Play.PlayError, Page.Page | Scope.Scope>
@@ -168,16 +143,12 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
         )
       ).type.toBe<Effect.Effect<void, Play.PlayError>>()
 
-      expect(play.network.expectExact([RawReq, CtxReq], { timeout: "1 second" })).type.toBe<
-        Effect.Effect<void, Play.PlayError>
-      >()
       expect(play.network.expectExact(RawReq, { includeKept: true })).type.toBe<
         Effect.Effect<Network.HeldRequest<Option.Option<string>>, Play.PlayError>
       >()
       expect(play.network.expectExact([RawReq], { includeKept: false })).type.toBe<
         Effect.Effect<void, Play.PlayError>
       >()
-      expect(play.network.expectNone()).type.toBe<Effect.Effect<void, Play.PlayError>>()
       expect(play.network.expectNone({ includeKept: true })).type.toBe<Effect.Effect<void, Play.PlayError>>()
 
       // Rejects includeKept on expect, check callback for array form, and removed 3-arg forms

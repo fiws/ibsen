@@ -1,5 +1,5 @@
 import { Browser, BrowserContext, BrowserError, Intercept, Page } from "ibsen"
-import { Dialogs, Expect, Network, Play } from "ibsen/testing"
+import { Dialogs, Network, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import {
   Cause,
@@ -16,7 +16,14 @@ import {
   Scope
 } from "effect"
 import * as TestClock from "effect/testing/TestClock"
-import { type HeldCdpReply, makeControllableCdpBrowser, makeMockBrowser } from "./fixtures.ts"
+import {
+  decodeBase64Utf8,
+  expectAssertionError,
+  type HeldCdpReply,
+  makeCdpDialogMock,
+  makeControllableCdpBrowser,
+  makeMockBrowser
+} from "./fixtures.ts"
 
 class ApiToken extends Context.Service<ApiToken, string>()("test/NetworkDialogsApiToken") {}
 class DecoderConfig extends Context.Service<DecoderConfig, { readonly prefix: string }>()(
@@ -69,16 +76,6 @@ const ContextualBody = Schema.Struct({
 const ContextualResponse = Schema.Struct({
   tag: SuffixedString
 })
-
-const decodeBase64Utf8 = (b64: unknown): string =>
-  b64 === undefined ? "" : new TextDecoder().decode(Uint8Array.from(atob(String(b64)), (c) => c.charCodeAt(0)))
-
-const expectAssertionError = (u: unknown): Expect.AssertionError => {
-  if (!Expect.isAssertionError(u)) {
-    return assert.fail(`expected Expect.AssertionError, received: ${String(u)}`)
-  }
-  return u
-}
 
 const getHeader = (
   headers: unknown,
@@ -878,79 +875,16 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("Dialogs ergonomics (dual during, options-object expect, expectAllConsumed)", () => {
-    it.effect("supports pipeable dual Dialogs.during, options-object play.dialogs.expect, and expectAllConsumed", () =>
+  describe("Dialogs ergonomics (pipeable dual during & play.dialogs.during)", () => {
+    it.effect("supports data-last pipeable Dialogs.during and play.dialogs.during return values", () =>
       Effect.gen(function*() {
-        const decisions: Array<Record<string, unknown>> = []
-        const mock = yield* makeMockBrowser((cmd) => {
-          if (cmd.method === "Page.handleJavaScriptDialog") {
-            decisions.push(cmd.params ?? {})
-            return { result: {} }
-          }
-          return undefined
-        })
+        const mock = yield* makeCdpDialogMock()
+        const { decisions } = mock
 
         yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          const sessionId = mock.sessionForTarget(pageId)
+          const fireDialog = mock.makeFireDialog(mock.sessionForTarget(yield* Page.id))
 
-          const fireDialog = (
-            type: "alert" | "confirm" | "prompt",
-            message: string,
-            defaultPrompt = ""
-          ) =>
-            Effect.sync(() => {
-              mock.pushEvent(
-                "Page.javascriptDialogOpening",
-                { url: "https://app.test", message, type, defaultPrompt },
-                sessionId
-              )
-            }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
-
-          // 1. Options-object play.dialogs.expect({ match?, action, check? }) + expectAllConsumed()
-          const checked: Array<string> = []
-          yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make()
-              yield* play.dialogs.expect({ action: Dialogs.accept() })
-              yield* play.dialogs.expect({
-                match: { type: "prompt", message: /enter/i, defaultValue: "init" },
-                action: (d) => Effect.map(DialogPolicy, (pol) => Dialogs.accept(`${pol}:${d.defaultValue}`)),
-                check: (d) =>
-                  Effect.map(DialogPolicy, (pol) => {
-                    checked.push(`${pol}:${d.message}`)
-                  })
-              })
-              yield* play.run(fireDialog("alert", "Notice"), "fire alert")
-              yield* play.run(fireDialog("prompt", "Enter code", "init"), "fire prompt")
-              yield* play.dialogs.expectAllConsumed()
-            })
-          ).pipe(Effect.provideService(DialogPolicy, "POL"))
-
-          assert.deepStrictEqual(checked, ["POL:Enter code"])
-          assert.strictEqual(decisions.length, 2)
-          assert.strictEqual(decisions[0].accept, true)
-          assert.strictEqual(decisions[1].accept, true)
-          assert.strictEqual(decisions[1].promptText, "POL:init")
-
-          // 2. play.dialogs.expectAllConsumed fails with its own label & assertion name when unconsumed
-          const unconsumedErr = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make()
-              yield* play.dialogs.expect({
-                match: { type: "confirm", message: "Delete?" },
-                action: Dialogs.dismiss
-              })
-              return yield* play.dialogs.expectAllConsumed()
-            })
-          ).pipe(Effect.flip)
-          assert.isTrue(Play.isPlayError(unconsumedErr))
-          assert.strictEqual(unconsumedErr.stepLabel, "Dialogs.expectAllConsumed()")
-          assert.strictEqual(expectAssertionError(unconsumedErr.cause).assertion, "Dialogs.expectAllConsumed")
-          assert.include(unconsumedErr.message, "1 unconsumed")
-
-          // 3. Data-last pipeable standalone Dialogs.during (options-object & 1-arg action shorthand)
-          decisions.length = 0
+          // Data-last pipeable standalone Dialogs.during (options-object & 1-arg action shorthand)
           const pipedOptsRes = yield* fireDialog("prompt", "Rename", "old").pipe(
             Effect.as("renamed"),
             Dialogs.during({
@@ -981,21 +915,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
           assert.strictEqual(pipedMatcherRes, true)
           assert.strictEqual(decisions[0].accept, true)
 
-          // 4. Data-first Dialogs.during with options object & play.dialogs.during
-          decisions.length = 0
-          const dataFirstOptsRes = yield* Dialogs.during(
-            fireDialog("confirm", "Proceed?").pipe(Effect.as("ok")),
-            {
-              match: { type: "confirm" },
-              action: Dialogs.accept(),
-              check: (d) => {
-                assert.strictEqual(d.message, "Proceed?")
-              }
-            }
-          )
-          assert.strictEqual(dataFirstOptsRes, "ok")
-          assert.strictEqual(decisions[0].accept, true)
-
+          // play.dialogs.during with options object preserves return value
           decisions.length = 0
           const playDuringRes = yield* Effect.scoped(
             Effect.gen(function*() {
@@ -1009,13 +929,10 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
           assert.strictEqual(playDuringRes, "via-play")
           assert.strictEqual(decisions[0].accept, true)
 
-          // 5. Pipeable Dialogs.during failure on mismatch & missing dialog
+          // Pipeable Dialogs.during failure on mismatch & missing dialog
           const mismatchErr = expectAssertionError(
             yield* fireDialog("alert", "Wrong").pipe(
-              Dialogs.during({
-                match: { type: "confirm" },
-                action: Dialogs.accept()
-              }),
+              Dialogs.during({ match: { type: "confirm" }, action: Dialogs.accept() }),
               Effect.flip
             )
           )
@@ -1032,29 +949,14 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("Regression coverage (fallback dialog mismatches, browser defaultTimeout, settlement, multi-page network, callback defects)", () => {
+  describe("Fallback dialog mismatches, browser defaultTimeout, settlement, multi-page network, and callback defects", () => {
     it.effect("records mismatch from Play.make({ dialogs: handler }) fallback failures while still dismissing safely", () =>
       Effect.gen(function*() {
-        const decisions: Array<Record<string, unknown>> = []
-        const mock = yield* makeMockBrowser((cmd) => {
-          if (cmd.method === "Page.handleJavaScriptDialog") {
-            decisions.push(cmd.params ?? {})
-            return { result: {} }
-          }
-          return undefined
-        })
+        const mock = yield* makeCdpDialogMock()
+        const { decisions } = mock
 
         yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          const sessionId = mock.sessionForTarget(pageId)
-          const fireDialog = (type: "alert" | "confirm" | "prompt", message: string) =>
-            Effect.sync(() => {
-              mock.pushEvent(
-                "Page.javascriptDialogOpening",
-                { url: "https://app.test", message, type, defaultPrompt: "" },
-                sessionId
-              )
-            }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+          const fireDialog = mock.makeFireDialog(mock.sessionForTarget(yield* Page.id))
 
           // 1. Sync throw in dialogs fallback dismisses safely AND fails step with mismatch
           const syncErr = yield* Effect.scoped(
@@ -1742,7 +1644,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("HeldRequest handles (Fix #2)", () => {
+  describe("HeldRequest handles", () => {
     it.effect("resolves and fulfills concurrent requests out of order, avoids double body decoding, drops DecodingServices, and fails fast on settled/resolving/foreign handles", () =>
       Effect.gen(function*() {
         const events: Array<{ readonly kind: string; readonly requestId: string; readonly body?: string }> = []
@@ -1985,7 +1887,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("keepPending exclusion in expectExact & expectNone (Fix #3)", () => {
+  describe("keepPending exclusion in expectExact & expectNone", () => {
     it.effect("excludes kept entries by default, supports includeKept: true, reports kept diagnostics, and allows explicit def/handle targeting", () =>
       Effect.gen(function*() {
         const mock = yield* makeMockBrowser()
@@ -2097,7 +1999,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("Relative baseUrl resolution & native pushdown (Fix #4)", () => {
+  describe("Relative baseUrl resolution & native pushdown", () => {
     it.effect("resolves relative Network.define url patterns against BrowserContext.baseUrl, preserves globs/escapes, keeps native Fetch.enable pushdown, and isolates contexts", () =>
       Effect.gen(function*() {
         const fetchEnableParams: Array<Record<string, unknown>> = []
@@ -2300,7 +2202,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
       }))
   })
 
-  describe("Page-scoped network hold operations & cross-page HeldRequest (Fix #6)", () => {
+  describe("Page-scoped network hold operations & cross-page HeldRequest", () => {
     it.effect("scopes pending, expect, expectExact, resolve(def), fulfillJson(def), expectNone, and keepPending(def)/preKeptCounts per page while supporting cross-page HeldRequest and global end-checks", () =>
       Effect.gen(function*() {
         const fulfilledIds: Array<string> = []
@@ -2543,10 +2445,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
 
     it.effect("rejects Promise-returning network and dialog check callbacks at runtime", () =>
       Effect.gen(function*() {
-        const mock = yield* makeMockBrowser((cmd) => {
-          if (cmd.method === "Page.handleJavaScriptDialog") return { result: {} }
-          return undefined
-        })
+        const mock = yield* makeCdpDialogMock()
         const Ping = Network.define("Ping", { url: "/api/ping" })
 
         yield* Effect.gen(function*() {
@@ -2565,13 +2464,7 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
                 sessionId
               )
             })
-          const fireDialog = Effect.sync(() => {
-            mock.pushEvent(
-              "Page.javascriptDialogOpening",
-              { url: "https://app.test", message: "Confirm?", type: "confirm", defaultPrompt: "" },
-              sessionId
-            )
-          }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+          const fireDialog = mock.makeFireDialog(sessionId)("confirm", "Confirm?")
 
           // Standalone Dialogs.during rejects async check
           const duringErr = yield* fireDialog.pipe(

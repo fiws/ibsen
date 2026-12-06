@@ -9,6 +9,9 @@ import * as Protocol from "@ibsen/cdp-generator/Protocol"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, FileSystem, Path, Result } from "effect"
+import { createRequire } from "node:module"
+
+const require = createRequire(import.meta.url)
 
 describe("CDP protocol bootstrap", () => {
   it.effect("checked-in protocol modules match cdpgen output for pinned devtools-protocol", () =>
@@ -16,14 +19,13 @@ describe("CDP protocol bootstrap", () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const pkgRoot = path.resolve(import.meta.dirname, "../..")
-      const repoRoot = path.resolve(pkgRoot, "../..")
       const srcDir = path.join(pkgRoot, "src/cdp-protocol")
 
       const browserRaw = JSON.parse(
-        yield* fs.readFileString(path.join(repoRoot, "node_modules/devtools-protocol/json/browser_protocol.json"))
+        yield* fs.readFileString(require.resolve("devtools-protocol/json/browser_protocol.json"))
       )
       const jsRaw = JSON.parse(
-        yield* fs.readFileString(path.join(repoRoot, "node_modules/devtools-protocol/json/js_protocol.json"))
+        yield* fs.readFileString(require.resolve("devtools-protocol/json/js_protocol.json"))
       )
 
       const browserSpec = Result.getOrThrow(Protocol.decodeProtocolSpec(browserRaw))

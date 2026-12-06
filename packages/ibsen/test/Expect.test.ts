@@ -3,22 +3,58 @@ import { Expect, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
-import { expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
+import {
+  expectAssertionError,
+  expectBrowserReason,
+  makeCdpFrameTree,
+  makeCdpNavigationHandler,
+  makeMockBrowser,
+  okNum,
+  okObj,
+  okStr,
+  probeBody
+} from "./fixtures.ts"
 
-const okObj = (value: unknown) => ({ result: { result: { type: "object", value } } })
-const okStr = (value: string) => ({ result: { result: { type: "string", value } } })
+const makeFakeEditableEl = (opts: {
+  readonly tagName: string
+  readonly type?: string | undefined
+  readonly disabled?: boolean | undefined
+  readonly readOnly?: boolean | undefined
+  readonly isContentEditable?: boolean | undefined
+  readonly matchesDisabled?: boolean | undefined
+  readonly omitMatches?: boolean | undefined
+  readonly attrs?: Record<string, string> | undefined
+}) => ({
+  tagName: opts.tagName,
+  ...(opts.type !== undefined ? { type: opts.type } : {}),
+  disabled: opts.disabled ?? false,
+  readOnly: opts.readOnly ?? false,
+  isContentEditable: opts.isContentEditable ?? false,
+  getAttribute: (name: string) => opts.attrs?.[name] ?? null,
+  ...(opts.omitMatches
+    ? {}
+    : { matches: (sel: string) => sel === ":disabled" && (opts.matchesDisabled ?? false) })
+})
 
-const probeBody = (decl: string): string => {
-  const idx = decl.lastIndexOf("const els = resolve(document, spec);")
-  return idx === -1 ? decl : decl.slice(idx)
-}
-
-const expectAssertionError = (u: unknown): Expect.AssertionError => {
-  if (!Expect.isAssertionError(u)) {
-    return assert.fail(`expected Expect.AssertionError, received: ${String(u)}`)
-  }
-  return u
-}
+const trackUnhandledRejections = (expectedMessages: ReadonlySet<string>) =>
+  Effect.suspend(() => {
+    const unhandled: Array<unknown> = []
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        const onUnhandled = (reason: unknown) => {
+          if (reason instanceof Error && expectedMessages.has(reason.message)) {
+            unhandled.push(reason)
+          }
+        }
+        process.on("unhandledRejection", onUnhandled)
+        return onUnhandled
+      }),
+      (onUnhandled) =>
+        Effect.sync(() => {
+          process.off("unhandledRejection", onUnhandled)
+        })
+    ).pipe(Effect.as(unhandled))
+  })
 
 /**
  * Extracts and executes the callback passed to `Locator.evaluateAll` inside a
@@ -369,48 +405,22 @@ describe("ibsen/testing/Expect", () => {
       Effect.gen(function*() {
         let currentUrl = "about:blank"
 
-        const mock = yield* makeMockBrowser((cmd, pushEvent) => {
-          if (cmd.method === "Page.navigate") {
-            const frameId = String(cmd.params?.frameId ?? "target-1")
-            const url = String(cmd.params?.url ?? "about:blank")
-            currentUrl = url
-            const loaderId = `loader-${cmd.id}`
-            queueMicrotask(() => {
-              pushEvent(
-                "Page.frameNavigated",
-                {
-                  frame: {
-                    id: frameId,
-                    loaderId,
-                    url,
-                    name: "",
-                    domainAndRegistry: "",
-                    securityOrigin: "",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  }
-                },
-                cmd.sessionId
-              )
-              pushEvent(
-                "Page.lifecycleEvent",
-                { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-                cmd.sessionId
-              )
-              pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-            })
-            return { result: { frameId, loaderId } }
-          }
-          if (cmd.method === "Runtime.callFunctionOn") {
-            const decl = String(cmd.params?.functionDeclaration ?? "")
-            if (decl.includes("window.location.href")) {
-              return okStr(currentUrl)
+        const mock = yield* makeMockBrowser(
+          makeCdpNavigationHandler({
+            onNavigate: (url) => {
+              currentUrl = url
+            },
+            extra: (cmd) => {
+              if (cmd.method === "Runtime.callFunctionOn") {
+                const decl = String(cmd.params?.functionDeclaration ?? "")
+                if (decl.includes("window.location.href")) {
+                  return okStr(currentUrl)
+                }
+              }
+              return undefined
             }
-          }
-          return undefined
-        })
+          })
+        )
 
         // 1. Page.withIsolated({ baseUrl }) with subpath base URL
         yield* Effect.gen(function*() {
@@ -489,7 +499,7 @@ describe("ibsen/testing/Expect", () => {
       }))
   })
 
-  describe("New web-first assertions", () => {
+  describe("Web-first assertions (css, inViewport, editable, textContent, all)", () => {
     it.effect("covers Expect.css (dual, polling, RegExp, custom properties, strictness, Expect.not)", () =>
       Effect.gen(function*() {
         let colorCalls = 0
@@ -706,22 +716,6 @@ describe("ibsen/testing/Expect", () => {
       Effect.gen(function*() {
         let unlockingCalls = 0
 
-        const makeFakeEl = (opts: {
-          readonly tagName: string
-          readonly disabled?: boolean
-          readonly readOnly?: boolean
-          readonly isContentEditable?: boolean
-          readonly matchesDisabled?: boolean
-          readonly attrs?: Record<string, string>
-        }) => ({
-          tagName: opts.tagName,
-          disabled: opts.disabled ?? false,
-          readOnly: opts.readOnly ?? false,
-          isContentEditable: opts.isContentEditable ?? false,
-          getAttribute: (name: string) => opts.attrs?.[name] ?? null,
-          matches: (sel: string) => sel === ":disabled" && (opts.matchesDisabled ?? false)
-        })
-
         const mock = yield* makeMockBrowser((cmd) => {
           if (cmd.method !== "Runtime.callFunctionOn") return undefined
           const decl = String(cmd.params?.functionDeclaration ?? "")
@@ -735,30 +729,30 @@ describe("ibsen/testing/Expect", () => {
           if (selector === ".duplicate") return okObj(runEvaluateAllProbe(decl, [{}, {}], []))
 
           const map: Record<string, unknown> = {
-            ".input": makeFakeEl({ tagName: "INPUT" }),
-            ".textarea": makeFakeEl({ tagName: "TEXTAREA" }),
-            ".select": makeFakeEl({ tagName: "SELECT" }),
-            ".ce": makeFakeEl({ tagName: "DIV", isContentEditable: true }),
-            ".aria-box": makeFakeEl({ tagName: "DIV", attrs: { role: "textbox" } }),
-            ".disabled-prop": makeFakeEl({ tagName: "INPUT", disabled: true }),
-            ".disabled-fieldset": makeFakeEl({ tagName: "INPUT", matchesDisabled: true }),
-            ".aria-disabled": makeFakeEl({ tagName: "INPUT", attrs: { "aria-disabled": "true" } }),
-            ".readonly-prop": makeFakeEl({ tagName: "INPUT", readOnly: true }),
-            ".aria-readonly": makeFakeEl({
+            ".input": makeFakeEditableEl({ tagName: "INPUT" }),
+            ".textarea": makeFakeEditableEl({ tagName: "TEXTAREA" }),
+            ".select": makeFakeEditableEl({ tagName: "SELECT" }),
+            ".ce": makeFakeEditableEl({ tagName: "DIV", isContentEditable: true }),
+            ".aria-box": makeFakeEditableEl({ tagName: "DIV", attrs: { role: "textbox" } }),
+            ".disabled-prop": makeFakeEditableEl({ tagName: "INPUT", disabled: true }),
+            ".disabled-fieldset": makeFakeEditableEl({ tagName: "INPUT", matchesDisabled: true }),
+            ".aria-disabled": makeFakeEditableEl({ tagName: "INPUT", attrs: { "aria-disabled": "true" } }),
+            ".readonly-prop": makeFakeEditableEl({ tagName: "INPUT", readOnly: true }),
+            ".aria-readonly": makeFakeEditableEl({
               tagName: "DIV",
               isContentEditable: true,
               attrs: { "aria-readonly": "true" }
             }),
-            ".plain-div": makeFakeEl({ tagName: "DIV" })
+            ".plain-div": makeFakeEditableEl({ tagName: "DIV" })
           }
 
           if (selector === ".unlocking") {
             unlockingCalls++
-            const el = makeFakeEl({ tagName: "INPUT", readOnly: unlockingCalls < 2 })
+            const el = makeFakeEditableEl({ tagName: "INPUT", readOnly: unlockingCalls < 2 })
             return okObj(runEvaluateAllProbe(decl, [el], []))
           }
 
-          return okObj(runEvaluateAllProbe(decl, [map[selector ?? ""] ?? makeFakeEl({ tagName: "DIV" })], []))
+          return okObj(runEvaluateAllProbe(decl, [map[selector ?? ""] ?? makeFakeEditableEl({ tagName: "DIV" })], []))
         })
 
         yield* Effect.gen(function*() {
@@ -1012,30 +1006,9 @@ describe("ibsen/testing/Expect", () => {
       }))
   })
 
-  describe("Regression coverage (probes, iframe clipping, ratio validation, browser defaultTimeout)", () => {
+  describe("Probe edge cases, iframe clipping, ratio validation, and default timeout", () => {
     it.effect("checks :disabled in probeDisabled, non-editable input types in probeEditable, and null ownerDocument in probeFocused", () =>
       Effect.gen(function*() {
-        const makeEditableEl = (opts: {
-          readonly tagName: string
-          readonly type?: string
-          readonly attrs?: Record<string, string>
-          readonly disabled?: boolean
-          readonly readOnly?: boolean
-          readonly isContentEditable?: boolean
-          readonly matchesDisabled?: boolean
-          readonly omitMatches?: boolean
-        }) => ({
-          tagName: opts.tagName,
-          ...(opts.type !== undefined ? { type: opts.type } : {}),
-          disabled: opts.disabled ?? false,
-          readOnly: opts.readOnly ?? false,
-          isContentEditable: opts.isContentEditable ?? false,
-          getAttribute: (name: string) => opts.attrs?.[name] ?? null,
-          ...(opts.omitMatches
-            ? {}
-            : { matches: (sel: string) => sel === ":disabled" && (opts.matchesDisabled ?? false) })
-        })
-
         const focusedEl: Record<string, unknown> = {}
         focusedEl.ownerDocument = { activeElement: focusedEl }
         const detachedDocEl = { ownerDocument: null }
@@ -1052,14 +1025,14 @@ describe("ibsen/testing/Expect", () => {
             const nonEditableTypes = ["hidden", "button", "submit", "reset", "image", "checkbox", "radio", "file"]
             for (const t of nonEditableTypes) {
               if (selector === `.input-${t}`) {
-                return okObj(runEvaluateAllProbe(decl, [makeEditableEl({ tagName: "INPUT", type: t })], []))
+                return okObj(runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "INPUT", type: t })], []))
               }
             }
             if (selector === ".input-attr-fallback") {
               return okObj(
                 runEvaluateAllProbe(
                   decl,
-                  [makeEditableEl({ tagName: "INPUT", type: "", attrs: { type: " CHECKBOX " } })],
+                  [makeFakeEditableEl({ tagName: "INPUT", type: "", attrs: { type: " CHECKBOX " } })],
                   []
                 )
               )
@@ -1067,17 +1040,17 @@ describe("ibsen/testing/Expect", () => {
             const editableTypes = ["text", "email", "date", "number", "color", "range", "custom-unknown"]
             for (const t of editableTypes) {
               if (selector === `.input-${t}`) {
-                return okObj(runEvaluateAllProbe(decl, [makeEditableEl({ tagName: "INPUT", type: t })], []))
+                return okObj(runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "INPUT", type: t })], []))
               }
             }
             if (selector === ".input-default") {
-              return okObj(runEvaluateAllProbe(decl, [makeEditableEl({ tagName: "INPUT" })], []))
+              return okObj(runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "INPUT" })], []))
             }
             if (selector === ".aria-disabled-pseudo") {
               return okObj(
                 runEvaluateAllProbe(
                   decl,
-                  [makeEditableEl({ tagName: "DIV", attrs: { role: "textbox" }, matchesDisabled: true })],
+                  [makeFakeEditableEl({ tagName: "DIV", attrs: { role: "textbox" }, matchesDisabled: true })],
                   []
                 )
               )
@@ -1088,12 +1061,12 @@ describe("ibsen/testing/Expect", () => {
           if (body.includes("aria-disabled")) {
             if (selector === ".fieldset-disabled") {
               return okObj(
-                runEvaluateAllProbe(decl, [makeEditableEl({ tagName: "BUTTON", matchesDisabled: true })], [])
+                runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "BUTTON", matchesDisabled: true })], [])
               )
             }
             if (selector === ".no-matches-fn") {
               return okObj(
-                runEvaluateAllProbe(decl, [makeEditableEl({ tagName: "BUTTON", omitMatches: true })], [])
+                runEvaluateAllProbe(decl, [makeFakeEditableEl({ tagName: "BUTTON", omitMatches: true })], [])
               )
             }
             return undefined
@@ -1972,22 +1945,7 @@ describe("ibsen/testing/Expect", () => {
           "inner reject",
           "getter error"
         ])
-        const unhandled: Array<unknown> = []
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const onUnhandled = (reason: unknown) => {
-              if (reason instanceof Error && expectedMessages.has(reason.message)) {
-                unhandled.push(reason)
-              }
-            }
-            process.on("unhandledRejection", onUnhandled)
-            return onUnhandled
-          }),
-          (onUnhandled) =>
-            Effect.sync(() => {
-              process.off("unhandledRejection", onUnhandled)
-            })
-        )
+        const unhandled = yield* trackUnhandledRejections(expectedMessages)
 
         const assertPromiseDefect = Effect.fnUntraced(function*(
           effect: Effect.Effect<void, unknown>,
@@ -2158,28 +2116,13 @@ describe("ibsen/testing/Expect", () => {
           }
           if (decl.includes("els.length")) {
             countCalls++
-            return { result: { result: { type: "number", value: countCalls >= 2 ? 3 : 1 } } }
+            return okNum(countCalls >= 2 ? 3 : 1)
           }
           return undefined
         })
 
         const expectedMessages = new Set(["play async boom", "play inner reject"])
-        const unhandled: Array<unknown> = []
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const onUnhandled = (reason: unknown) => {
-              if (reason instanceof Error && expectedMessages.has(reason.message)) {
-                unhandled.push(reason)
-              }
-            }
-            process.on("unhandledRejection", onUnhandled)
-            return onUnhandled
-          }),
-          (onUnhandled) =>
-            Effect.sync(() => {
-              process.off("unhandledRejection", onUnhandled)
-            })
-        )
+        const unhandled = yield* trackUnhandledRejections(expectedMessages)
 
         yield* Effect.gen(function*() {
           const play = yield* Play.make()
@@ -2292,21 +2235,17 @@ describe("ibsen/testing/Expect", () => {
           if (cmd.method === "Runtime.callFunctionOn") {
             const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
             const sel = args[0]?.value?.selector
-            if (sel === ".present") return { result: { result: { type: "number", value: 1 } } }
-            if (sel === ".missing") return { result: { result: { type: "number", value: 0 } } }
+            if (sel === ".present") return okNum(1)
+            if (sel === ".missing") return okNum(0)
           }
           if (cmd.method === "Page.getFrameTree") {
             return {
-              result: {
-                frameTree: {
-                  frame: {
-                    id: "target-1",
-                    loaderId: "l1",
-                    url: "https://app.test/items",
-                    domainAndRegistry: "app.test"
-                  }
-                }
-              }
+              result: makeCdpFrameTree({
+                id: "target-1",
+                loaderId: "l1",
+                url: "https://app.test/items",
+                domainAndRegistry: "app.test"
+              })
             }
           }
           return undefined

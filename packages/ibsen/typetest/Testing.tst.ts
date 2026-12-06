@@ -11,14 +11,9 @@ import {
   Page
 } from "ibsen"
 import { Dialogs, Expect, Network, Play } from "ibsen/testing"
-import { Context, DateTime, Effect, type Option, Schema, SchemaTransformation, type Scope } from "effect"
+import { DateTime, Effect, type Option, Schema, type Scope } from "effect"
 import { describe, expect, it } from "tstyche"
-
-class ApiToken extends Context.Service<ApiToken, string>()("typetest/ApiToken") {}
-class OtherService extends Context.Service<OtherService, number>()("typetest/OtherService") {}
-class DecoderDep extends Context.Service<DecoderDep, string>()("typetest/DecoderDep") {}
-class DialogDep extends Context.Service<DialogDep, string>()("typetest/DialogDep") {}
-class CheckDep extends Context.Service<CheckDep, boolean>()("typetest/CheckDep") {}
+import { ApiToken, CheckDep, ContextualBody, DecoderDep, DialogDep, OtherService } from "./fixtures.ts"
 
 const OrderBody = Schema.Struct({
   coupon: Schema.String,
@@ -28,20 +23,6 @@ const OrderBody = Schema.Struct({
 class BoardModel extends Schema.Class<BoardModel>("BoardModel")({
   count: Schema.Int
 }) {}
-
-const ContextualString = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transformEffect({
-      decode: (s) => Effect.map(DecoderDep, (p) => `${p}:${s}`),
-      encode: (s) => Effect.succeed(s)
-    })
-  )
-)
-
-const ContextualBody = Schema.Struct({
-  code: ContextualString
-})
 
 describe("ibsen/testing types", () => {
   it("types all Expect assertions (data-first & data-last), guards, variance, Expect.not, Expect.poll, and rejections", () => {

@@ -30,7 +30,20 @@ import {
 } from "effect"
 import { CdpClient, CdpTransport } from "ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
-import { makeMockBrowser } from "./fixtures.ts"
+import {
+  decodeBase64Utf8,
+  expectAssertionError,
+  makeCdpDialogMock,
+  makeCdpFrameInfo,
+  makeCdpFrameTree,
+  makeCdpNavigationHandler,
+  makeMockBrowser,
+  type MockCdpHandler,
+  okNum,
+  okObj,
+  okStr,
+  probeBody
+} from "./fixtures.ts"
 
 class ApiToken extends Context.Service<ApiToken, string>()("test/PlayApiToken") {}
 class DecoderConfig extends Context.Service<DecoderConfig, { readonly prefix: string }>()("test/DecoderConfig") {}
@@ -60,75 +73,8 @@ const ContextualPayload = Schema.Struct({
   code: PrefixedString
 })
 
-const decodeBase64Utf8 = (b64: unknown): string =>
-  new TextDecoder().decode(Uint8Array.from(atob(String(b64)), (c) => c.charCodeAt(0)))
-
-const okObj = (value: unknown) => ({ result: { result: { type: "object", value } } })
-const okNum = (value: number) => ({ result: { result: { type: "number", value } } })
-const okStr = (value: string) => ({ result: { result: { type: "string", value } } })
-
-const probeBody = (decl: string): string => {
-  const idx = decl.lastIndexOf("const els = resolve(document, spec);")
-  return idx === -1 ? decl : decl.slice(idx)
-}
-
-const expectAssertionError = (u: unknown): Expect.AssertionError => {
-  if (!Expect.isAssertionError(u)) {
-    return assert.fail(`expected Expect.AssertionError, received: ${String(u)}`)
-  }
-  return u
-}
-
-const makeNavAndContentHandler = (
-  extra?: (
-    cmd: {
-      readonly id: number
-      readonly method: string
-      readonly params?: Record<string, unknown> | undefined
-      readonly sessionId?: string | undefined
-    },
-    pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
-  ) =>
-    | { readonly result: Record<string, unknown> }
-    | { readonly error: { readonly code: number; readonly message: string } }
-    | undefined
-) =>
-(
-  cmd: {
-    readonly id: number
-    readonly method: string
-    readonly params?: Record<string, unknown> | undefined
-    readonly sessionId?: string | undefined
-  },
-  pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void
-) => {
-  const handled = extra?.(cmd, pushEvent)
-  if (handled !== undefined) return handled
-  if (cmd.method === "Page.navigate") {
-    const frameId = String(cmd.params?.frameId ?? "target-1")
-    const url = String(cmd.params?.url ?? "about:blank")
-    const loaderId = `loader-${cmd.id}`
-    queueMicrotask(() => {
-      pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 }, cmd.sessionId)
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-    })
-    return { result: { frameId, loaderId } }
-  }
-  if (cmd.method === "Page.setDocumentContent") {
-    const frameId = String(cmd.params?.frameId ?? "target-1")
-    queueMicrotask(() => {
-      pushEvent(
-        "Page.lifecycleEvent",
-        { frameId, loaderId: "content", name: "DOMContentLoaded", timestamp: 1 },
-        cmd.sessionId
-      )
-      pushEvent("Page.lifecycleEvent", { frameId, loaderId: "content", name: "load", timestamp: 2 }, cmd.sessionId)
-    })
-    return { result: {} }
-  }
-  return undefined
-}
+const makeNavAndContentHandler = (extra?: MockCdpHandler) =>
+  makeCdpNavigationHandler({ handleSetContent: true, extra })
 
 describe("ibsen/testing", () => {
   describe("Expect", () => {
@@ -507,19 +453,7 @@ describe("ibsen/testing", () => {
           urlValue = "https://app.test/orders/42?tab=items"
           mock.pushEvent(
             "Page.frameNavigated",
-            {
-              frame: {
-                id: pageId,
-                loaderId: "loader-2",
-                url: urlValue,
-                domainAndRegistry: "app.test",
-                securityOrigin: "https://app.test",
-                mimeType: "text/html",
-                secureContextType: "Secure",
-                crossOriginIsolatedContextType: "NotIsolated",
-                gatedAPIFeatures: []
-              }
-            },
+            { frame: makeCdpFrameInfo({ id: pageId, loaderId: "loader-2", url: urlValue, domainAndRegistry: "app.test" }) },
             sessionId
           )
           yield* TestClock.adjust("50 millis")
@@ -543,19 +477,7 @@ describe("ibsen/testing", () => {
           urlValue = "not a valid url"
           mock.pushEvent(
             "Page.frameNavigated",
-            {
-              frame: {
-                id: pageId,
-                loaderId: "loader-3",
-                url: urlValue,
-                domainAndRegistry: "",
-                securityOrigin: "",
-                mimeType: "text/html",
-                secureContextType: "InsecureScheme",
-                crossOriginIsolatedContextType: "NotIsolated",
-                gatedAPIFeatures: []
-              }
-            },
+            { frame: makeCdpFrameInfo({ id: pageId, loaderId: "loader-3", url: urlValue, securityOrigin: "" }) },
             sessionId
           )
           const waitInvalidUrl = yield* Expect.url("not a valid url").pipe(Effect.forkChild)
@@ -568,10 +490,9 @@ describe("ibsen/testing", () => {
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
 
-    it.effect("verifies guards, AssertionError.message formatting, Expect.not, and Expect.poll edge cases", () =>
+    it.effect("verifies guards, AssertionError.message formatting, and Expect.not polling/timeout/strictness", () =>
       Effect.gen(function*() {
         let spinnerCalls = 0
-        let disabledState = false
         let detachedCalls = 0
 
         const mock = yield* makeMockBrowser((cmd) => {
@@ -594,14 +515,13 @@ describe("ibsen/testing", () => {
           if (body.includes("aria-disabled")) {
             if (selector === ".missing") return okObj({ status: "none" })
             if (selector === ".duplicate") return okObj({ status: "multiple", count: 2 })
-            return okObj({ status: "ok", value: disabledState })
+            return okObj({ status: "ok", value: false })
           }
           return undefined
         })
 
         // Guards & AssertionError.message formatting
-        const visAssertion = Expect.visible(Locator.css(".spinner"))
-        assert.isTrue(Expect.isAssertion(visAssertion))
+        assert.isTrue(Expect.isAssertion(Expect.visible(Locator.css(".spinner"))))
         assert.isFalse(Expect.isAssertion(Effect.void))
         assert.isFalse(Expect.isAssertion(null))
 
@@ -633,10 +553,7 @@ describe("ibsen/testing", () => {
         })
         assert.include(errSelOnly.message, "Expect.visible (\".hero\") failed")
 
-        const errNeither = new Expect.AssertionError({
-          assertion: "Expect.url",
-          expected: "URL"
-        })
+        const errNeither = new Expect.AssertionError({ assertion: "Expect.url", expected: "URL" })
         assert.strictEqual(errNeither.message, "Expect.url failed\n  Expected: URL")
 
         yield* Effect.gen(function*() {
@@ -649,9 +566,6 @@ describe("ibsen/testing", () => {
           yield* Expect.visible(Locator.css(".detached")).pipe(Expect.not())
           assert.strictEqual(detachedCalls, 1)
 
-          // Double negation restores positive semantics
-          yield* Expect.not(Expect.not(Expect.visible(Locator.css(".always"))))
-
           // Option merging: inner timeout preserved unless outer overrides
           const innerTimeoutFiber = yield* Expect.visible(Locator.css(".always"), { timeout: "100 millis" }).pipe(
             Expect.not(),
@@ -659,8 +573,7 @@ describe("ibsen/testing", () => {
             Effect.forkChild
           )
           yield* TestClock.adjust("110 millis")
-          const innerTimeoutErr = expectAssertionError(yield* Fiber.join(innerTimeoutFiber))
-          assert.strictEqual(innerTimeoutErr.duration, "100ms")
+          assert.strictEqual(expectAssertionError(yield* Fiber.join(innerTimeoutFiber)).duration, "100ms")
 
           const overrideTimeoutFiber = yield* Expect.visible(Locator.css(".always"), { timeout: "5 seconds" }).pipe(
             Expect.not({ timeout: "60 millis" }),
@@ -668,11 +581,9 @@ describe("ibsen/testing", () => {
             Effect.forkChild
           )
           yield* TestClock.adjust("70 millis")
-          const overrideTimeoutErr = expectAssertionError(yield* Fiber.join(overrideTimeoutFiber))
-          assert.strictEqual(overrideTimeoutErr.duration, "60ms")
+          assert.strictEqual(expectAssertionError(yield* Fiber.join(overrideTimeoutFiber)).duration, "60ms")
 
-          // Strict element present & mismatched passes under Expect.not; 0 or >1 still fails!
-          disabledState = false
+          // Strict element present & mismatched passes under Expect.not; 0 or >1 still fails
           yield* Expect.not(Expect.disabled(Locator.css(".btn")))
           const missingNotErr = expectAssertionError(
             yield* Expect.not(
@@ -683,149 +594,102 @@ describe("ibsen/testing", () => {
           assert.include(missingNotErr.actual ?? "", "0 matching elements")
 
           const dupNotErr = expectAssertionError(
-            yield* Expect.not(
-              Expect.disabled(Locator.css(".duplicate"), { timeout: "0 millis" })
-            ).pipe(Effect.flip)
+            yield* Expect.not(Expect.disabled(Locator.css(".duplicate"), { timeout: "0 millis" })).pipe(Effect.flip)
           )
           assert.include(dupNotErr.actual ?? "", "strict mode violation")
-
-          // Unregistered custom Assertion fallback path:
-          // - inverts AssertionError -> passes
-          const customFail = Object.defineProperty(
-            Effect.fail(new Expect.AssertionError({ assertion: "custom", expected: "x" })),
-            Expect.AssertionTypeId,
-            { value: Expect.AssertionTypeId, enumerable: false }
-          ) as unknown as Expect.Assertion<never, never>
-          yield* Expect.not(customFail)
-
-          // - inner succeeds -> fails with AssertionError
-          const customPass = Object.defineProperty(
-            Effect.void,
-            Expect.AssertionTypeId,
-            { value: Expect.AssertionTypeId, enumerable: false }
-          ) as unknown as Expect.Assertion<never, never>
-          const customPassErr = expectAssertionError(
-            yield* Expect.not(customPass, { timeout: "0 millis" }).pipe(Effect.flip)
-          )
-          assert.strictEqual(customPassErr.actual, "assertion succeeded")
-
-          // - non-AssertionError (e.g. ClosedError / custom E) is NOT inverted and re-fails immediately!
-          const customNonAssertionErr = Object.defineProperty(
-            Effect.fail("fatal-boom" as const),
-            Expect.AssertionTypeId,
-            { value: Expect.AssertionTypeId, enumerable: false }
-          ) as unknown as Expect.Assertion<"fatal-boom", never>
-          const propagated = yield* Expect.not(customNonAssertionErr, { timeout: "1 second" }).pipe(Effect.flip)
-          assert.strictEqual(propagated, "fatal-boom")
-
-          // Expect.poll: boolean false -> true, throwing callback, undefined passes, data-last, custom label
-          let boolCalls = 0
-          const boolFiber = yield* Effect.sync(() => ++boolCalls).pipe(
-            Expect.poll((n) => n >= 3, { interval: "25 millis", label: "count >= 3" }),
-            Effect.forkChild
-          )
-          yield* TestClock.adjust("25 millis")
-          yield* TestClock.adjust("25 millis")
-          yield* Fiber.join(boolFiber)
-          assert.strictEqual(boolCalls, 3)
-
-          // undefined return passes immediately
-          yield* Expect.poll(Effect.succeed(1), () => undefined)
-
-          // boolean timeout with custom label & explicit timeout overriding Browser.withDefaultTimeout
-          const boolTimeoutFiber = yield* Expect.poll(
-            Effect.succeed(0),
-            (n) => n > 0,
-            { timeout: "80 millis", label: "positive check" }
-          ).pipe(Browser.withDefaultTimeout("10 seconds"), Effect.flip, Effect.forkChild)
-          yield* TestClock.adjust("90 millis")
-          const boolTimeoutErr = yield* Fiber.join(boolTimeoutFiber)
-          assert.isTrue(Expect.isAssertionError(boolTimeoutErr))
-          assert.strictEqual(boolTimeoutErr.assertion, "positive check")
-          assert.strictEqual(boolTimeoutErr.duration, "80ms")
-
-          // Retryable errors: SchemaError, TimeoutError, StrictModeError, transient CDP & BiDi ProtocolError
-          const retryableErrors: Array<unknown> = [
-            Schema.decodeUnknownExit(Schema.Int)("not-an-int").pipe(
-              Exit.match({ onFailure: (c) => Cause.squash(c), onSuccess: () => undefined })
-            ),
-            new BrowserError.BrowserError({
-              reason: new BrowserError.TimeoutError({ operation: "op", duration: "10ms" })
-            }),
-            new BrowserError.BrowserError({
-              reason: new BrowserError.StrictModeError({ selector: ".x", count: 2 })
-            }),
-            new BrowserError.BrowserError({
-              reason: new BrowserError.ProtocolError({
-                method: "Runtime.callFunctionOn",
-                description: "Cannot find context with specified id"
-              })
-            }),
-            new BrowserError.BrowserError({
-              reason: new BrowserError.ProtocolError({
-                method: "script.callFunction",
-                code: "no such frame",
-                description: "Browsing context has been discarded"
-              })
-            })
-          ]
-          let retryIdx = 0
-          const retryFiber = yield* Expect.poll(
-            Effect.suspend(() => {
-              if (retryIdx < retryableErrors.length) {
-                return Effect.fail(retryableErrors[retryIdx++])
-              }
-              return Effect.succeed("recovered")
-            }),
-            (v) => v === "recovered",
-            { interval: "10 millis", timeout: "1 second" }
-          ).pipe(Effect.forkChild)
-          for (let i = 0; i < retryableErrors.length; i++) {
-            yield* TestClock.adjust("10 millis")
-          }
-          yield* Fiber.join(retryFiber)
-          assert.strictEqual(retryIdx, retryableErrors.length)
-
-          // Non-retryable error fails IMMEDIATELY without sleeping or retrying
-          let nonRetryAttempts = 0
-          const closedErr = new BrowserError.BrowserError({
-            reason: new BrowserError.ClosedError({ target: "page" })
-          })
-          const immediateClosed = yield* Expect.poll(
-            Effect.suspend(() => {
-              nonRetryAttempts++
-              return Effect.fail(closedErr)
-            }),
-            () => true,
-            { timeout: "5 seconds" }
-          ).pipe(Effect.flip)
-          assert.strictEqual(immediateClosed, closedErr)
-          assert.strictEqual(nonRetryAttempts, 1)
-
-          // timeout: "0 millis" runs exactly once without sleeping
-          let zeroAttempts = 0
-          const zeroErr = yield* Expect.poll(
-            Effect.sync(() => ++zeroAttempts),
-            () => false,
-            { timeout: "0 millis" }
-          ).pipe(Effect.flip)
-          assert.isTrue(Expect.isAssertionError(zeroErr))
-          assert.strictEqual(zeroAttempts, 1)
-          assert.strictEqual(zeroErr.duration, "0")
-
-          // timeout: Duration.infinity polls indefinitely until match
-          let infAttempts = 0
-          const infFiber = yield* Expect.poll(
-            Effect.sync(() => ++infAttempts),
-            (n) => n === 4,
-            { timeout: Duration.infinity, interval: "20 millis" }
-          ).pipe(Effect.forkChild)
-          yield* TestClock.adjust("20 millis")
-          yield* TestClock.adjust("20 millis")
-          yield* TestClock.adjust("20 millis")
-          yield* Fiber.join(infFiber)
-          assert.strictEqual(infAttempts, 4)
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("handles Expect.poll query retryability, non-retryable fail-fast, and timeout boundaries (0ms, override, infinity)", () =>
+      Effect.gen(function*() {
+        // boolean timeout with custom label & explicit timeout overriding Browser.withDefaultTimeout
+        const boolTimeoutFiber = yield* Expect.poll(
+          Effect.succeed(0),
+          (n) => n > 0,
+          { timeout: "80 millis", label: "positive check" }
+        ).pipe(Browser.withDefaultTimeout("10 seconds"), Effect.flip, Effect.forkChild)
+        yield* TestClock.adjust("90 millis")
+        const boolTimeoutErr = yield* Fiber.join(boolTimeoutFiber)
+        assert.isTrue(Expect.isAssertionError(boolTimeoutErr))
+        assert.strictEqual(boolTimeoutErr.assertion, "positive check")
+        assert.strictEqual(boolTimeoutErr.duration, "80ms")
+
+        // Retryable errors in query: SchemaError, TimeoutError, StrictModeError, transient CDP & BiDi ProtocolError
+        const retryableErrors: Array<unknown> = [
+          Schema.decodeUnknownExit(Schema.Int)("not-an-int").pipe(
+            Exit.match({ onFailure: (c) => Cause.squash(c), onSuccess: () => undefined })
+          ),
+          new BrowserError.BrowserError({
+            reason: new BrowserError.TimeoutError({ operation: "op", duration: "10ms" })
+          }),
+          new BrowserError.BrowserError({
+            reason: new BrowserError.StrictModeError({ selector: ".x", count: 2 })
+          }),
+          new BrowserError.BrowserError({
+            reason: new BrowserError.ProtocolError({
+              method: "Runtime.callFunctionOn",
+              description: "Cannot find context with specified id"
+            })
+          }),
+          new BrowserError.BrowserError({
+            reason: new BrowserError.ProtocolError({
+              method: "script.callFunction",
+              code: "no such frame",
+              description: "Browsing context has been discarded"
+            })
+          })
+        ]
+        let retryIdx = 0
+        const retryFiber = yield* Expect.poll(
+          Effect.suspend(() =>
+            retryIdx < retryableErrors.length ? Effect.fail(retryableErrors[retryIdx++]) : Effect.succeed("recovered")
+          ),
+          (v) => v === "recovered",
+          { interval: "10 millis", timeout: "1 second" }
+        ).pipe(Effect.forkChild)
+        for (let i = 0; i < retryableErrors.length; i++) {
+          yield* TestClock.adjust("10 millis")
+        }
+        yield* Fiber.join(retryFiber)
+        assert.strictEqual(retryIdx, retryableErrors.length)
+
+        // Non-retryable query error fails immediately without retrying
+        let nonRetryAttempts = 0
+        const closedErr = new BrowserError.BrowserError({ reason: new BrowserError.ClosedError({ target: "page" }) })
+        const immediateClosed = yield* Expect.poll(
+          Effect.suspend(() => {
+            nonRetryAttempts++
+            return Effect.fail(closedErr)
+          }),
+          () => true,
+          { timeout: "5 seconds" }
+        ).pipe(Effect.flip)
+        assert.strictEqual(immediateClosed, closedErr)
+        assert.strictEqual(nonRetryAttempts, 1)
+
+        // timeout: "0 millis" runs exactly once without sleeping
+        let zeroAttempts = 0
+        const zeroErr = yield* Expect.poll(
+          Effect.sync(() => ++zeroAttempts),
+          () => false,
+          { timeout: "0 millis" }
+        ).pipe(Effect.flip)
+        assert.isTrue(Expect.isAssertionError(zeroErr))
+        assert.strictEqual(zeroAttempts, 1)
+        assert.strictEqual(zeroErr.duration, "0")
+
+        // timeout: Duration.infinity polls indefinitely until match
+        let infAttempts = 0
+        const infFiber = yield* Expect.poll(
+          Effect.sync(() => ++infAttempts),
+          (n) => n === 4,
+          { timeout: Duration.infinity, interval: "20 millis" }
+        ).pipe(Effect.forkChild)
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(infFiber)
+        assert.strictEqual(infAttempts, 4)
       }))
   })
 
@@ -1342,39 +1206,20 @@ describe("ibsen/testing", () => {
   })
 
   describe("Dialogs", () => {
-    it.effect("covers play.dialogs.expect (overloads, effectful handler/check, FIFO, mismatches, thrown handler), expectAllConsumed, during, and dialogs fallback", () =>
+    it.effect("matches queued play.dialogs.expect entries FIFO, handles mismatches/throws without deadlock, and reports unconsumed expectations", () =>
       Effect.gen(function*() {
-        const decisions: Array<Record<string, unknown>> = []
-        const mock = yield* makeMockBrowser((cmd) => {
-          if (cmd.method === "Page.handleJavaScriptDialog") {
-            decisions.push(cmd.params ?? {})
-            return { result: {} }
-          }
-          return undefined
-        })
+        const mock = yield* makeCdpDialogMock()
+        const { decisions } = mock
 
         yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          const sessionId = mock.sessionForTarget(pageId)
+          const fireDialog = mock.makeFireDialog(mock.sessionForTarget(yield* Page.id))
 
-          const fireDialog = (
-            type: "alert" | "confirm" | "prompt",
-            message: string,
-            defaultPrompt = ""
-          ) =>
-            Effect.sync(() => {
-              mock.pushEvent(
-                "Page.javascriptDialogOpening",
-                { url: "https://app.test", message, type, defaultPrompt },
-                sessionId
-              )
-            }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
-
-          // 1. FIFO, options-object (with/without match), dynamic/effectful handler & check
+          // FIFO, options-object (action-only without/with check, whitespace string & RegExp match), dynamic/effectful handler & check
           const seenMessages: Array<string> = []
           yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
+              yield* play.dialogs.expect({ action: Dialogs.accept() })
               yield* play.dialogs.expect({
                 action: Dialogs.accept(),
                 check: (d) => {
@@ -1389,8 +1234,11 @@ describe("ibsen/testing", () => {
                     seenMessages.push(`effectful:${pol}:${d.message}`)
                   })
               })
+              yield* play.dialogs.expect({ match: { message: /done/i }, action: Dialogs.dismiss })
+              yield* play.run(fireDialog("alert", "Notice"), "trigger 0")
               yield* play.run(fireDialog("alert", "First"), "trigger 1")
               yield* play.run(fireDialog("prompt", "Enter code", "init"), "trigger 2")
+              yield* play.run(fireDialog("alert", "All Done"), "trigger 3")
               yield* play.dialogs.expectAllConsumed()
             })
           ).pipe(Effect.provideService(DialogPolicy, "POL"))
@@ -1398,9 +1246,11 @@ describe("ibsen/testing", () => {
           assert.deepStrictEqual(seenMessages, ["action-only:First", "effectful:POL:Enter code"])
           assert.strictEqual(decisions[0].accept, true)
           assert.strictEqual(decisions[1].accept, true)
-          assert.strictEqual(decisions[1].promptText, "POL:init")
+          assert.strictEqual(decisions[2].accept, true)
+          assert.strictEqual(decisions[2].promptText, "POL:init")
+          assert.strictEqual(decisions[3].accept, false)
 
-          // 2. Mismatches (type, message, defaultValue, check, thrown action) still answer dialog without deadlock
+          // Mismatches (type, defaultValue, thrown action, multiple) still answer dialog without deadlock
           decisions.length = 0
           const typeMismatchErr = yield* Effect.scoped(
             Effect.gen(function*() {
@@ -1429,7 +1279,6 @@ describe("ibsen/testing", () => {
           assert.include(defaultValErr.message, "defaultValue")
           assert.strictEqual(decisions.length, 1)
 
-          // Thrown action handler still dismisses dialog (no deadlock!) and fails step
           decisions.length = 0
           const thrownHandlerErr = yield* Effect.scoped(
             Effect.gen(function*() {
@@ -1448,7 +1297,6 @@ describe("ibsen/testing", () => {
           assert.strictEqual(decisions.length, 1)
           assert.strictEqual(decisions[0].accept, false)
 
-          // Multiple mismatches inside one step reported together
           decisions.length = 0
           const multiMismatchErr = yield* Effect.scoped(
             Effect.gen(function*() {
@@ -1465,7 +1313,7 @@ describe("ibsen/testing", () => {
           assert.include(multiMismatchErr.message, "1. expected dialog type")
           assert.include(multiMismatchErr.message, "2. expected dialog message")
 
-          // 3. Unconsumed expectations fail at expectAllConsumed AND at scope close (end-of-scope defect)
+          // Unconsumed expectations fail at expectAllConsumed AND at scope close (end-of-scope defect)
           const unconsumedErr = yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
@@ -1475,6 +1323,7 @@ describe("ibsen/testing", () => {
           ).pipe(Effect.flip)
           assert.isTrue(Play.isPlayError(unconsumedErr))
           assert.strictEqual(unconsumedErr.stepLabel, "Dialogs.expectAllConsumed()")
+          assert.strictEqual(expectAssertionError(unconsumedErr.cause).assertion, "Dialogs.expectAllConsumed")
           assert.include(unconsumedErr.message, "1 unconsumed")
 
           const unconsumedEndExit = yield* Effect.exit(
@@ -1494,9 +1343,17 @@ describe("ibsen/testing", () => {
               assert.include(squashed.message, "1 unconsumed")
             }
           }
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
 
-          // 4. Standalone Dialogs.during: returning A, missing dialog, mismatch, thrown handler
-          decisions.length = 0
+    it.effect("supports standalone Dialogs.during, global RegExp preservation, effectful check failures, and fallback modes", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeCdpDialogMock()
+        const { decisions } = mock
+
+        yield* Effect.gen(function*() {
+          const fireDialog = mock.makeFireDialog(mock.sessionForTarget(yield* Page.id))
+
           const standaloneRes = yield* Dialogs.during(
             fireDialog("prompt", "Name?", "def").pipe(Effect.as(42)),
             {
@@ -1582,7 +1439,7 @@ describe("ibsen/testing", () => {
           assert.strictEqual(decisions.length, 1)
           assert.strictEqual(decisions[0].accept, true)
 
-          // 5. dialogs: "accept" | "dismiss" | handler + precedence over fallback
+          // dialogs: "accept" | "dismiss" | handler + precedence over fallback
           decisions.length = 0
           yield* Effect.scoped(
             Effect.gen(function*() {
@@ -1868,49 +1725,15 @@ describe("ibsen/testing", () => {
               return undefined
             }
             return {
-              result: {
-                frameTree: {
-                  frame: {
-                    id: "frame-main",
-                    loaderId: "l-main",
-                    url: "https://app.test/main",
-                    domainAndRegistry: "",
-                    securityOrigin: "https://app.test",
-                    mimeType: "text/html",
-                    secureContextType: "Secure",
-                    crossOriginIsolatedContextType: "NotIsolated",
-                    gatedAPIFeatures: []
-                  },
+              result: makeCdpFrameTree(
+                { id: "frame-main", loaderId: "l-main", url: "https://app.test/main" },
+                [{
+                  frame: { id: "frame-outer", parentId: "frame-main", loaderId: "l-outer", url: "https://app.test/outer" },
                   childFrames: [{
-                    frame: {
-                      id: "frame-outer",
-                      parentId: "frame-main",
-                      loaderId: "l-outer",
-                      url: "https://app.test/outer",
-                      domainAndRegistry: "",
-                      securityOrigin: "https://app.test",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    },
-                    childFrames: [{
-                      frame: {
-                        id: "frame-inner",
-                        parentId: "frame-outer",
-                        loaderId: "l-inner",
-                        url: "https://app.test/inner",
-                        domainAndRegistry: "",
-                        securityOrigin: "https://app.test",
-                        mimeType: "text/html",
-                        secureContextType: "Secure",
-                        crossOriginIsolatedContextType: "NotIsolated",
-                        gatedAPIFeatures: []
-                      }
-                    }]
+                    frame: { id: "frame-inner", parentId: "frame-outer", loaderId: "l-inner", url: "https://app.test/inner" }
                   }]
-                }
-              }
+                }]
+              )
             }
           }
           if (cmd.method === "Runtime.callFunctionOn") {
@@ -2226,62 +2049,33 @@ describe("ibsen/testing", () => {
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
 
-    it.effect("covers Expect.poll, error assertions, failOnConsoleError, onFailure, call-site stacks, TestClock durations, and interruption", () =>
+    it.effect("polls Page.evaluate (plain, Schema, Expect.not, bad schema) and supports click string shorthand", () =>
       Effect.gen(function*() {
         let pollEvalCalls = 0
-        const abortedIds: Array<string> = []
-        const continuedIds: Array<string> = []
         const clickedSelectors: Array<string> = []
-
         const mock = yield* makeMockBrowser((cmd) => {
-          if (cmd.method === "Fetch.failRequest") {
-            abortedIds.push(String(cmd.params?.requestId))
-            return { result: {} }
+          if (cmd.method !== "Runtime.callFunctionOn") return undefined
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          const args = (cmd.params?.arguments as Array<{ value?: any }>) ?? []
+          if (decl.includes("point: { x, y }")) {
+            clickedSelectors.push(JSON.stringify(args[0]?.value ?? {}))
+            return okObj({ status: "ok", point: { x: 10, y: 10 } })
           }
-          if (cmd.method === "Fetch.continueRequest") {
-            continuedIds.push(String(cmd.params?.requestId))
-            return { result: {} }
+          if (decl.includes("plain-poll")) {
+            pollEvalCalls++
+            return okObj({ n: pollEvalCalls, tag: args[0]?.value })
           }
-          if (cmd.method === "Runtime.callFunctionOn") {
-            const decl = String(cmd.params?.functionDeclaration ?? "")
-            const args = (cmd.params?.arguments as Array<{ value?: any }>) ?? []
-            if (decl.includes("point: { x, y }")) {
-              clickedSelectors.push(JSON.stringify(args[0]?.value ?? {}))
-              return okObj({ status: "ok", point: { x: 10, y: 10 } })
-            }
-            if (decl.includes("plain-poll")) {
-              pollEvalCalls++
-              return okObj({ n: pollEvalCalls, tag: args[0]?.value })
-            }
-            if (decl.includes("schema-poll")) {
-              return okObj({ count: 3, status: String(args[0]?.value ?? "ok") })
-            }
-            if (decl.includes("bad-schema")) {
-              return okObj({ count: "not-an-int", status: "bad" })
-            }
-            if (decl.includes("isContentEditable")) {
-              return okObj({ status: "ok" })
-            }
-            if (decl.includes("return resolve(document, spec).length;")) {
-              return okNum(0)
-            }
-          }
+          if (decl.includes("schema-poll")) return okObj({ count: 3, status: String(args[0]?.value ?? "ok") })
+          if (decl.includes("bad-schema")) return okObj({ count: "not-an-int", status: "bad" })
           return undefined
         })
 
         yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          const sessionId = mock.sessionForTarget(pageId)
-
-          // 1. Standalone Expect.poll + Page.evaluate
           const plainPollFiber = yield* Page.evaluate(
             (prefix: string) => ({ n: 0, tag: `${prefix}:plain-poll` }),
             "P"
           ).pipe(
-            Expect.poll(
-              (res) => res.n >= 2 && res.tag === "P",
-              { label: "plain-poll", interval: "25 millis" }
-            ),
+            Expect.poll((res) => res.n >= 2 && res.tag === "P", { label: "plain-poll", interval: "25 millis" }),
             Effect.forkChild
           )
           yield* TestClock.adjust("25 millis")
@@ -2307,29 +2101,32 @@ describe("ibsen/testing", () => {
             ).pipe(Expect.poll((board) => board.count === 99))
           )
 
-          const badSchemaPollFiber = yield* Page.evaluate(
-            BoardSchema,
-            () => ({ bad: "bad-schema" })
-          ).pipe(
+          const badSchemaPollFiber = yield* Page.evaluate(BoardSchema, () => ({ bad: "bad-schema" })).pipe(
             Expect.poll(() => true, { timeout: "50 millis" }),
             Effect.flip,
             Effect.forkChild
           )
           yield* TestClock.adjust("60 millis")
-          const badSchemaErr = yield* Fiber.join(badSchemaPollFiber)
-          assert.isTrue(Expect.isAssertionError(badSchemaErr))
+          assert.isTrue(Expect.isAssertionError(yield* Fiber.join(badSchemaPollFiber)))
 
-          // 2. click("Save") string shorthand resolves via Locator.text("Save")
-          yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make()
-              yield* play.click("Save")
-            })
-          )
+          yield* Effect.scoped(Effect.flatMap(Play.make(), (play) => play.click("Save")))
           assert.strictEqual(clickedSelectors.length, 1)
           assert.include(clickedSelectors[0], "Save")
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
 
-          // 3. expect.noConsoleErrors ignores log/warn, fails on console.error; expect.noPageErrors fails on pageError
+    it.effect("asserts noConsoleErrors and noPageErrors and races failOnConsoleError immediately", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeMockBrowser((cmd) =>
+          cmd.method === "Runtime.callFunctionOn" &&
+            String(cmd.params?.functionDeclaration ?? "").includes("return resolve(document, spec).length;")
+            ? okNum(0)
+            : undefined
+        )
+
+        yield* Effect.gen(function*() {
+          const sessionId = mock.sessionForTarget(yield* Page.id)
+
           const consoleErr = yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
@@ -2347,12 +2144,7 @@ describe("ibsen/testing", () => {
                   )
                   mock.pushEvent(
                     "Runtime.consoleAPICalled",
-                    {
-                      type: "error",
-                      args: [{ type: "string", value: "fatal console err" }],
-                      executionContextId: 1,
-                      timestamp: 1
-                    },
+                    { type: "error", args: [{ type: "string", value: "fatal console err" }], executionContextId: 1, timestamp: 1 },
                     sessionId
                   )
                 }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
@@ -2366,7 +2158,6 @@ describe("ibsen/testing", () => {
           assert.include(consoleErr.message, "Console errors:")
           assert.include(consoleErr.stack ?? "", "Testing.test.ts")
 
-          // failOnConsoleError: true races active steps immediately
           const consoleRaceReady = yield* Deferred.make<void>()
           const consoleRaceFiber = yield* Effect.scoped(
             Effect.gen(function*() {
@@ -2379,12 +2170,7 @@ describe("ibsen/testing", () => {
           yield* Effect.yieldNow
           mock.pushEvent(
             "Runtime.consoleAPICalled",
-            {
-              type: "error",
-              args: [{ type: "string", value: "instant console crash" }],
-              executionContextId: 1,
-              timestamp: 1
-            },
+            { type: "error", args: [{ type: "string", value: "instant console crash" }], executionContextId: 1, timestamp: 1 },
             sessionId
           )
           const consoleRaceErr = yield* Fiber.join(consoleRaceFiber)
@@ -2418,11 +2204,35 @@ describe("ibsen/testing", () => {
           ).pipe(Effect.flip)
           assert.isTrue(Play.isPlayError(pageErrFail))
           assert.strictEqual(pageErrFail.pageErrors.length, 1)
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
 
-          // 4. onFailure gets Page | Frame + custom R, multiple hooks run in order, failing hook swallowed;
-          //    also verifies TestClock durations, unlabeled <effect>, automatic redaction & deduplication,
-          //    and nested PlayError not double-wrapped
-          const hookLog: Array<string> = []
+    it.effect("runs ordered onFailure hooks with Page/Frame/R, formats redacted TestClock transcripts, avoids double-wrapping, and propagates interruption cleanly", () =>
+      Effect.gen(function*() {
+        const abortedIds: Array<string> = []
+        const continuedIds: Array<string> = []
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Fetch.failRequest") {
+            abortedIds.push(String(cmd.params?.requestId))
+            return { result: {} }
+          }
+          if (cmd.method === "Fetch.continueRequest") {
+            continuedIds.push(String(cmd.params?.requestId))
+            return { result: {} }
+          }
+          if (
+            cmd.method === "Runtime.callFunctionOn" &&
+            String(cmd.params?.functionDeclaration ?? "").includes("isContentEditable")
+          ) {
+            return okObj({ status: "ok" })
+          }
+          return undefined
+        })
+
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+
           const nestedErr = yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
@@ -2434,8 +2244,7 @@ describe("ibsen/testing", () => {
           assert.isFalse(Play.isPlayError(nestedErr.cause))
           assert.strictEqual(nestedErr.stepLabel, "inner-boom")
 
-          // Verify TestClock duration, transcript formatting, call-site stack, and end-check skipped on primary failure
-          hookLog.length = 0
+          const hookLog: Array<string> = []
           const timedFiber = yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
@@ -2448,12 +2257,8 @@ describe("ibsen/testing", () => {
                   return yield* Effect.die("hook1-defect-swallowed")
                 })
               )
-              yield* play.onFailure(() =>
-                Effect.sync(() => {
-                  hookLog.push("hook2:ran")
-                })
-              )
-              // Queue an unconsumed dialog to verify end-check does NOT run & mask the primary failure!
+              yield* play.onFailure(() => Effect.sync(() => { hookLog.push("hook2:ran") }))
+              // Queue an unconsumed dialog to verify end-check does NOT mask the primary failure
               yield* play.dialogs.expect({ match: { type: "alert", message: "never" }, action: Dialogs.dismiss })
               yield* play.run(Effect.sleep("150 millis"))
               yield* play.run(
@@ -2468,11 +2273,7 @@ describe("ibsen/testing", () => {
               )
               return yield* play.run(Effect.die("unexpected-defect"), "die-step")
             })
-          ).pipe(
-            Effect.provideService(ApiToken, "tok-fail"),
-            Effect.flip,
-            Effect.forkChild
-          )
+          ).pipe(Effect.provideService(ApiToken, "tok-fail"), Effect.flip, Effect.forkChild)
           yield* TestClock.adjust("150 millis")
           const timedErr = yield* Fiber.join(timedFiber)
           assert.isTrue(Play.isPlayError(timedErr))
@@ -2489,8 +2290,7 @@ describe("ibsen/testing", () => {
           assert.include(timedErr.stack ?? "", "Testing.test.ts")
           assert.deepStrictEqual(hookLog, ["hook1:true:tok-fail:die-step", "hook2:ran"])
 
-          // 5. Pure fiber interruption propagates unwrapped (Cause.hasInterruptsOnly) while aborting held requests
-          //    and NOT invoking onFailure hooks
+          // Pure fiber interruption propagates unwrapped while aborting held requests without invoking onFailure
           let interruptHookRan = false
           const HeldReq = Network.define("HeldReq", { method: "POST", url: "**/api/hang" })
           const ready = yield* Deferred.make<void>()
@@ -2498,10 +2298,7 @@ describe("ibsen/testing", () => {
             Effect.gen(function*() {
               const play = yield* Play.make({
                 hold: [HeldReq],
-                onFailure: () =>
-                  Effect.sync(() => {
-                    interruptHookRan = true
-                  })
+                onFailure: () => Effect.sync(() => { interruptHookRan = true })
               })
               yield* play.run(
                 Effect.sync(() => {
@@ -2526,9 +2323,7 @@ describe("ibsen/testing", () => {
           yield* Deferred.await(ready)
           yield* Fiber.interrupt(interruptFiber)
           const exit = yield* Fiber.await(interruptFiber)
-          if (!Exit.isFailure(exit)) {
-            return assert.fail("expected interrupted failure exit")
-          }
+          if (!Exit.isFailure(exit)) return assert.fail("expected interrupted failure exit")
           assert.isTrue(Cause.hasInterruptsOnly(exit.cause))
           assert.isFalse(interruptHookRan)
           assert.deepStrictEqual(abortedIds, ["int-req-1"])
@@ -3414,363 +3209,285 @@ describe("ibsen/testing", () => {
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
 
-    it.effect("snapshots pendingRequests, pageErrors, and consoleErrors in onFailure FailureContext before releaseAll", () =>
-      Effect.gen(function*() {
-        let failCreateTarget = false
-        let emitNoiseOnRelease = false
+    describe("onFailure FailureContext snapshots before releaseAll", () => {
+      const SaveReq = Network.define("SaveReq", { method: "POST", url: "**/api/save*" })
+      const expectSingleContext = (ctxs: ReadonlyArray<Play.FailureContext>): Play.FailureContext => {
+        assert.strictEqual(ctxs.length, 1)
+        return ctxs[0]
+      }
+      const makeSnapshotMock = (options?: {
+        readonly failExtraTargets?: boolean
+        readonly emitNoiseOnRelease?: boolean
+      }) => {
         let nextExceptionId = 1
+        let createdTargets = 0
+        const pushPageErr = (
+          pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void,
+          sessionId: string | undefined,
+          description: string,
+          timestamp = 1
+        ) =>
+          pushEvent(
+            "Runtime.exceptionThrown",
+            {
+              timestamp,
+              exceptionDetails: {
+                exceptionId: nextExceptionId++,
+                text: "Uncaught",
+                lineNumber: 1,
+                columnNumber: 1,
+                exception: { type: "object", description }
+              }
+            },
+            sessionId
+          )
+        const pushConsoleErr = (
+          pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void,
+          sessionId: string | undefined,
+          value: string,
+          timestamp = 1
+        ) =>
+          pushEvent(
+            "Runtime.consoleAPICalled",
+            { type: "error", args: [{ type: "string", value }], executionContextId: 1, timestamp },
+            sessionId
+          )
 
-        const mock = yield* makeMockBrowser((cmd, pushEvent) => {
+        return makeMockBrowser((cmd, pushEvent) => {
           if (cmd.method === "Fetch.failRequest") {
-            if (emitNoiseOnRelease) {
-              pushEvent(
-                "Runtime.exceptionThrown",
-                {
-                  timestamp: 2,
-                  exceptionDetails: {
-                    exceptionId: nextExceptionId++,
-                    text: "Uncaught",
-                    lineNumber: 1,
-                    columnNumber: 1,
-                    exception: { type: "object", description: "TypeError: post-release page noise" }
-                  }
-                },
-                cmd.sessionId
-              )
-              pushEvent(
-                "Runtime.consoleAPICalled",
-                {
-                  type: "error",
-                  args: [{ type: "string", value: "post-release console noise" }],
-                  executionContextId: 1,
-                  timestamp: 2
-                },
-                cmd.sessionId
-              )
+            if (options?.emitNoiseOnRelease) {
+              pushPageErr(pushEvent, cmd.sessionId, "TypeError: post-release page noise", 2)
+              pushConsoleErr(pushEvent, cmd.sessionId, "post-release console noise", 2)
             }
             return { result: {} }
           }
-          if (cmd.method === "Target.createTarget" && failCreateTarget) {
+          if (cmd.method === "Target.createTarget" && options?.failExtraTargets && createdTargets++ > 0) {
             return { error: { code: -32000, message: "tab-open-failed" } }
           }
           if (cmd.method === "Page.navigate" && cmd.params?.url === "https://app.test/setup-fail") {
-            queueMicrotask(() => {
-              pushEvent(
-                "Runtime.exceptionThrown",
-                {
-                  timestamp: 1,
-                  exceptionDetails: {
-                    exceptionId: nextExceptionId++,
-                    text: "Uncaught",
-                    lineNumber: 1,
-                    columnNumber: 1,
-                    exception: { type: "object", description: "TypeError: setup page boom" }
-                  }
-                },
-                cmd.sessionId
-              )
-            })
+            queueMicrotask(() => pushPageErr(pushEvent, cmd.sessionId, "TypeError: setup page boom"))
             return { result: { frameId: String(cmd.params?.frameId ?? "target-1"), loaderId: "setup-loader" } }
           }
           return undefined
-        })
-
-        const SaveReq = Network.define("SaveReq", { method: "POST", url: "**/api/save*" })
-
-        yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          const sessionId = mock.sessionForTarget(pageId)
-
-          const seedDiagnostics = Effect.fnUntraced(function*(
-            play: Play.Play,
-            requestId: string,
-            url: string,
-            pageErr: string,
-            consoleErr: string
-          ) {
-            mock.pushEvent(
-              "Fetch.requestPaused",
-              {
-                requestId,
-                request: { url, method: "POST", headers: {} },
-                frameId: pageId,
-                resourceType: "Fetch"
-              },
-              sessionId
-            )
-            mock.pushEvent(
-              "Runtime.exceptionThrown",
-              {
-                timestamp: 1,
-                exceptionDetails: {
-                  exceptionId: nextExceptionId++,
-                  text: "Uncaught",
-                  lineNumber: 1,
-                  columnNumber: 1,
-                  exception: { type: "object", description: pageErr }
-                }
-              },
-              sessionId
-            )
-            mock.pushEvent(
-              "Runtime.consoleAPICalled",
-              {
-                type: "error",
-                args: [{ type: "string", value: consoleErr }],
-                executionContextId: 1,
-                timestamp: 1
-              },
-              sessionId
-            )
-            yield* play.network.expect(SaveReq)
-            yield* Effect.yieldNow
-            yield* Effect.yieldNow
-            assert.strictEqual(play.pageErrors.length, 1)
-            assert.strictEqual(play.consoleErrors.length, 1)
-          })
-
-          const expectSingleContext = (ctxs: ReadonlyArray<Play.FailureContext>): Play.FailureContext => {
-            assert.strictEqual(ctxs.length, 1)
-            return ctxs[0]
-          }
-
-          // 1. Step failure (failStep)
-          const stepContexts: Array<Play.FailureContext> = []
-          let stepPendingInHook = -1
-          const stepErr = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  stepContexts.push(ctx)
-                  stepPendingInHook = play.network.pending.length
-                })
+        }).pipe(
+          Effect.map((mock) => ({
+            ...mock,
+            seed: Effect.fnUntraced(function*(
+              play: Play.Play,
+              tag: string,
+              pageId: string,
+              sessionId: string | undefined
+            ) {
+              mock.pushEvent(
+                "Fetch.requestPaused",
+                {
+                  requestId: `req-${tag}`,
+                  request: { url: `https://app.test/api/save-${tag}`, method: "POST", headers: {} },
+                  frameId: pageId,
+                  resourceType: "Fetch"
+                },
+                sessionId
               )
-              yield* seedDiagnostics(
-                play,
-                "req-step",
-                "https://app.test/api/save-step",
-                "TypeError: step page boom",
-                "step console boom"
-              )
-              return yield* play.run(Effect.fail("step-failed"), "boom")
+              pushPageErr(mock.pushEvent, sessionId, `TypeError: ${tag} page boom`)
+              pushConsoleErr(mock.pushEvent, sessionId, `${tag} console boom`)
+              yield* play.network.expect(SaveReq)
+              yield* Effect.yieldNow
+              yield* Effect.yieldNow
+              assert.strictEqual(play.pageErrors.length, 1)
+              assert.strictEqual(play.consoleErrors.length, 1)
             })
-          ).pipe(Effect.flip)
+          }))
+        )
+      }
 
-          assert.isTrue(Play.isPlayError(stepErr))
-          assert.strictEqual(stepPendingInHook, 0)
-          const stepCtx = expectSingleContext(stepContexts)
-          assert.strictEqual(stepCtx.stepLabel, "boom")
-          assert.strictEqual(stepCtx.error, "step-failed")
-          assert.deepStrictEqual(stepCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-step)"])
-          assert.deepStrictEqual(stepCtx.pageErrors, ["TypeError: step page boom"])
-          assert.deepStrictEqual(stepCtx.consoleErrors, ["step console boom"])
-          assert.deepStrictEqual(stepCtx.pendingRequests, stepErr.pendingRequests)
-          assert.deepStrictEqual(stepCtx.pageErrors, stepErr.pageErrors)
-          assert.deepStrictEqual(stepCtx.consoleErrors, stepErr.consoleErrors)
+      const assertSnapshot = (ctx: Play.FailureContext, tag: string, err?: Play.PlayError) => {
+        assert.deepStrictEqual(ctx.pendingRequests, [`SaveReq (POST https://app.test/api/save-${tag})`])
+        assert.deepStrictEqual(ctx.pageErrors, [`TypeError: ${tag} page boom`])
+        assert.deepStrictEqual(ctx.consoleErrors, [`${tag} console boom`])
+        if (err !== undefined) {
+          assert.deepStrictEqual(ctx.pendingRequests, err.pendingRequests)
+          assert.deepStrictEqual(ctx.pageErrors, err.pageErrors)
+          assert.deepStrictEqual(ctx.consoleErrors, err.consoleErrors)
+        }
+      }
 
-          // 2. End-of-scope check failure (checkEndOfPlay -> buildEndFailure)
-          const endContexts: Array<Play.FailureContext> = []
-          let endPendingInHook = -1
-          const endExit = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  endContexts.push(ctx)
-                  endPendingInHook = play.network.pending.length
-                })
-              )
-              yield* seedDiagnostics(
-                play,
-                "req-end",
-                "https://app.test/api/save-end",
-                "TypeError: end page boom",
-                "end console boom"
-              )
+      it.effect("snapshots diagnostics for step failure and end-of-scope check failure", () =>
+        Effect.gen(function*() {
+          const mock = yield* makeSnapshotMock()
+          yield* Effect.gen(function*() {
+            const pageId = yield* Page.id
+            const sessionId = mock.sessionForTarget(pageId)
+
+            const stepContexts: Array<Play.FailureContext> = []
+            let stepPendingInHook = -1
+            const stepErr = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    stepContexts.push(ctx)
+                    stepPendingInHook = play.network.pending.length
+                  })
+                )
+                yield* mock.seed(play, "step", pageId, sessionId)
+                return yield* play.run(Effect.fail("step-failed"), "boom")
+              })
+            ).pipe(Effect.flip)
+            assert.isTrue(Play.isPlayError(stepErr))
+            assert.strictEqual(stepPendingInHook, 0)
+            const stepCtx = expectSingleContext(stepContexts)
+            assert.strictEqual(stepCtx.stepLabel, "boom")
+            assert.strictEqual(stepCtx.error, "step-failed")
+            assertSnapshot(stepCtx, "step", stepErr)
+
+            const endContexts: Array<Play.FailureContext> = []
+            let endPendingInHook = -1
+            const endExit = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    endContexts.push(ctx)
+                    endPendingInHook = play.network.pending.length
+                  })
+                )
+                yield* mock.seed(play, "end", pageId, sessionId)
+              })
+            ).pipe(Effect.exit)
+            if (!Exit.isFailure(endExit)) return assert.fail("expected end-of-scope check failure")
+            const endErr = Cause.squash(endExit.cause)
+            if (!Play.isPlayError(endErr)) return assert.fail(`expected PlayError, received: ${String(endErr)}`)
+            assert.strictEqual(endPendingInHook, 0)
+            const endCtx = expectSingleContext(endContexts)
+            assert.strictEqual(endCtx.stepLabel, "play end-check (network)")
+            assertSnapshot(endCtx, "end", endErr)
+          }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+        }))
+
+      it.effect("snapshots diagnostics before releaseAll on raw test-body Effect.fail, thrown defect, and manual PlayError", () =>
+        Effect.gen(function*() {
+          const mock = yield* makeSnapshotMock({ emitNoiseOnRelease: true })
+          yield* Effect.gen(function*() {
+            const pageId = yield* Page.id
+            const sessionId = mock.sessionForTarget(pageId)
+
+            const bodyContexts: Array<Play.FailureContext> = []
+            let bodyPendingInHook = -1
+            const bodyErr = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    bodyContexts.push(ctx)
+                    bodyPendingInHook = play.network.pending.length
+                  })
+                )
+                yield* mock.seed(play, "body", pageId, sessionId)
+                return yield* Effect.fail("raw-body-error")
+              })
+            ).pipe(Effect.flip)
+            assert.strictEqual(bodyErr, "raw-body-error")
+            assert.strictEqual(bodyPendingInHook, 0)
+            const bodyCtx = expectSingleContext(bodyContexts)
+            assert.strictEqual(bodyCtx.stepLabel, "test body")
+            assert.strictEqual(bodyCtx.error, "raw-body-error")
+            assertSnapshot(bodyCtx, "body")
+
+            const throwContexts: Array<Play.FailureContext> = []
+            let throwPendingInHook = -1
+            const throwExit = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    throwContexts.push(ctx)
+                    throwPendingInHook = play.network.pending.length
+                  })
+                )
+                yield* mock.seed(play, "throw", pageId, sessionId)
+                throw new Error("sync-body-throw")
+              })
+            ).pipe(Effect.exit)
+            assert.isTrue(Exit.isFailure(throwExit))
+            assert.strictEqual(throwPendingInHook, 0)
+            const throwCtx = expectSingleContext(throwContexts)
+            assert.strictEqual(throwCtx.stepLabel, "test body")
+            assert.instanceOf(throwCtx.error, Error)
+            assert.strictEqual((throwCtx.error as Error).message, "sync-body-throw")
+            assertSnapshot(throwCtx, "throw")
+
+            const manualErr = new Play.PlayError({
+              stepIndex: 99,
+              stepLabel: "manual",
+              transcript: [],
+              pendingRequests: [],
+              pageErrors: [],
+              consoleErrors: [],
+              cause: "manual-cause"
             })
-          ).pipe(Effect.exit)
+            const manualContexts: Array<Play.FailureContext> = []
+            const caughtManual = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) => Effect.sync(() => { manualContexts.push(ctx) }))
+                yield* mock.seed(play, "manual", pageId, sessionId)
+                return yield* Effect.fail(manualErr)
+              })
+            ).pipe(Effect.flip)
+            assert.strictEqual(caughtManual, manualErr)
+            const manualCtx = expectSingleContext(manualContexts)
+            assert.strictEqual(manualCtx.stepLabel, "test body")
+            assert.strictEqual(manualCtx.error, manualErr)
+            assertSnapshot(manualCtx, "manual")
+          }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+        }))
 
-          if (!Exit.isFailure(endExit)) {
-            return assert.fail("expected end-of-scope check failure")
-          }
-          const endErr = Cause.squash(endExit.cause)
-          if (!Play.isPlayError(endErr)) {
-            return assert.fail(`expected PlayError, received: ${String(endErr)}`)
-          }
-          assert.strictEqual(endPendingInHook, 0)
-          const endCtx = expectSingleContext(endContexts)
-          assert.strictEqual(endCtx.stepLabel, "play end-check (network)")
-          assert.deepStrictEqual(endCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-end)"])
-          assert.deepStrictEqual(endCtx.pageErrors, ["TypeError: end page boom"])
-          assert.deepStrictEqual(endCtx.consoleErrors, ["end console boom"])
-          assert.deepStrictEqual(endCtx.pendingRequests, endErr.pendingRequests)
-          assert.deepStrictEqual(endCtx.pageErrors, endErr.pageErrors)
-          assert.deepStrictEqual(endCtx.consoleErrors, endErr.consoleErrors)
+      it.effect("snapshots diagnostics for inTab entry failure and Play.make setup failure", () =>
+        Effect.gen(function*() {
+          const mock = yield* makeSnapshotMock({ failExtraTargets: true })
+          yield* Effect.gen(function*() {
+            const pageId = yield* Page.id
+            const sessionId = mock.sessionForTarget(pageId)
 
-          // 3a. Raw non-PlayError test-body failure (Effect.fail) snapshots strictly BEFORE releaseAll
-          emitNoiseOnRelease = true
-          const bodyContexts: Array<Play.FailureContext> = []
-          let bodyPendingInHook = -1
-          const bodyErr = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  bodyContexts.push(ctx)
-                  bodyPendingInHook = play.network.pending.length
-                })
-              )
-              yield* seedDiagnostics(
-                play,
-                "req-body",
-                "https://app.test/api/save-body",
-                "TypeError: body page boom",
-                "body console boom"
-              )
-              return yield* Effect.fail("raw-body-error")
-            })
-          ).pipe(Effect.flip)
-          emitNoiseOnRelease = false
+            const tabContexts: Array<Play.FailureContext> = []
+            let tabPendingInHook = -1
+            const tabErr = yield* Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make({ hold: [SaveReq] })
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    tabContexts.push(ctx)
+                    tabPendingInHook = play.network.pending.length
+                  })
+                )
+                yield* mock.seed(play, "tab", pageId, sessionId)
+                return yield* play.withTabs((tabs) => tabs.inTab("broken", (tab) => tab.run(Effect.void, "never")))
+              })
+            ).pipe(Effect.flip)
+            assert.isTrue(Play.isPlayError(tabErr))
+            assert.strictEqual(tabErr.stepLabel, "withTabs > inTab(\"broken\")")
+            assert.strictEqual(tabPendingInHook, 0)
+            const tabCtx = expectSingleContext(tabContexts)
+            assert.strictEqual(tabCtx.stepLabel, "withTabs > inTab(\"broken\")")
+            assertSnapshot(tabCtx, "tab", tabErr)
 
-          assert.strictEqual(bodyErr, "raw-body-error")
-          assert.strictEqual(bodyPendingInHook, 0)
-          const bodyCtx = expectSingleContext(bodyContexts)
-          assert.strictEqual(bodyCtx.stepLabel, "test body")
-          assert.strictEqual(bodyCtx.error, "raw-body-error")
-          assert.deepStrictEqual(bodyCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-body)"])
-          assert.deepStrictEqual(bodyCtx.pageErrors, ["TypeError: body page boom"])
-          assert.deepStrictEqual(bodyCtx.consoleErrors, ["body console boom"])
-
-          // 3b. Raw test-body thrown Error (defect) snapshots BEFORE releaseAll
-          const throwContexts: Array<Play.FailureContext> = []
-          let throwPendingInHook = -1
-          const throwExit = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  throwContexts.push(ctx)
-                  throwPendingInHook = play.network.pending.length
-                })
-              )
-              yield* seedDiagnostics(
-                play,
-                "req-throw",
-                "https://app.test/api/save-throw",
-                "TypeError: throw page boom",
-                "throw console boom"
-              )
-              throw new Error("sync-body-throw")
-            })
-          ).pipe(Effect.exit)
-
-          assert.isTrue(Exit.isFailure(throwExit))
-          assert.strictEqual(throwPendingInHook, 0)
-          const throwCtx = expectSingleContext(throwContexts)
-          assert.strictEqual(throwCtx.stepLabel, "test body")
-          assert.instanceOf(throwCtx.error, Error)
-          assert.strictEqual((throwCtx.error as Error).message, "sync-body-throw")
-          assert.deepStrictEqual(throwCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-throw)"])
-          assert.deepStrictEqual(throwCtx.pageErrors, ["TypeError: throw page boom"])
-          assert.deepStrictEqual(throwCtx.consoleErrors, ["throw console boom"])
-
-          // 4. inTab entry failure (failEntry in makeTabbedCursor)
-          failCreateTarget = true
-          const tabContexts: Array<Play.FailureContext> = []
-          let tabPendingInHook = -1
-          const tabErr = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  tabContexts.push(ctx)
-                  tabPendingInHook = play.network.pending.length
-                })
-              )
-              yield* seedDiagnostics(
-                play,
-                "req-tab",
-                "https://app.test/api/save-tab",
-                "TypeError: tab page boom",
-                "tab console boom"
-              )
-              return yield* play.withTabs((tabs) => tabs.inTab("broken", (tab) => tab.run(Effect.void, "never")))
-            })
-          ).pipe(Effect.flip)
-          failCreateTarget = false
-
-          assert.isTrue(Play.isPlayError(tabErr))
-          assert.strictEqual(tabErr.stepLabel, "withTabs > inTab(\"broken\")")
-          assert.strictEqual(tabPendingInHook, 0)
-          const tabCtx = expectSingleContext(tabContexts)
-          assert.strictEqual(tabCtx.stepLabel, "withTabs > inTab(\"broken\")")
-          assert.deepStrictEqual(tabCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-tab)"])
-          assert.deepStrictEqual(tabCtx.pageErrors, ["TypeError: tab page boom"])
-          assert.deepStrictEqual(tabCtx.consoleErrors, ["tab console boom"])
-          assert.deepStrictEqual(tabCtx.pendingRequests, tabErr.pendingRequests)
-          assert.deepStrictEqual(tabCtx.pageErrors, tabErr.pageErrors)
-          assert.deepStrictEqual(tabCtx.consoleErrors, tabErr.consoleErrors)
-
-          // 5. Setup failure inside Play.make (cursor.given -> failStep -> lastFailure)
-          const setupContexts: Array<Play.FailureContext> = []
-          const setupErr = yield* Effect.scoped(
-            Play.make({
-              url: "https://app.test/setup-fail",
-              failOnPageError: true,
-              onFailure: (ctx) =>
-                Effect.sync(() => {
-                  setupContexts.push(ctx)
-                })
-            })
-          ).pipe(Effect.flip)
-
-          assert.isTrue(Play.isPlayError(setupErr))
-          const setupCtx = expectSingleContext(setupContexts)
-          assert.strictEqual(setupCtx.stepLabel, setupErr.stepLabel)
-          assert.deepStrictEqual(setupCtx.pageErrors, ["TypeError: setup page boom"])
-          assert.deepStrictEqual(setupCtx.pendingRequests, [])
-          assert.deepStrictEqual(setupCtx.consoleErrors, [])
-
-          // 6. Foreign/manual PlayError preserves this play's pre-release diagnostics in test-body context
-          const manualErr = new Play.PlayError({
-            stepIndex: 99,
-            stepLabel: "manual",
-            transcript: [],
-            pendingRequests: [],
-            pageErrors: [],
-            consoleErrors: [],
-            cause: "manual-cause"
-          })
-          const manualContexts: Array<Play.FailureContext> = []
-          const caughtManual = yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ hold: [SaveReq] })
-              yield* play.onFailure((ctx) =>
-                Effect.sync(() => {
-                  manualContexts.push(ctx)
-                })
-              )
-              yield* seedDiagnostics(
-                play,
-                "req-manual",
-                "https://app.test/api/save-manual",
-                "TypeError: manual page boom",
-                "manual console boom"
-              )
-              return yield* Effect.fail(manualErr)
-            })
-          ).pipe(Effect.flip)
-
-          assert.strictEqual(caughtManual, manualErr)
-          const manualCtx = expectSingleContext(manualContexts)
-          assert.strictEqual(manualCtx.stepLabel, "test body")
-          assert.strictEqual(manualCtx.error, manualErr)
-          assert.deepStrictEqual(manualCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-manual)"])
-          assert.deepStrictEqual(manualCtx.pageErrors, ["TypeError: manual page boom"])
-          assert.deepStrictEqual(manualCtx.consoleErrors, ["manual console boom"])
-        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
-      }))
+            const setupContexts: Array<Play.FailureContext> = []
+            const setupErr = yield* Effect.scoped(
+              Play.make({
+                url: "https://app.test/setup-fail",
+                failOnPageError: true,
+                onFailure: (ctx) => Effect.sync(() => { setupContexts.push(ctx) })
+              })
+            ).pipe(Effect.flip)
+            assert.isTrue(Play.isPlayError(setupErr))
+            const setupCtx = expectSingleContext(setupContexts)
+            assert.strictEqual(setupCtx.stepLabel, setupErr.stepLabel)
+            assert.deepStrictEqual(setupCtx.pageErrors, ["TypeError: setup page boom"])
+            assert.deepStrictEqual(setupCtx.pendingRequests, [])
+            assert.deepStrictEqual(setupCtx.consoleErrors, [])
+          }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+        }))
+    })
 
     it.effect("Play.open acquires an isolated page with context options from BrowserPool and closes it cleanly", () =>
       Effect.gen(function*() {
@@ -3867,159 +3584,56 @@ describe("ibsen/testing", () => {
         ).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
 
-    it.effect("covers play.expect.all child-cursor binding & noPageErrors aggregation, given guard disabling, dialogs.during numbering, navigation void/ignoreCache/lazy timeout, withClock default, and TabbedPlay prototype", () =>
+    it.effect("binds child-cursor Frame and timeout in play.expect.all and aggregates noPageErrors/noConsoleErrors", () =>
       Effect.gen(function*() {
-        const reloadParams: Array<Record<string, unknown>> = []
         const evalContextIds: Array<unknown> = []
         let activePageId = "target-1"
-
-        const mock = yield* makeMockBrowser(
-          makeNavAndContentHandler((cmd, pushEvent) => {
-            if (cmd.method === "Page.navigate") {
-              const frameId = activePageId
-              const url = String(cmd.params?.url ?? "about:blank")
-              const loaderId = `loader-${cmd.id}`
-              queueMicrotask(() => {
-                pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
-                pushEvent(
-                  "Page.lifecycleEvent",
-                  { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-                  cmd.sessionId
-                )
-                pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-              })
-              return { result: { frameId, loaderId } }
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Page.getFrameTree") {
+            return {
+              result: makeCdpFrameTree(
+                { id: activePageId, loaderId: "l-main", url: "https://app.test/" },
+                [{ frame: { id: "child-frame-1", parentId: activePageId, loaderId: "l-child", url: "https://app.test/sub" } }]
+              )
             }
-            if (cmd.method === "Page.reload") {
-              reloadParams.push((cmd.params as Record<string, unknown>) ?? {})
-              const frameId = activePageId
-              const loaderId = `reload-${cmd.id}`
-              queueMicrotask(() => {
-                pushEvent(
-                  "Page.frameNavigated",
-                  { frame: { id: frameId, url: "https://app.test/page", name: "" } },
-                  cmd.sessionId
-                )
-                pushEvent(
-                  "Page.lifecycleEvent",
-                  { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-                  cmd.sessionId
-                )
-                pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-              })
-              return { result: {} }
-            }
-            if (cmd.method === "Page.getNavigationHistory") {
-              return {
-                result: {
-                  currentIndex: 1,
-                  entries: [
-                    { id: 1, url: "https://app.test/prev", title: "Prev" },
-                    { id: 2, url: "https://app.test/curr", title: "Curr" },
-                    { id: 3, url: "https://app.test/next", title: "Next" }
-                  ]
+          }
+          if (cmd.method === "DOM.describeNode" && cmd.params?.objectId === "iframe-node-1") {
+            return {
+              result: {
+                node: {
+                  nodeId: 20,
+                  backendNodeId: 20,
+                  nodeType: 1,
+                  nodeName: "IFRAME",
+                  localName: "iframe",
+                  nodeValue: "",
+                  frameId: "child-frame-1"
                 }
               }
             }
-            if (cmd.method === "Page.navigateToHistoryEntry") {
-              const frameId = activePageId
-              const loaderId = `hist-${cmd.id}`
-              queueMicrotask(() => {
-                pushEvent(
-                  "Page.frameNavigated",
-                  { frame: { id: frameId, url: "https://app.test/hist", name: "" } },
-                  cmd.sessionId
-                )
-                pushEvent(
-                  "Page.lifecycleEvent",
-                  { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 },
-                  cmd.sessionId
-                )
-                pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, cmd.sessionId)
-              })
-              return { result: {} }
+          }
+          if (cmd.method === "Runtime.callFunctionOn") {
+            const decl = String(cmd.params?.functionDeclaration ?? "")
+            const ctxId = cmd.params?.executionContextId
+            const args = (cmd.params?.arguments as Array<{ value?: any }>) ?? []
+            const sel = String(args[0]?.value?.selector ?? "")
+            if (decl.includes("document.title")) return okStr("Host Page")
+            if (sel === "iframe.sub" && decl.includes("return { count:")) return okObj({ count: 1 })
+            if (sel === "iframe.sub" && decl.includes("els.length === 1 ? els[0] : null")) {
+              return { result: { result: { type: "object", objectId: "iframe-node-1" } } }
             }
-            if (cmd.method === "Page.getFrameTree") {
-              return {
-                result: {
-                  frameTree: {
-                    frame: {
-                      id: activePageId,
-                      loaderId: "l-main",
-                      url: "https://app.test/",
-                      domainAndRegistry: "",
-                      securityOrigin: "https://app.test",
-                      mimeType: "text/html",
-                      secureContextType: "Secure",
-                      crossOriginIsolatedContextType: "NotIsolated",
-                      gatedAPIFeatures: []
-                    },
-                    childFrames: [{
-                      frame: {
-                        id: "child-frame-1",
-                        parentId: activePageId,
-                        loaderId: "l-child",
-                        url: "https://app.test/sub",
-                        domainAndRegistry: "",
-                        securityOrigin: "https://app.test",
-                        mimeType: "text/html",
-                        secureContextType: "Secure",
-                        crossOriginIsolatedContextType: "NotIsolated",
-                        gatedAPIFeatures: []
-                      }
-                    }]
-                  }
-                }
-              }
+            if (sel === ".inner-only") {
+              evalContextIds.push(ctxId)
+              return okObj({ count: 1, anyVisible: ctxId === 202 })
             }
-            if (cmd.method === "DOM.describeNode" && cmd.params?.objectId === "iframe-node-1") {
-              return {
-                result: {
-                  node: {
-                    nodeId: 20,
-                    backendNodeId: 20,
-                    nodeType: 1,
-                    nodeName: "IFRAME",
-                    localName: "iframe",
-                    nodeValue: "",
-                    frameId: "child-frame-1"
-                  }
-                }
-              }
-            }
-            if (cmd.method === "Runtime.callFunctionOn") {
-              const decl = String(cmd.params?.functionDeclaration ?? "")
-              const ctxId = cmd.params?.executionContextId
-              const args = (cmd.params?.arguments as Array<{ value?: any }>) ?? []
-              const sel = String(args[0]?.value?.selector ?? "")
-              if (decl.includes("document.title")) {
-                return okStr("Host Page")
-              }
-              if (decl.includes("point: { x, y }")) {
-                return okObj({ status: "ok", point: { x: 10, y: 10 } })
-              }
-              if (sel === "iframe.sub" && decl.includes("return { count:")) {
-                return okObj({ count: 1 })
-              }
-              if (sel === "iframe.sub" && decl.includes("els.length === 1 ? els[0] : null")) {
-                return { result: { result: { type: "object", objectId: "iframe-node-1" } } }
-              }
-              if (sel === ".inner-only") {
-                evalContextIds.push(ctxId)
-                return okObj({ count: 1, anyVisible: ctxId === 202 })
-              }
-              if (sel === ".never-visible") {
-                return okObj({ count: 1, anyVisible: false })
-              }
-            }
-            return undefined
-          })
-        )
+            if (sel === ".never-visible") return okObj({ count: 1, anyVisible: false })
+          }
+          return undefined
+        })
 
         yield* Effect.gen(function*() {
-          const pageId = yield* Page.id
-          activePageId = pageId
-          const sessionId = mock.sessionForTarget(pageId)
+          activePageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(activePageId)
           mock.pushEvent(
             "Runtime.executionContextCreated",
             {
@@ -4034,7 +3648,6 @@ describe("ibsen/testing", () => {
           )
           yield* Effect.yieldNow
 
-          // 1. play.expect.all preserves child-cursor Frame/timeout binding and aggregates noPageErrors/noConsoleErrors
           yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
@@ -4045,11 +3658,10 @@ describe("ibsen/testing", () => {
                   play.expect.noPageErrors(),
                   play.expect.noConsoleErrors()
                 ))
-              // No double recording from noPageErrors / noConsoleErrors inside expect.all: only 1 step recorded!
+              // No double recording from noPageErrors / noConsoleErrors inside expect.all: only 1 step recorded
               assert.strictEqual(play.transcript.length, 1)
               assert.include(evalContextIds, 202)
 
-              // Child timeout binding inside play.expect.all
               const timedFailFiber = yield* play.withTimeout("40 millis", (timed) =>
                 play.expect.all(
                   timed.expect(Locator.css(".never-visible")).toBeVisible(),
@@ -4060,7 +3672,6 @@ describe("ibsen/testing", () => {
               assert.isTrue(Play.isPlayError(timedFail))
               assert.include(timedFail.message, "40ms")
 
-              // Emit both pageError & consoleError, then verify play.expect.all aggregates all 3 failures concurrently
               mock.pushEvent(
                 "Runtime.exceptionThrown",
                 {
@@ -4077,12 +3688,7 @@ describe("ibsen/testing", () => {
               )
               mock.pushEvent(
                 "Runtime.consoleAPICalled",
-                {
-                  type: "error",
-                  args: [{ type: "string", value: "console-boom" }],
-                  executionContextId: 1,
-                  timestamp: 1
-                },
+                { type: "error", args: [{ type: "string", value: "console-boom" }], executionContextId: 1, timestamp: 1 },
                 sessionId
               )
               yield* Effect.yieldNow
@@ -4101,144 +3707,165 @@ describe("ibsen/testing", () => {
               assert.include(aggErr.message, "console-boom")
             })
           )
-
-          // 2. play.given({ failOnPageError: false }) and failOnConsoleError: false unblock after catching a fatal error
-          yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make({ failOnPageError: true, failOnConsoleError: true })
-              mock.pushEvent(
-                "Runtime.exceptionThrown",
-                {
-                  timestamp: 1,
-                  exceptionDetails: {
-                    exceptionId: 1,
-                    text: "Uncaught",
-                    lineNumber: 1,
-                    columnNumber: 1,
-                    exception: { type: "object", description: "Error: expected-crash" }
-                  }
-                },
-                sessionId
-              )
-              mock.pushEvent(
-                "Runtime.consoleAPICalled",
-                {
-                  type: "error",
-                  args: [{ type: "string", value: "expected-console-crash" }],
-                  executionContextId: 1,
-                  timestamp: 1
-                },
-                sessionId
-              )
-              yield* Effect.yieldNow
-              yield* Effect.yieldNow
-
-              const caught = yield* Effect.exit(play.expect.title("Host Page"))
-              assert.isTrue(Exit.isFailure(caught))
-
-              // Now disable both guards via play.given — must NOT be blocked by the previous fatal errors!
-              yield* play.given({ failOnPageError: false, failOnConsoleError: false })
-              yield* play.expect.title("Host Page")
-            })
-          )
-
-          // 3. play.dialogs.during(play.click(...), ...) keeps monotonic transcript step numbering (1, then 2)
-          yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make()
-              yield* play.dialogs.during(
-                play.click(Locator.css(".delete-btn")).pipe(
-                  Effect.tap(() =>
-                    Effect.sync(() => {
-                      mock.pushEvent(
-                        "Page.javascriptDialogOpening",
-                        { url: "https://app.test", message: "Delete?", type: "confirm", defaultPrompt: "" },
-                        sessionId
-                      )
-                    }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
-                  )
-                ),
-                Dialogs.accept()
-              )
-              assert.deepStrictEqual(
-                play.transcript.map((s) => s.index),
-                [1, 2]
-              )
-              assert.include(play.transcript[0].label, "Locator.click")
-              assert.include(play.transcript[1].label, "Dialogs.during")
-
-              // Failing dialogs.during(play.click(...), ...) also keeps monotonic numbering (3, then failed 4)
-              const missingDialogErr = yield* play.dialogs.during(
-                play.click(Locator.css(".delete-btn")),
-                Dialogs.accept()
-              ).pipe(Effect.flip)
-              assert.isTrue(Play.isPlayError(missingDialogErr))
-              assert.strictEqual(missingDialogErr.stepIndex, 4)
-              assert.deepStrictEqual(
-                missingDialogErr.transcript.map((s) => s.index),
-                [1, 2, 3, 4]
-              )
-            })
-          )
-
-          // 4. Navigation methods return void at runtime, forward ignoreCache, fail lazily on invalid timeout,
-          //    withClock works with 1 arg, and TabbedPlay inherits Object.prototype
-          yield* Effect.scoped(
-            Effect.gen(function*() {
-              const play = yield* Play.make()
-              const gotoRes = yield* play.goto("https://app.test/page")
-              const reloadRes = yield* play.reload({ ignoreCache: true })
-              const backRes = yield* play.goBack()
-              const fwdRes = yield* play.goForward()
-              assert.strictEqual(gotoRes, undefined)
-              assert.strictEqual(reloadRes, undefined)
-              assert.strictEqual(backRes, undefined)
-              assert.strictEqual(fwdRes, undefined)
-              assert.strictEqual(reloadParams.at(-1)?.ignoreCache, true)
-
-              // Invalid timeout fails lazily as PlayError (does not throw synchronously at construction time!)
-              const badTimeoutEffect = play.goto("https://app.test/bad-timeout", { timeout: "not-a-duration" as any })
-              const badTimeoutErr = yield* badTimeoutEffect.pipe(Effect.flip)
-              assert.isTrue(Play.isPlayError(badTimeoutErr))
-
-              // withClock without options defaults cleanly
-              yield* play.withClock((clocked) =>
-                Effect.gen(function*() {
-                  const installed = yield* clocked.clock.isInstalled()
-                  assert.isTrue(installed)
-                })
-              )
-
-              // TabbedPlay inherits Object.prototype (String(tabs) does not throw)
-              yield* play.withTabs((tabs) =>
-                Effect.sync(() => {
-                  assert.strictEqual(String(tabs), "[object Object]")
-                  assert.isTrue(Object.prototype.hasOwnProperty.call(tabs, "inTab"))
-                })
-              )
-            })
-          )
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("unblocks steps after catching fatal errors when play.given disables failOnPageError and failOnConsoleError", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeMockBrowser((cmd) =>
+          cmd.method === "Runtime.callFunctionOn" && String(cmd.params?.functionDeclaration ?? "").includes("document.title")
+            ? okStr("Host Page")
+            : undefined
+        )
+        yield* Effect.gen(function*() {
+          const sessionId = mock.sessionForTarget(yield* Page.id)
+          const play = yield* Play.make({ failOnPageError: true, failOnConsoleError: true })
+          mock.pushEvent(
+            "Runtime.exceptionThrown",
+            {
+              timestamp: 1,
+              exceptionDetails: {
+                exceptionId: 1,
+                text: "Uncaught",
+                lineNumber: 1,
+                columnNumber: 1,
+                exception: { type: "object", description: "Error: expected-crash" }
+              }
+            },
+            sessionId
+          )
+          mock.pushEvent(
+            "Runtime.consoleAPICalled",
+            { type: "error", args: [{ type: "string", value: "expected-console-crash" }], executionContextId: 1, timestamp: 1 },
+            sessionId
+          )
+          yield* Effect.yieldNow
+          yield* Effect.yieldNow
+
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(play.expect.title("Host Page"))))
+          yield* play.given({ failOnPageError: false, failOnConsoleError: false })
+          yield* play.expect.title("Host Page")
+        }).pipe(Effect.scoped, Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("keeps monotonic transcript step numbering across passing and failing play.dialogs.during", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeCdpDialogMock((cmd) =>
+          cmd.method === "Runtime.callFunctionOn" && String(cmd.params?.functionDeclaration ?? "").includes("point: { x, y }")
+            ? okObj({ status: "ok", point: { x: 10, y: 10 } })
+            : undefined
+        )
+        yield* Effect.gen(function*() {
+          const fireDialog = mock.makeFireDialog(mock.sessionForTarget(yield* Page.id))
+          const play = yield* Play.make()
+          yield* play.dialogs.during(
+            play.click(Locator.css(".delete-btn")).pipe(Effect.tap(() => fireDialog("confirm", "Delete?"))),
+            Dialogs.accept()
+          )
+          assert.deepStrictEqual(play.transcript.map((s) => s.index), [1, 2])
+          assert.include(play.transcript[0].label, "Locator.click")
+          assert.include(play.transcript[1].label, "Dialogs.during")
+
+          const missingDialogErr = yield* play.dialogs.during(
+            play.click(Locator.css(".delete-btn")),
+            Dialogs.accept()
+          ).pipe(Effect.flip)
+          assert.isTrue(Play.isPlayError(missingDialogErr))
+          assert.strictEqual(missingDialogErr.stepIndex, 4)
+          assert.deepStrictEqual(missingDialogErr.transcript.map((s) => s.index), [1, 2, 3, 4])
+        }).pipe(Effect.scoped, Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("returns void from navigation helpers, forwards ignoreCache, fails lazily on invalid timeout, defaults withClock, and preserves TabbedPlay prototype", () =>
+      Effect.gen(function*() {
+        const reloadParams: Array<Record<string, unknown>> = []
+        let activePageId = "target-1"
+        const emitLoad = (
+          pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void,
+          sessionId: string | undefined,
+          loaderId: string,
+          url: string
+        ) => {
+          const frameId = activePageId
+          queueMicrotask(() => {
+            pushEvent("Page.frameNavigated", { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) }, sessionId)
+            pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 }, sessionId)
+            pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, sessionId)
+          })
+        }
+        const mock = yield* makeMockBrowser(
+          makeNavAndContentHandler((cmd, pushEvent) => {
+            if (cmd.method === "Page.reload") {
+              reloadParams.push((cmd.params as Record<string, unknown>) ?? {})
+              emitLoad(pushEvent, cmd.sessionId, `reload-${cmd.id}`, "https://app.test/page")
+              return { result: {} }
+            }
+            if (cmd.method === "Page.getNavigationHistory") {
+              return {
+                result: {
+                  currentIndex: 1,
+                  entries: [
+                    { id: 1, url: "https://app.test/prev", title: "Prev" },
+                    { id: 2, url: "https://app.test/curr", title: "Curr" },
+                    { id: 3, url: "https://app.test/next", title: "Next" }
+                  ]
+                }
+              }
+            }
+            if (cmd.method === "Page.navigateToHistoryEntry") {
+              emitLoad(pushEvent, cmd.sessionId, `hist-${cmd.id}`, "https://app.test/hist")
+              return { result: {} }
+            }
+            return undefined
+          })
+        )
+
+        yield* Effect.gen(function*() {
+          activePageId = yield* Page.id
+          const play = yield* Play.make()
+          assert.strictEqual(yield* play.goto("https://app.test/page"), undefined)
+          assert.strictEqual(yield* play.reload({ ignoreCache: true }), undefined)
+          assert.strictEqual(yield* play.goBack(), undefined)
+          assert.strictEqual(yield* play.goForward(), undefined)
+          assert.strictEqual(reloadParams.at(-1)?.ignoreCache, true)
+
+          const badTimeoutEffect = play.goto("https://app.test/bad-timeout", { timeout: "not-a-duration" as any })
+          assert.isTrue(Play.isPlayError(yield* badTimeoutEffect.pipe(Effect.flip)))
+
+          yield* play.withClock((clocked) =>
+            Effect.map(clocked.clock.isInstalled(), (installed) => assert.isTrue(installed))
+          )
+          yield* play.withTabs((tabs) =>
+            Effect.sync(() => {
+              assert.strictEqual(String(tabs), "[object Object]")
+              assert.isTrue(Object.prototype.hasOwnProperty.call(tabs, "inTab"))
+            })
+          )
+        }).pipe(Effect.scoped, Page.withIsolated(), Effect.provide(mock.layer))
       }))
   })
 })
 
 // Verify Play.open with @effect/vitest layer(BrowserPool, { excludeTestServices: true })
-let poolTitleCalls = 0
 const mockPoolLayer = Layer.unwrap(
-  Effect.map(
-    makeMockBrowser(makeNavAndContentHandler((cmd) => {
-      if (cmd.method === "Runtime.callFunctionOn") {
-        const decl = String(cmd.params?.functionDeclaration ?? "")
-        if (decl.includes("document.title")) {
-          poolTitleCalls++
-          return okStr(poolTitleCalls >= 2 ? "Pool Play" : "Loading...")
+  Effect.suspend(() => {
+    const titleCallsBySession = new Map<string, number>()
+    return Effect.map(
+      makeMockBrowser(makeNavAndContentHandler((cmd) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (decl.includes("document.title")) {
+            const key = cmd.sessionId ?? "root"
+            const count = (titleCallsBySession.get(key) ?? 0) + 1
+            titleCallsBySession.set(key, count)
+            return okStr(count >= 2 ? "Pool Play" : "Loading...")
+          }
         }
-      }
-      return undefined
-    })),
-    (mock) => BrowserPool.layerFromBrowser().pipe(Layer.provide(mock.layer))
-  )
+        return undefined
+      })),
+      (mock) => BrowserPool.layerFromBrowser().pipe(Layer.provide(mock.layer))
+    )
+  })
 )
 
 layer(mockPoolLayer, { excludeTestServices: true })("Play.open with @effect/vitest BrowserPool layer", (it) => {
@@ -4280,10 +3907,7 @@ const mockPageOnlyLayer: Layer.Layer<Page.Page, BrowserError.BrowserError> = Lay
       return undefined
     }),
     (mock) =>
-      Layer.effect(
-        Page.Page,
-        Effect.flatMap(Page.Page, (p) => Effect.succeed(p))
-      ).pipe(
+      Layer.effect(Page.Page, Page.Page).pipe(
         Layer.provide(Page.layerIsolated()),
         Layer.provide(mock.layer)
       )
@@ -4300,7 +3924,27 @@ layer(mockPageOnlyLayer)("Play.make with @effect/vitest Page-only layer", (it) =
 })
 
 describe("Play cursor isolation and fatal-error consumption", () => {
-  it.effect("isolates child timeout/failOnPageError/dialogs/onFailure, clears consumed fatal errors, and unholds requests during onFailure", () =>
+  const pushPopup = (
+    pushEvent: (method: string, params?: Record<string, unknown>, sessionId?: string) => void,
+    targetId: string,
+    openerId: string,
+    browserContextId: string | undefined
+  ) =>
+    Effect.sync(() => {
+      pushEvent("Target.targetCreated", {
+        targetInfo: {
+          targetId,
+          type: "page",
+          title: targetId,
+          url: `https://app.test/${targetId}`,
+          attached: false,
+          openerId,
+          browserContextId
+        }
+      })
+    })
+
+  it.effect("isolates popup timeout, failOnPageError, dialogs, and onFailure, clears consumed fatal errors, and unholds requests during onFailure", () =>
     Effect.gen(function*() {
       const Save = Network.define("Save", { method: "POST", url: "https://app.test/api/save" })
       const continued: Array<string> = []
@@ -4313,13 +3957,9 @@ describe("Play cursor isolation and fatal-error consumption", () => {
         }
         if (cmd.method === "Runtime.callFunctionOn") {
           const decl = String(cmd.params?.functionDeclaration ?? "")
-          if (decl.includes("point: { x, y }")) {
-            return { result: { result: { type: "object", value: { status: "ok", point: { x: 10, y: 10 } } } } }
-          }
-          if (decl.includes("el.checked")) {
-            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
-          }
-          return { result: { result: { type: "object", value: { status: "ok" } } } }
+          if (decl.includes("point: { x, y }")) return okObj({ status: "ok", point: { x: 10, y: 10 } })
+          if (decl.includes("el.checked")) return okObj({ status: "ok", value: true })
+          return okObj({ status: "ok" })
         }
         return undefined
       })
@@ -4331,76 +3971,47 @@ describe("Play cursor isolation and fatal-error consumption", () => {
 
         const err = yield* Effect.scoped(
           Effect.gen(function*() {
-            const play = yield* Play.make({
-              timeout: "5 seconds",
-              failOnPageError: true,
-              hold: [Save]
-            })
+            const play = yield* Play.make({ timeout: "5 seconds", failOnPageError: true, hold: [Save] })
 
-            // Exercise previously uncovered Play cursor helpers
             const loc = Locator.css("#btn")
             yield* play.dblclick(loc)
             yield* play.blur(loc)
             yield* play.uncheck(loc)
             yield* play.scrollIntoViewIfNeeded(loc)
 
-            // 1. Consumed fatal pageError is NOT sticky when caught by caller
+            // Consumed fatal pageError is NOT sticky when caught by caller
             const caught = yield* play.run(
               Effect.sync(() => {
                 mock.pushEvent(
                   "Runtime.exceptionThrown",
-                  {
-                    timestamp: 1,
-                    exceptionDetails: { exceptionId: 1, text: "transient crash", lineNumber: 0, columnNumber: 0 }
-                  },
+                  { timestamp: 1, exceptionDetails: { exceptionId: 1, text: "transient crash", lineNumber: 0, columnNumber: 0 } },
                   mainSession
                 )
               }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
               "trigger crash"
             ).pipe(Effect.flip)
             assert.isTrue(Play.isPlayError(caught))
-            // Subsequent step succeeds without re-failing on the consumed pageError
             yield* play.run(Effect.void, "after caught crash")
 
-            // 2. Child popup cursor isolates timeout, failOnPageError, dialog queue, and scoped onFailure hook
+            // Child popup cursor isolates timeout, failOnPageError, dialog queue, and scoped onFailure hook
             yield* play.dialogs.expect({ match: { type: "alert", message: "main-only" }, action: Dialogs.accept() })
             yield* play.inPopup(
-              Effect.sync(() => {
-                mock.pushEvent("Target.targetCreated", {
-                  targetInfo: {
-                    targetId: "pop-iso",
-                    type: "page",
-                    title: "Pop",
-                    url: "https://app.test/pop",
-                    attached: false,
-                    openerId: mainId,
-                    browserContextId: ctxId
-                  }
-                })
-              }),
+              pushPopup(mock.pushEvent, "pop-iso", mainId, ctxId),
               (popup) =>
                 Effect.gen(function*() {
                   yield* popup.given({
                     timeout: "250 millis",
                     failOnPageError: false,
-                    onFailure: () =>
-                      Effect.sync(() => {
-                        hookLog.push("popup-hook")
-                      })
+                    onFailure: () => Effect.sync(() => { hookLog.push("popup-hook") })
                   })
                   const popSession = mock.sessionForTarget(yield* Page.id)
-                  // Popup page error is ignored because popup disabled failOnPageError
                   yield* popup.run(
                     Effect.sync(() => {
                       mock.pushEvent(
                         "Runtime.exceptionThrown",
-                        {
-                          timestamp: 2,
-                          exceptionDetails: { exceptionId: 2, text: "popup-ignored", lineNumber: 0, columnNumber: 0 }
-                        },
+                        { timestamp: 2, exceptionDetails: { exceptionId: 2, text: "popup-ignored", lineNumber: 0, columnNumber: 0 } },
                         popSession
                       )
-                      // Popup dialog does NOT steal main page's queued "main-only" expectation
                       mock.pushEvent(
                         "Page.javascriptDialogOpening",
                         { url: "https://app.test/pop", message: "popup-unexpected", type: "alert", defaultPrompt: "" },
@@ -4412,11 +4023,9 @@ describe("Play cursor isolation and fatal-error consumption", () => {
                 })
             )
 
-            // Main timeout was NOT mutated to 250ms by popup.given
             const rootTimeout = yield* play.run(Browser.DefaultTimeout, "read root timeout")
             assert.strictEqual(Duration.toMillis(rootTimeout!), 5000)
 
-            // Main page's queued dialog is STILL unconsumed and now consumes cleanly on main page
             yield* play.run(
               Effect.sync(() => {
                 mock.pushEvent(
@@ -4429,16 +4038,13 @@ describe("Play cursor isolation and fatal-error consumption", () => {
             )
             yield* play.dialogs.expectAllConsumed()
 
-            // 3. New requests triggered while onFailure runs bypass released hold routes instead of deadlocking
+            // New requests triggered while onFailure runs bypass released hold routes instead of deadlocking
             yield* play.onFailure(() =>
               Effect.sync(() => {
                 hookLog.push("root-hook")
                 mock.pushEvent(
                   "Fetch.requestPaused",
-                  {
-                    requestId: "req-during-hook",
-                    request: { url: "https://app.test/api/save", method: "POST", headers: {} }
-                  },
+                  { requestId: "req-during-hook", request: { url: "https://app.test/api/save", method: "POST", headers: {} } },
                   mainSession
                 )
               }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
@@ -4449,63 +4055,37 @@ describe("Play cursor isolation and fatal-error consumption", () => {
         ).pipe(Effect.flip)
 
         assert.isTrue(Play.isPlayError(err))
-        // Cleanly exited popup's onFailure hook must NOT run on unrelated later root failure
         assert.deepStrictEqual(hookLog, ["root-hook"])
         assert.include(continued, "req-during-hook")
+      }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
+    }))
 
-        // 4. Scoped onFailure hook inside a failing popup DOES run on a PlayError step failure,
-        //    whereas a caught popup failure with the same primitive error message does NOT leak.
+  it.effect("runs scoped popup onFailure only for active failures without leaking caught failures", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
+      yield* Effect.gen(function*() {
+        const ctxId = yield* BrowserContext.id
+        const mainId = yield* Page.id
         const scopedHooks: Array<string> = []
+
         const popupStepErr = yield* Effect.scoped(
           Effect.gen(function*() {
             const play = yield* Play.make()
             const caughtPopup = yield* play.inPopup(
-              Effect.sync(() => {
-                mock.pushEvent("Target.targetCreated", {
-                  targetInfo: {
-                    targetId: "pop-caught",
-                    type: "page",
-                    title: "Caught",
-                    url: "https://app.test/caught",
-                    attached: false,
-                    openerId: mainId,
-                    browserContextId: ctxId
-                  }
-                })
-              }),
+              pushPopup(mock.pushEvent, "pop-caught", mainId, ctxId),
               (popup) =>
                 Effect.gen(function*() {
-                  yield* popup.onFailure(() =>
-                    Effect.sync(() => {
-                      scopedHooks.push("caught-popup-hook")
-                    })
-                  )
+                  yield* popup.onFailure(() => Effect.sync(() => { scopedHooks.push("caught-popup-hook") }))
                   return yield* popup.run(Effect.fail("same-msg"), "caught failure")
                 })
             ).pipe(Effect.flip)
             assert.isTrue(Play.isPlayError(caughtPopup))
 
             return yield* play.inPopup(
-              Effect.sync(() => {
-                mock.pushEvent("Target.targetCreated", {
-                  targetInfo: {
-                    targetId: "pop-fail",
-                    type: "page",
-                    title: "Fail",
-                    url: "https://app.test/fail",
-                    attached: false,
-                    openerId: mainId,
-                    browserContextId: ctxId
-                  }
-                })
-              }),
+              pushPopup(mock.pushEvent, "pop-fail", mainId, ctxId),
               (popup) =>
                 Effect.gen(function*() {
-                  yield* popup.onFailure(() =>
-                    Effect.sync(() => {
-                      scopedHooks.push("active-popup-hook")
-                    })
-                  )
+                  yield* popup.onFailure(() => Effect.sync(() => { scopedHooks.push("active-popup-hook") }))
                   return yield* popup.run(Effect.fail("same-msg"), "active failure")
                 })
             )
@@ -4513,39 +4093,28 @@ describe("Play cursor isolation and fatal-error consumption", () => {
         ).pipe(Effect.flip)
         assert.isTrue(Play.isPlayError(popupStepErr))
         assert.deepStrictEqual(scopedHooks, ["active-popup-hook"])
+      }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
+    }))
 
-        // 5. Uncaught pageError occurring AFTER entering inPopup is NOT swallowed by outer raceFatalErrorBeforeEnter
+  it.effect("does not swallow uncaught main-page errors occurring after entering inPopup", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
+      yield* Effect.gen(function*() {
+        const ctxId = yield* BrowserContext.id
+        const mainId = yield* Page.id
+        const mainSession = mock.sessionForTarget(mainId)
+
         const innerPageErrExit = yield* Effect.exit(
           Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make({ failOnPageError: true })
               yield* play.inPopup(
-                Effect.sync(() => {
-                  mock.pushEvent("Target.targetCreated", {
-                    targetInfo: {
-                      targetId: "pop-err",
-                      type: "page",
-                      title: "Err",
-                      url: "https://app.test/err",
-                      attached: false,
-                      openerId: mainId,
-                      browserContextId: ctxId
-                    }
-                  })
-                }),
-                (_popup) =>
+                pushPopup(mock.pushEvent, "pop-err", mainId, ctxId),
+                () =>
                   Effect.sync(() => {
                     mock.pushEvent(
                       "Runtime.exceptionThrown",
-                      {
-                        timestamp: 3,
-                        exceptionDetails: {
-                          exceptionId: 3,
-                          text: "must-not-be-swallowed",
-                          lineNumber: 0,
-                          columnNumber: 0
-                        }
-                      },
+                      { timestamp: 3, exceptionDetails: { exceptionId: 3, text: "must-not-be-swallowed", lineNumber: 0, columnNumber: 0 } },
                       mainSession
                     )
                   }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
