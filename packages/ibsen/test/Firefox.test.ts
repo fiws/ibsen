@@ -2570,4 +2570,110 @@ describe("Firefox / BiDi backend", () => {
         }).pipe(Page.withNew)
       }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
     }))
+
+  it.effect("maps BiDi Enter/Return to \\uE006 (NumpadEnter to \\uE007), wraps preload scripts with a trailing newline, and ignores stale navigateHistory events", () =>
+    Effect.gen(function*() {
+      const keyValues: Array<string> = []
+      const preloadDecls: Array<string> = []
+      const traverseSent = yield* Deferred.make<void>()
+      const mock = yield* makeMockBidiBrowser((cmd) => {
+        if (cmd.method === "input.performActions") {
+          const actions = (cmd.params.actions as Array<{ actions: Array<{ type: string; value?: string }> }>) ?? []
+          for (const group of actions) {
+            for (const step of group.actions) {
+              if (step.type === "keyDown" && step.value !== undefined) keyValues.push(step.value)
+            }
+          }
+          return { result: {} }
+        }
+        if (cmd.method === "script.addPreloadScript") {
+          preloadDecls.push(String(cmd.params.functionDeclaration ?? ""))
+          return { result: { script: `ps-${preloadDecls.length}` } }
+        }
+        if (cmd.method === "browsingContext.traverseHistory") {
+          Deferred.doneUnsafe(traverseSent, Exit.void)
+          return { result: {} }
+        }
+        if (cmd.method === "script.callFunction") {
+          return { result: { type: "success", realm: "r1", result: { type: "string", value: "https://app.test/back" } } }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const ctxId = yield* Page.id
+        yield* Keyboard.press("Enter")
+        yield* Keyboard.press("Return")
+        yield* Keyboard.press("NumpadEnter")
+        assert.deepStrictEqual(keyValues, ["\uE006", "\uE006", "\uE007"])
+
+        yield* Page.withInitScript(Effect.void, () => {})
+        assert.isAbove(preloadDecls.length, 0)
+        assert.isTrue(preloadDecls[0]!.endsWith("\n}"))
+
+        const backFiber = yield* Effect.forkChild(Page.goBack({ waitUntil: "load" }))
+        yield* Deferred.await(traverseSent)
+        mock.pushEvent("browsingContext.navigationStarted", {
+          context: ctxId,
+          navigation: "nav-new",
+          timestamp: 1,
+          url: "https://app.test/back"
+        })
+        mock.pushEvent("network.responseCompleted", {
+          context: ctxId,
+          navigation: "nav-new",
+          response: { url: "https://app.test/back", status: 200, statusText: "OK", headers: [], fromCache: false }
+        })
+        // Missing/stale navigation IDs must not overwrite latestResponse or complete/fail goBack
+        mock.pushEvent("network.responseCompleted", {
+          context: ctxId,
+          response: { url: "https://app.test/undef", status: 500, statusText: "ERR", headers: [], fromCache: false }
+        })
+        mock.pushEvent("browsingContext.navigationCommitted", {
+          context: ctxId,
+          navigation: "nav-old",
+          timestamp: 2,
+          url: "https://app.test/old"
+        })
+        mock.pushEvent("browsingContext.domContentLoaded", {
+          context: ctxId,
+          navigation: "nav-old",
+          timestamp: 3,
+          url: "https://app.test/old"
+        })
+        mock.pushEvent("browsingContext.navigationAborted", {
+          context: ctxId,
+          navigation: "nav-old",
+          timestamp: 4,
+          url: "https://app.test/old"
+        })
+        mock.pushEvent("browsingContext.navigationFailed", {
+          context: ctxId,
+          navigation: "nav-old",
+          timestamp: 5,
+          url: "https://app.test/old"
+        })
+        mock.pushEvent("browsingContext.load", {
+          context: ctxId,
+          navigation: "nav-old",
+          timestamp: 6,
+          url: "https://app.test/old"
+        })
+        // Flush reader fiber deterministically via a round-trip command before checking pollUnsafe
+        yield* Firefox.send(Session.status)
+        for (let i = 0; i < 8; i++) yield* Effect.yieldNow
+        assert.isUndefined(backFiber.pollUnsafe())
+
+        mock.pushEvent("browsingContext.load", {
+          context: ctxId,
+          navigation: "nav-new",
+          timestamp: 7,
+          url: "https://app.test/back"
+        })
+        const resp = yield* Fiber.join(backFiber)
+        assert.strictEqual(Option.getOrUndefined(resp)?.url, "https://app.test/back")
+        assert.strictEqual(Option.getOrUndefined(resp)?.status, 200)
+        assert.strictEqual(yield* Page.url, "https://app.test/back")
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
 })

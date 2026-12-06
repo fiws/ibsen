@@ -23,7 +23,7 @@ const WEBDRIVER_KEYS: Readonly<Record<string, string>> = {
   Tab: "\uE004",
   Clear: "\uE005",
   Return: "\uE006",
-  Enter: "\uE007",
+  Enter: "\uE006",
   Shift: "\uE008",
   ShiftLeft: "\uE008",
   ShiftRight: "\uE050",

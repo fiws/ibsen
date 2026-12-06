@@ -133,6 +133,7 @@ const patternsFromEntry = (entry: InternalIntercept.InterceptorEntry): ReadonlyA
 export interface CdpInterceptController {
   readonly driver: InternalIntercept.InterceptDriver
   readonly attachOopifSession: (session: CdpClient.CdpSession) => Effect.Effect<void>
+  readonly detachOopifSession: (session: CdpClient.CdpSession) => void
   readonly onOopifPaused: (
     session: CdpClient.CdpSession,
     event: Fetch.RequestPausedEvent
@@ -150,7 +151,7 @@ export const makeCdpInterceptDriver = (
   }
 ): CdpInterceptController => {
   let currentPatterns: ReadonlyArray<Fetch.RequestPattern> | undefined = undefined
-  const pausedSessions = new Map<Intercept.RequestId, { readonly session: CdpClient.CdpSession; count: number }>()
+  const pausedSessions = new Map<Intercept.RequestId, Array<CdpClient.CdpSession>>()
   const oopifPausedChannel = InternalChannel.makeEventChannel<InternalIntercept.PausedRequest>({
     isClosed: options?.isClosed ?? (() => false),
     ensureOpen: options?.ensureOpen ?? Effect.void
@@ -161,13 +162,11 @@ export const makeCdpInterceptDriver = (
     event: Fetch.RequestPausedEvent
   ): InternalIntercept.PausedRequest => {
     const requestId = event.requestId
-    if (session !== cdp) {
-      const existing = pausedSessions.get(requestId)
-      if (existing !== undefined && existing.session === session) {
-        existing.count += 1
-      } else {
-        pausedSessions.set(requestId, { session, count: 1 })
-      }
+    const queue = pausedSessions.get(requestId)
+    if (queue !== undefined) {
+      queue.push(session)
+    } else {
+      pausedSessions.set(requestId, [session])
     }
     const stage: Intercept.RequestStage =
       event.responseStatusCode !== undefined || event.responseErrorReason !== undefined
@@ -205,15 +204,12 @@ export const makeCdpInterceptDriver = (
     }
   }
 
-  const takeSession = (requestId: Intercept.RequestId): CdpClient.CdpSession => {
-    const entry = pausedSessions.get(requestId)
-    if (entry === undefined) return cdp
-    if (entry.count <= 1) {
-      pausedSessions.delete(requestId)
-    } else {
-      entry.count -= 1
-    }
-    return entry.session
+  const takeSession = (requestId: Intercept.RequestId): CdpClient.CdpSession | undefined => {
+    const queue = pausedSessions.get(requestId)
+    if (queue === undefined) return undefined
+    const session = queue.shift()
+    if (queue.length === 0) pausedSessions.delete(requestId)
+    return session
   }
 
   const driver: InternalIntercept.InterceptDriver = {
@@ -262,6 +258,7 @@ export const makeCdpInterceptDriver = (
     continueRequest: (requestId, overrides) =>
       Effect.suspend(() => {
         const session = takeSession(requestId)
+        if (session === undefined) return Effect.void
         const hasOverrides = overrides.url !== undefined ||
           overrides.method !== undefined ||
           overrides.headers !== undefined ||
@@ -285,6 +282,7 @@ export const makeCdpInterceptDriver = (
     continueResponse: (requestId, overrides, responseStatusCode) =>
       Effect.suspend(() => {
         const session = takeSession(requestId)
+        if (session === undefined) return Effect.void
         // Error-stage pauses (responseErrorReason without responseStatusCode) require continueRequest in CDP.
         if (responseStatusCode === undefined) {
           return session.send(Fetch.continueRequest, { requestId }).pipe(
@@ -313,6 +311,7 @@ export const makeCdpInterceptDriver = (
     fulfillRequest: (requestId, response) =>
       Effect.suspend(() => {
         const session = takeSession(requestId)
+        if (session === undefined) return Effect.void
         return session.send(Fetch.fulfillRequest, {
           requestId,
           responseCode: response.status,
@@ -331,14 +330,16 @@ export const makeCdpInterceptDriver = (
         )
       }),
     failRequest: (requestId, reason) =>
-      Effect.suspend(() =>
-        takeSession(requestId).send(Fetch.failRequest, {
+      Effect.suspend(() => {
+        const session = takeSession(requestId)
+        if (session === undefined) return Effect.void
+        return session.send(Fetch.failRequest, {
           requestId,
           errorReason: ERROR_REASON_TO_CDP[reason]
         }).pipe(
           Effect.catch(catchOrContinue("Fetch.failRequest", requestId))
         )
-      )
+      })
   }
 
   return {
@@ -360,6 +361,13 @@ export const makeCdpInterceptDriver = (
         applied = target
       }
     }),
+    detachOopifSession: (session) => {
+      for (const [requestId, queue] of pausedSessions) {
+        const kept = queue.filter((s) => s !== session)
+        if (kept.length === 0) pausedSessions.delete(requestId)
+        else if (kept.length !== queue.length) pausedSessions.set(requestId, kept)
+      }
+    },
     onOopifPaused: (session, event) => {
       if (!oopifPausedChannel.hasSubscribers()) {
         return bareContinue(session, event.requestId, event.responseStatusCode)

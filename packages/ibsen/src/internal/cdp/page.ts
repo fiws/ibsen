@@ -217,9 +217,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const oopifSessions = new Map<CdpPage.FrameId, CdpClient.CdpSession>()
   const oopifSessionsById = new Map<Cdp.SessionId, CdpClient.CdpSession>()
   const oopifScopes = new Map<CdpPage.FrameId, Scope.Closeable>()
+  type OopifInitScriptEntry = { readonly session: CdpClient.CdpSession; readonly identifier: string }
   const activeCdpInitScripts = new Map<
     string,
-    { readonly source: string; readonly oopifIds: Map<CdpPage.FrameId, string> }
+    { readonly source: string; readonly oopifIds: Map<CdpPage.FrameId, OopifInitScriptEntry> }
   >()
 
   const cdpIntercept = CdpIntercept.makeCdpInterceptDriver(cdp, {
@@ -415,28 +416,50 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const seenMainLoaders = new Set<string>()
   const pendingLoadedMainLoaders = new Set<string>()
 
+  const installOopifInitScript = (
+    session: CdpClient.CdpSession,
+    frameId: CdpPage.FrameId,
+    mainScriptId: string,
+    scriptSource: string,
+    targetIds: Map<CdpPage.FrameId, OopifInitScriptEntry>,
+    isOwnerActive: () => boolean,
+    logLabel: string
+  ): Effect.Effect<void> =>
+    Effect.uninterruptibleMask((restore) =>
+      restore(session.send(CdpPage.addScriptToEvaluateOnNewDocument, { source: scriptSource })).pipe(
+        Effect.flatMap((res) =>
+          activeCdpInitScripts.has(mainScriptId) && isOwnerActive()
+            ? Effect.sync(() => {
+              targetIds.set(frameId, { session, identifier: res.identifier })
+            })
+            : session.send(CdpPage.removeScriptToEvaluateOnNewDocument, { identifier: res.identifier }).pipe(
+              Effect.timeoutOption("2 seconds"),
+              Effect.ignore
+            )
+        ),
+        Effect.catch((error) => Effect.logDebug(logLabel, { frameId, error }))
+      )
+    )
+
   const addRawCdpScript = (source: string): Effect.Effect<string, BrowserError.BrowserError> =>
     Effect.gen(function*() {
       const registered = yield* cdp.send(CdpPage.addScriptToEvaluateOnNewDocument, { source }).pipe(
         CdpErrors.mapCdpError
       )
-      const oopifIds = new Map<CdpPage.FrameId, string>()
+      const oopifIds = new Map<CdpPage.FrameId, OopifInitScriptEntry>()
       activeCdpInitScripts.set(registered.identifier, { source, oopifIds })
       if (oopifSessions.size > 0) {
         yield* Effect.forEach(
           Array.from(oopifSessions.entries()),
           ([oopifFrameId, session]) =>
-            session.send(CdpPage.addScriptToEvaluateOnNewDocument, { source }).pipe(
-              Effect.tap((res) =>
-                Effect.sync(() => {
-                  if (activeCdpInitScripts.has(registered.identifier)) {
-                    oopifIds.set(oopifFrameId, res.identifier)
-                  }
-                })
-              ),
-              Effect.catch((error) =>
-                Effect.logDebug("CDP OOPIF addScriptToEvaluateOnNewDocument failed", { oopifFrameId, error })
-              )
+            installOopifInitScript(
+              session,
+              oopifFrameId,
+              registered.identifier,
+              source,
+              oopifIds,
+              () => oopifSessions.get(oopifFrameId) === session,
+              "CDP OOPIF addScriptToEvaluateOnNewDocument failed"
             ),
           { concurrency: "unbounded", discard: true }
         )
@@ -452,15 +475,12 @@ export const makePage = Effect.fnUntraced(function*(options: {
         cdp.send(CdpPage.removeScriptToEvaluateOnNewDocument, { identifier }).pipe(Effect.ignore)
       ]
       if (record !== undefined) {
-        for (const [oopifFrameId, oopifScriptId] of record.oopifIds) {
-          const session = oopifSessions.get(oopifFrameId)
-          if (session !== undefined) {
-            tasks.push(
-              session.send(CdpPage.removeScriptToEvaluateOnNewDocument, { identifier: oopifScriptId }).pipe(
-                Effect.ignore
-              )
+        for (const entry of record.oopifIds.values()) {
+          tasks.push(
+            entry.session.send(CdpPage.removeScriptToEvaluateOnNewDocument, { identifier: entry.identifier }).pipe(
+              Effect.ignore
             )
-          }
+          )
         }
       }
       return tasks.length === 1 ? tasks[0] : Effect.all(tasks, { concurrency: "unbounded", discard: true })
@@ -1184,6 +1204,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
                   oopifSessionsById.delete(oopifCdp.sessionId)
                 }
                 settleSessionPendingResponseBodies(oopifCdp.sessionId)
+                cdpIntercept.detachOopifSession(oopifCdp)
                 for (const [fid, owner] of Array.from(execContextOwners.entries())) {
                   if (owner.session === oopifCdp) {
                     execContextOwners.delete(fid)
@@ -1192,7 +1213,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
                 }
                 invalidateFrameSubtreeCache(childFrameId)
                 for (const record of activeCdpInitScripts.values()) {
-                  record.oopifIds.delete(childFrameId)
+                  if (record.oopifIds.get(childFrameId)?.session === oopifCdp) {
+                    record.oopifIds.delete(childFrameId)
+                  }
                 }
               })
             )
@@ -1407,17 +1430,14 @@ export const makePage = Effect.fnUntraced(function*(options: {
                 Effect.forEach(
                   Array.from(activeCdpInitScripts.entries()),
                   ([mainScriptId, record]) =>
-                    oopifCdp.send(CdpPage.addScriptToEvaluateOnNewDocument, { source: record.source }).pipe(
-                      Effect.tap((res) =>
-                        Effect.sync(() => {
-                          if (activeCdpInitScripts.has(mainScriptId)) {
-                            record.oopifIds.set(childFrameId, res.identifier)
-                          }
-                        })
-                      ),
-                      Effect.catch((error) =>
-                        Effect.logDebug("CDP OOPIF init script sync failed", { childFrameId, error })
-                      )
+                    installOopifInitScript(
+                      oopifCdp,
+                      childFrameId,
+                      mainScriptId,
+                      record.source,
+                      record.oopifIds,
+                      () => !isPageClosed() && oopifScopes.get(childFrameId) === oopifScope,
+                      "CDP OOPIF init script sync failed"
                     ),
                   { concurrency: 1, discard: true }
                 )

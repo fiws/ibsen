@@ -254,6 +254,7 @@ describe("CDP Downloads (mock)", () => {
               yield* Download.saveAs(dl, "/root-report.csv")
               yield* Download.saveAs(dl, "C:\\drive-report.csv")
               yield* Download.saveAs(dl, "\\\\server\\share\\unc-report.csv")
+              yield* Download.saveAs(dl, "\\\\server/share/mixed-unc.csv")
               assert.strictEqual(mem.createdDirs.length, dirsBeforeSpecial)
               assert.strictEqual(new TextDecoder().decode(mem.files.get("bare-report.csv")!), "id,name\n1,Ada\n")
               assert.strictEqual(new TextDecoder().decode(mem.files.get("./dot-report.csv")!), "id,name\n1,Ada\n")
@@ -265,6 +266,10 @@ describe("CDP Downloads (mock)", () => {
               // Nested path inside a UNC share DOES create the subdirectory
               yield* Download.saveAs(dl, "\\\\server\\share\\nested\\unc-nested.csv")
               assert.include(mem.createdDirs, "\\\\server\\share\\nested")
+
+              // POSIX double-slash path is not misclassified as a Windows UNC root
+              yield* Download.saveAs(dl, "//tmp/dir/posix-double-slash.csv")
+              assert.include(mem.createdDirs, "//tmp/dir")
 
               // Cancel on already-completed download is an idempotent no-op
               yield* Download.cancel(dl)

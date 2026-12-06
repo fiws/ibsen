@@ -453,3 +453,22 @@ export const runDialogAction = <R>(
     }
   )
 }
+
+/** @internal */
+export const parseDialogExpectation = (
+  actionOrOptions:
+    | {
+      readonly match?: DialogMatcherLike | undefined
+      readonly action: Dialog.DialogAction | Dialog.Handler<any>
+      readonly check?: ((dialog: Dialog.Dialog) => any) | undefined
+    }
+    | Dialog.DialogAction
+    | Dialog.Handler<any>
+): {
+  readonly matcher: DialogMatcherLike | undefined
+  readonly action: Dialog.DialogAction | Dialog.Handler<any>
+  readonly check: ((dialog: Dialog.Dialog) => any) | undefined
+} =>
+  Dialog.isDialogAction(actionOrOptions) || typeof actionOrOptions === "function"
+    ? { matcher: undefined, action: actionOrOptions, check: undefined }
+    : { matcher: actionOrOptions.match, action: actionOrOptions.action, check: actionOrOptions.check }

@@ -320,7 +320,10 @@ export const make: (options?: {
   let terminalFailed = false
   const pending = new Map<number, PendingCommand>()
   const subscribers = new Set<EventSubscriber>()
+  type AttachedSessionState = { detached: boolean }
+  const MAX_DETACHED_SESSIONS = 4096
   const detachedSessions = new Set<Cdp.SessionId>()
+  const liveAttached = new Map<Cdp.SessionId, Set<AttachedSessionState>>()
 
   const failPendingForSession = (sessionId: Cdp.SessionId, error: CdpError.CdpError) => {
     for (const [id, entry] of pending) {
@@ -341,6 +344,16 @@ export const make: (options?: {
   }
 
   const markSessionDetached = (sessionId: Cdp.SessionId, description: string) => {
+    const active = liveAttached.get(sessionId)
+    if (active !== undefined) {
+      for (const state of active) state.detached = true
+      liveAttached.delete(sessionId)
+    }
+    detachedSessions.delete(sessionId)
+    if (detachedSessions.size >= MAX_DETACHED_SESSIONS) {
+      const oldest = detachedSessions.values().next().value
+      if (oldest !== undefined) detachedSessions.delete(oldest)
+    }
     detachedSessions.add(sessionId)
     failPendingForSession(sessionId, closedCdpError(description, sessionId))
     endSubscribersForSession(sessionId)
@@ -351,6 +364,8 @@ export const make: (options?: {
       terminalError = error
       terminalFailed = failSubscribers
     }
+    detachedSessions.clear()
+    liveAttached.clear()
     for (const [id, entry] of pending) {
       pending.delete(id)
       Deferred.doneUnsafe(entry.deferred, Effect.fail(terminalError))
@@ -635,22 +650,46 @@ export const make: (options?: {
 
   const makeSessionHandle = (
     sessionId: Cdp.SessionId,
-    targetId?: Cdp.TargetId | undefined
-  ): CdpSession => ({
-    [SessionTypeId]: SessionTypeId,
-    sessionId,
-    targetId,
-    send: (command, ...args) => sendCommandFor(sessionId, command, args[0] as any, args[1]),
-    sendRaw: (method, params, callOptions) => sendRawFor(sessionId, method, params, callOptions),
-    events: (event) => decodeEventStream(event, rawEventStream(sessionId, event.method, false)),
-    eventsRaw: (method) => rawEventStream(sessionId, method, false),
-    subscribe: (event) =>
-      Effect.map(
-        subscribeRawFor(sessionId, event.method, false),
-        (stream) => decodeEventStream(event, stream)
-      ),
-    subscribeRaw: (method) => subscribeRawFor(sessionId, method, false)
-  })
+    targetId?: Cdp.TargetId | undefined,
+    state?: AttachedSessionState | undefined
+  ): CdpSession => {
+    const isStateDetached = (): boolean => terminalError === undefined && state?.detached === true
+    const guardSend = <A>(eff: Effect.Effect<A, CdpError.CdpError>): Effect.Effect<A, CdpError.CdpError> =>
+      state === undefined
+        ? eff
+        : Effect.suspend(() =>
+          isStateDetached()
+            ? Effect.fail(closedCdpError(`CDP session ${sessionId} detached`, sessionId))
+            : eff
+        )
+    const guardStream = <A>(stream: Stream.Stream<A, CdpError.CdpError>): Stream.Stream<A, CdpError.CdpError> =>
+      state === undefined
+        ? stream
+        : Stream.suspend(() => (isStateDetached() ? Stream.empty : stream))
+    const guardSubscribe = <A>(
+      eff: Effect.Effect<Stream.Stream<A, CdpError.CdpError>, CdpError.CdpError, Scope.Scope>
+    ): Effect.Effect<Stream.Stream<A, CdpError.CdpError>, CdpError.CdpError, Scope.Scope> =>
+      state === undefined
+        ? eff
+        : Effect.suspend(() => (isStateDetached() ? Effect.succeed(Stream.empty) : eff))
+    return {
+      [SessionTypeId]: SessionTypeId,
+      sessionId,
+      targetId,
+      send: (command, ...args) => guardSend(sendCommandFor(sessionId, command, args[0] as any, args[1])),
+      sendRaw: (method, params, callOptions) => guardSend(sendRawFor(sessionId, method, params, callOptions)),
+      events: (event) => guardStream(decodeEventStream(event, rawEventStream(sessionId, event.method, false))),
+      eventsRaw: (method) => guardStream(rawEventStream(sessionId, method, false)),
+      subscribe: (event) =>
+        guardSubscribe(
+          Effect.map(
+            subscribeRawFor(sessionId, event.method, false),
+            (stream) => decodeEventStream(event, stream)
+          )
+        ),
+      subscribeRaw: (method) => guardSubscribe(subscribeRawFor(sessionId, method, false))
+    }
+  }
 
   const attach = (
     targetId: Cdp.TargetId,
@@ -665,12 +704,27 @@ export const make: (options?: {
           callOptions
         )
         detachedSessions.delete(sessionId)
-        return makeSessionHandle(sessionId, targetId)
+        const state: AttachedSessionState = { detached: false }
+        let set = liveAttached.get(sessionId)
+        if (set === undefined) {
+          set = new Set()
+          liveAttached.set(sessionId, set)
+        }
+        set.add(state)
+        return { session: makeSessionHandle(sessionId, targetId, state), state }
       }),
-      (session) =>
+      ({ session, state }) =>
         Effect.gen(function*() {
-          const shouldDetach = terminalError === undefined && !detachedSessions.has(session.sessionId)
-          markSessionDetached(session.sessionId, `CDP session ${session.sessionId} closed`)
+          const set = liveAttached.get(session.sessionId)
+          if (set !== undefined) {
+            set.delete(state)
+            if (set.size === 0) liveAttached.delete(session.sessionId)
+          }
+          const alreadyDetached = state.detached || detachedSessions.has(session.sessionId)
+          const shouldDetach = terminalError === undefined && !alreadyDetached
+          if (!state.detached) {
+            markSessionDetached(session.sessionId, `CDP session ${session.sessionId} closed`)
+          }
           if (shouldDetach) {
             const id = nextId++
             const frame = JSON.stringify({
@@ -681,7 +735,7 @@ export const make: (options?: {
             yield* transport.send(frame).pipe(Effect.ignore)
           }
         })
-    )
+    ).pipe(Effect.map(({ session }) => session))
 
   return CdpClient.of({
     [TypeId]: TypeId,

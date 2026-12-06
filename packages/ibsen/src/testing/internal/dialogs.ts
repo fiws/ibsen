@@ -151,20 +151,6 @@ export const makeDialogController = (
   }
 }
 
-const parseDialogExpectation = (
-  actionOrOptions:
-    | {
-      readonly match?: Dialogs.DialogMatcher | undefined
-      readonly action: Dialog.DialogAction | Dialog.Handler<any>
-      readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, any>) | undefined
-    }
-    | Dialog.DialogAction
-    | Dialog.Handler<any>
-) =>
-  Dialog.isDialogAction(actionOrOptions) || typeof actionOrOptions === "function"
-    ? { matcher: undefined, action: actionOrOptions, check: undefined }
-    : { matcher: actionOrOptions.match, action: actionOrOptions.action, check: actionOrOptions.check }
-
 /** @internal */
 export const makePlayDialogs = (
   runStep: RunStep,
@@ -174,7 +160,7 @@ export const makePlayDialogs = (
   const dialogs: Play.PlayDialogs = {
     expect(actionOrOptions: any): any {
       const site = Runtime.callSite(dialogs.expect)
-      const { action, check, matcher } = parseDialogExpectation(actionOrOptions)
+      const { action, check, matcher } = Runtime.parseDialogExpectation(actionOrOptions)
       const label = `Dialogs.expect(${Runtime.formatDialogMatcher(matcher)})`
       return runStep(
         rt.dialogs.enqueue({ label, matcher, action, check }),
@@ -185,7 +171,7 @@ export const makePlayDialogs = (
 
     during(trigger: Effect.Effect<any, any, any>, actionOrOptions: any): any {
       const site = Runtime.callSite(dialogs.during)
-      const { matcher } = parseDialogExpectation(actionOrOptions)
+      const { matcher } = Runtime.parseDialogExpectation(actionOrOptions)
       const label = `Dialogs.during(${Runtime.formatDialogMatcher(matcher)})`
       return runStep(
         Dialogs.during(trigger, actionOrOptions),

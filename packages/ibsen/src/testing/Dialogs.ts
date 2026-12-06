@@ -108,13 +108,6 @@ interface DialogExpectationOptions<RAction = never, Ret = void> {
   readonly check?: ((dialog: Dialog.Dialog) => Ret & CheckReturn<Types.NoInfer<Ret>>) | undefined
 }
 
-const parseDialogExpectation = (
-  actionOrOptions: DialogExpectationOptions<any, any> | Dialog.DialogAction | Dialog.Handler<any>
-) =>
-  Dialog.isDialogAction(actionOrOptions) || typeof actionOrOptions === "function"
-    ? { matcher: undefined, action: actionOrOptions, check: undefined }
-    : { matcher: actionOrOptions.match, action: actionOrOptions.action, check: actionOrOptions.check }
-
 /**
  * Runs `trigger` while expecting a single JavaScript {@link Dialog.Dialog},
  * validating it against `match` and `check`, and responding with `action`.
@@ -205,7 +198,7 @@ export const during: {
     trigger: Effect.Effect<any, any, any>,
     actionOrOptions: DialogExpectationOptions<any, any> | Dialog.DialogAction | Dialog.Handler<any>
   ): Effect.Effect<any, any, any> => {
-    const { action, check, matcher } = parseDialogExpectation(actionOrOptions)
+    const { action, check, matcher } = Runtime.parseDialogExpectation(actionOrOptions)
     const label = `Dialogs.during(${Runtime.formatDialogMatcher(matcher)})`
 
     return Runtime.setStepLabel(

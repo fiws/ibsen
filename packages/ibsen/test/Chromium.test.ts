@@ -15,6 +15,7 @@ import {
   Option,
   Queue,
   Redacted,
+  Scope,
   Sink,
   Stream
 } from "effect"
@@ -1377,5 +1378,151 @@ describe("Chromium.connect", () => {
         expectBrowserReason("LaunchError")
       )
       assert.include(reason.description, "does not exist")
+    }))
+
+  it.effect("removes OOPIF init scripts removed in flight or before oopifSessions registration", () =>
+    Effect.gen(function*() {
+      const removedOnOopif: Array<string> = []
+      const secondOopifAddHeld = Deferred.makeUnsafe<{ readonly respond: (r?: Record<string, unknown>) => void }>()
+      const oopifAttached = Deferred.makeUnsafe<void>()
+      let mainSeq = 0
+      let oopifSeq = 0
+      const ctrl = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Page.addScriptToEvaluateOnNewDocument") {
+          if (cmd.sessionId === "oopif-sess-1") {
+            const idx = ++oopifSeq
+            if (idx === 1) {
+              reply({ identifier: "oopif-script-1" })
+              return true
+            }
+            const held = hold()
+            Deferred.doneUnsafe(secondOopifAddHeld, Exit.succeed(held))
+            return true
+          }
+          reply({ identifier: `main-script-${++mainSeq}` })
+          return true
+        }
+        if (cmd.method === "Page.removeScriptToEvaluateOnNewDocument") {
+          if (cmd.sessionId === "oopif-sess-1") {
+            removedOnOopif.push(String(cmd.params?.identifier))
+          }
+          reply({})
+          return true
+        }
+        if (cmd.method === "Page.getFrameTree" && cmd.sessionId === "oopif-sess-1") {
+          reply(makeCdpFrameTree({ id: "oopif-frame-1", url: "https://sub.test/" }))
+          return true
+        }
+        if (cmd.method === "Runtime.runIfWaitingForDebugger" && cmd.sessionId === "oopif-sess-1") {
+          reply({})
+          Deferred.doneUnsafe(oopifAttached, Exit.void)
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const mainSession = ctrl.sessionForTarget(pageId)!
+        const scope1 = yield* Scope.make()
+        const scope2 = yield* Scope.make()
+        yield* Layer.buildWithScope(Page.layerInitScript(() => {}), scope1)
+        yield* Layer.buildWithScope(Page.layerInitScript(() => {}), scope2)
+
+        ctrl.pushEvent(
+          "Target.attachedToTarget",
+          {
+            sessionId: "oopif-sess-1",
+            targetInfo: { targetId: "oopif-frame-1", type: "iframe", title: "", url: "https://sub.test/", attached: true },
+            waitingForDebugger: true
+          },
+          mainSession
+        )
+        const held2 = yield* Deferred.await(secondOopifAddHeld)
+        // Script 1 finished before oopifSessions.set; script 2 is still in flight
+        yield* Scope.close(scope1, Exit.void)
+        yield* Scope.close(scope2, Exit.void)
+        held2.respond({ identifier: "oopif-script-2" })
+        yield* Deferred.await(oopifAttached)
+      }).pipe(Page.withIsolated(), Effect.provide(ctrl.layer))
+
+      assert.deepStrictEqual(removedOnOopif, ["oopif-script-1", "oopif-script-2"])
+    }))
+
+  it.effect("does not misroute detached OOPIF paused-request settlement onto the main CDP session", () =>
+    Effect.gen(function*() {
+      const mainFetchCommands: Array<string> = []
+      const oopifFetchEnabled = Deferred.makeUnsafe<void>()
+      const handlerEntered = Deferred.makeUnsafe<void>()
+      const releaseHandler = Deferred.makeUnsafe<void>()
+      const oopifDetached = Deferred.makeUnsafe<void>()
+      let mainSession = ""
+      const ctrl = yield* makeControllableCdpBrowser((cmd, { reply }) => {
+        if (cmd.method === "Fetch.enable" && cmd.sessionId === "oopif-int-1") {
+          reply({})
+          Deferred.doneUnsafe(oopifFetchEnabled, Exit.void)
+          return true
+        }
+        if (cmd.method === "Page.getFrameTree" && cmd.sessionId === "oopif-int-1") {
+          reply(makeCdpFrameTree({ id: "oopif-int-frame", url: "https://sub.test/" }))
+          return true
+        }
+        if (cmd.method.startsWith("Fetch.") && cmd.method !== "Fetch.enable" && cmd.method !== "Fetch.disable") {
+          if (cmd.sessionId === mainSession) mainFetchCommands.push(`${cmd.method}:${String(cmd.params?.requestId)}`)
+          reply({})
+          return true
+        }
+        if (cmd.method === "Target.detachFromTarget" && cmd.params?.sessionId === "oopif-int-1") {
+          reply({})
+          Deferred.doneUnsafe(oopifDetached, Exit.void)
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        mainSession = ctrl.sessionForTarget(pageId)!
+        yield* Effect.gen(function*() {
+          ctrl.pushEvent(
+            "Target.attachedToTarget",
+            {
+              sessionId: "oopif-int-1",
+              targetInfo: { targetId: "oopif-int-frame", type: "iframe", title: "", url: "https://sub.test/" },
+              waitingForDebugger: false
+            },
+            mainSession
+          )
+          yield* Deferred.await(oopifFetchEnabled)
+          ctrl.pushEvent(
+            "Fetch.requestPaused",
+            {
+              requestId: "interception-job-1.0",
+              request: { url: "https://sub.test/api", method: "GET", headers: {} },
+              frameId: "oopif-int-frame",
+              resourceType: "Fetch"
+            },
+            "oopif-int-1"
+          )
+          yield* Deferred.await(handlerEntered)
+          // Detach OOPIF while route handler is suspended and wait for oopifScope finalizer
+          ctrl.pushEvent("Target.detachedFromTarget", { sessionId: "oopif-int-1", targetId: "oopif-int-frame" })
+          yield* Deferred.await(oopifDetached)
+          Deferred.doneUnsafe(releaseHandler, Exit.void)
+          yield* Effect.yieldNow
+          yield* Effect.yieldNow
+        }).pipe(
+          Intercept.withRoute(
+            Intercept.route("https://sub.test/**", () =>
+              Effect.gen(function*() {
+                Deferred.doneUnsafe(handlerEntered, Exit.void)
+                yield* Deferred.await(releaseHandler)
+                return Intercept.abort()
+              }))
+          )
+        )
+      }).pipe(Page.withIsolated(), Effect.provide(ctrl.layer))
+
+      assert.deepStrictEqual(mainFetchCommands, [])
     }))
 })

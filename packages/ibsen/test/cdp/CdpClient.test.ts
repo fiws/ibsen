@@ -339,4 +339,46 @@ describe("CdpClient", () => {
       yield* harness.push({ id: req2.id, result: { frameId: "F2" } })
       assert.deepStrictEqual(yield* Fiber.join(next), { frameId: "F2" })
     }))
+
+  it.effect("evicts oldest detached session IDs past the 4096-entry bound while keeping open attach() scopes detached", () =>
+    Effect.gen(function*() {
+      const harness = yield* makeTransportHarness
+      const client = yield* CdpClient.make().pipe(Effect.provideService(CdpTransport.CdpTransport, harness.transport))
+
+      // Open an attach() scope, detach it, then churn >4096 other session detaches
+      const attachedScope = yield* Scope.make()
+      const attachFiber = yield* Effect.forkChild(client.attach("TARGET-OLD").pipe(Scope.provide(attachedScope)))
+      const attachReq = yield* harness.nextSent
+      yield* harness.push({ id: attachReq.id, result: { sessionId: "ATTACHED-OLD" } })
+      const attachedSession = yield* Fiber.join(attachFiber)
+      yield* harness.push({ method: "Target.detachedFromTarget", params: { sessionId: "ATTACHED-OLD" } })
+
+      for (let i = 0; i < 4097; i++) {
+        yield* harness.push({ method: "Target.detachedFromTarget", params: { sessionId: `S-${i}` } })
+      }
+      // Wait for reader fiber to process the last detach event via a round-trip command
+      const syncFiber = yield* Effect.forkChild(client.send(PageEnable))
+      const syncReq = yield* harness.nextSent
+      yield* harness.push({ id: syncReq.id, result: {} })
+      yield* Fiber.join(syncFiber)
+
+      // Open attach() handle stays detached locally, ends subscribe immediately, and skips detachFromTarget
+      const sentBefore = (yield* harness.sentFrames).length
+      yield* expectReason("ClosedError")(attachedSession.send(PageEnable))
+      const lateEvents = yield* attachedSession.subscribe(PageLoadEventFired)
+      assert.deepStrictEqual(yield* Stream.runCollect(lateEvents), [])
+      yield* Scope.close(attachedScope, Exit.void)
+      assert.strictEqual((yield* harness.sentFrames).length, sentBefore)
+
+      // Boundary check: S-1 and S-4096 are still retained, while S-0 was evicted
+      yield* expectReason("ClosedError")(client.session("S-1").send(PageEnable))
+      yield* expectReason("ClosedError")(client.session("S-4096").send(PageEnable))
+      assert.strictEqual((yield* harness.sentFrames).length, sentBefore)
+
+      const evictedFiber = yield* Effect.forkChild(client.session("S-0").send(PageEnable))
+      const evictedReq = yield* harness.nextSent
+      assert.strictEqual(evictedReq.sessionId, "S-0")
+      yield* harness.push({ id: evictedReq.id, sessionId: "S-0", result: {} })
+      yield* Fiber.join(evictedFiber)
+    }))
 })

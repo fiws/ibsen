@@ -655,7 +655,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ensureOpen,
     addSource: (source) =>
       bidi.send(Script.addPreloadScript, {
-        functionDeclaration: `() => { ${source} }`,
+        functionDeclaration: `() => { ${source}\n}`,
         contexts: [contextId]
       }).pipe(
         BidiErrors.mapBidiError,
@@ -731,25 +731,34 @@ export const makePage = Effect.fnUntraced(function*(options: {
           Effect.forkScoped({ startImmediately: true })
         )
 
+        const isStaleNav = (nav: unknown): boolean =>
+          activeNavigation != null && typeof nav === "string" && nav !== activeNavigation
+
         yield* Stream.runForEach(rawStream, (raw) => {
           const params = raw.params as Record<string, unknown> | undefined
           if (params == null || params.context !== contextId) return Effect.void
           switch (raw.method) {
             case Network.responseCompleted.method: {
               const ev = params as unknown as Network.ResponseCompletedParameters
-              if (ev.navigation === null || ev.response == null) return Effect.void
-              if (activeNavigation == null || ev.navigation === activeNavigation) {
+              if (ev.navigation == null || ev.response == null) return Effect.void
+              if (!isStaleNav(ev.navigation)) {
                 latestResponse = BidiFrame.responseFromBidi(ev.response)
               }
               return Effect.void
             }
             case BrowsingContext.navigationStarted.method: {
               const ev = params as unknown as BrowsingContext.NavigationInfo
-              if (ev.navigation != null) activeNavigation = ev.navigation
+              if (ev.navigation != null) {
+                if (activeNavigation != null && ev.navigation !== activeNavigation) {
+                  latestResponse = undefined
+                }
+                activeNavigation = ev.navigation
+              }
               return Effect.void
             }
             case BrowsingContext.navigationCommitted.method: {
               const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (isStaleNav(ev.navigation)) return Effect.void
               if (ev.navigation != null) activeNavigation = ev.navigation
               if (typeof ev.url === "string") {
                 frameUrls.set(contextId, ev.url)
@@ -769,6 +778,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
             }
             case BrowsingContext.domContentLoaded.method: {
               const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (isStaleNav(ev.navigation)) return Effect.void
               if (typeof ev.url === "string") {
                 frameUrls.set(contextId, ev.url)
                 updatedUrl = true
@@ -779,6 +789,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
             }
             case BrowsingContext.load.method: {
               const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (isStaleNav(ev.navigation)) return Effect.void
               if (typeof ev.url === "string") {
                 frameUrls.set(contextId, ev.url)
                 updatedUrl = true
@@ -787,6 +798,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
             }
             case BrowsingContext.navigationFailed.method:
             case BrowsingContext.navigationAborted.method: {
+              if (isStaleNav(params.navigation)) return Effect.void
               const url = typeof params.url === "string" ? params.url : ""
               return Deferred.fail(
                 navDone,

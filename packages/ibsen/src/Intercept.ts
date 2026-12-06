@@ -780,7 +780,7 @@ export const setHeader: {
       self,
       {
         ...self,
-        headers: InternalEncoding.mergeRawHeaderEntries(rawHeaderEntries(self.headers), [
+        headers: InternalEncoding.mergeHeaderEntries(rawHeaderEntries(self.headers), [
           [lower, value]
         ])
       },
@@ -826,7 +826,7 @@ export const setHeaders: {
       self,
       {
         ...self,
-        headers: InternalEncoding.mergeRawHeaderEntries(rawHeaderEntries(self.headers), incoming)
+        headers: InternalEncoding.mergeHeaderEntries(rawHeaderEntries(self.headers), incoming)
       },
       nextRemoved
     )

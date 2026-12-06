@@ -731,20 +731,18 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
   const releaseAllInFlight = Effect.suspend(() =>
     Effect.forEach(
       Array.from(inFlight),
-      (info) => {
-        if (info.settledBy === "handler") {
-          return Deferred.await(info.done)
-        }
-        if (info.settledBy === "release") {
-          return Effect.void
-        }
-        info.settledBy = "release"
-        return continuePaused(info.requestId, info.stage, {}, info.responseStatusCode).pipe(
-          Effect.ensuring(Effect.sync(() => {
-            inFlight.delete(info)
-          }))
-        )
-      },
+      (info) =>
+        Effect.suspend(() => {
+          if (info.settledBy === "handler") {
+            return Deferred.await(info.done)
+          }
+          info.settledBy = "release"
+          return continuePaused(info.requestId, info.stage, {}, info.responseStatusCode).pipe(
+            Effect.ensuring(Effect.sync(() => {
+              inFlight.delete(info)
+            }))
+          )
+        }),
       { concurrency: "unbounded", discard: true }
     )
   )

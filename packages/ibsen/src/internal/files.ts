@@ -280,7 +280,7 @@ export const interpretInjectResult = (
 export const isRootDirectory = (path: string): boolean =>
   /^[\\/]+$/.test(path) ||
   /^[A-Za-z]:[\\/]+$/.test(path) ||
-  /^[\\/]{2}[^\\/]+[\\/][^\\/]+[\\/]*$/.test(path)
+  /^\\{2}[^\\/]+[\\/][^\\/]+[\\/]*$/.test(path)
 
 /** @internal */
 export const getParentDirectory = (filePath: string): string | undefined => {

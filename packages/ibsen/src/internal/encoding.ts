@@ -48,25 +48,14 @@ export const rawHeaderEntriesFromInput = (input: Page.HeadersInput): Array<RawHe
 }
 
 /** @internal */
-export const mergeRawHeaderEntries = (
-  base: ReadonlyArray<RawHeaderEntry>,
-  incoming: ReadonlyArray<RawHeaderEntry>
-): Array<RawHeaderEntry> => {
-  if (incoming.length === 0) return [...base]
-  if (base.length === 0) return [...incoming]
-  const incomingKeys = new Set(incoming.map(([k]) => k))
-  return base.filter(([k]) => !incomingKeys.has(k)).concat(incoming)
-}
-
-/** @internal */
 export const headerEntriesFromInput = (input: Page.HeadersInput): Array<HeaderEntry> =>
   rawHeaderEntriesFromInput(input).map(([k, v]) => [k, revealSecret(v)])
 
 /** @internal */
-export const mergeHeaderEntries = (
-  base: ReadonlyArray<HeaderEntry>,
-  incoming: ReadonlyArray<HeaderEntry>
-): Array<HeaderEntry> => {
+export const mergeHeaderEntries = <V>(
+  base: ReadonlyArray<readonly [string, V]>,
+  incoming: ReadonlyArray<readonly [string, V]>
+): Array<readonly [string, V]> => {
   if (incoming.length === 0) return [...base]
   if (base.length === 0) return [...incoming]
   const incomingKeys = new Set(incoming.map(([k]) => k))
