@@ -2,7 +2,19 @@
 
 Effect-native browser automation and end-to-end testing for Chromium (CDP), Firefox (WebDriver BiDi), and TinyBrowser (WebDriver BiDi). It drives a local or remote browser directly (no Playwright or Puppeteer required) with `Scope`-managed lifecycles, reusable locators, and `Schema`-validated evaluation.
 
-> This package is experimental and requires `effect`.
+> This package is experimental and requires `effect` (`>=4.2.0`).
+
+## Installation
+
+```sh
+pnpm add ibsen effect
+```
+
+Local browser launching also requires an Effect platform layer such as `@effect/platform-node`:
+
+```sh
+pnpm add @effect/platform-node
+```
 
 ## Quick start
 

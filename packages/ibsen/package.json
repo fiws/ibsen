@@ -6,7 +6,7 @@
   "description": "High-level Effect-native browser automation",
   "repository": {
     "type": "git",
-    "url": "https://github.com/fiws/ibsen.git",
+    "url": "git+https://github.com/fiws/ibsen.git",
     "directory": "packages/ibsen"
   },
   "homepage": "https://github.com/fiws/ibsen#readme",

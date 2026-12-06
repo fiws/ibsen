@@ -184,13 +184,13 @@ settings:
 catalogs:
   default:
     '@effect/platform-node':
-      specifier: ^4.1.7
+      specifier: ^4.2.0
       version: 4.2.0
     '@effect/vitest':
-      specifier: ^4.1.7
+      specifier: ^4.2.0
       version: 4.2.0
     effect:
-      specifier: ^4.1.7
+      specifier: ^4.2.0
       version: 4.2.0
 
 importers:
