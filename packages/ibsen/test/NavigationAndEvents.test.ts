@@ -1,16 +1,3 @@
-import {
-  Browser,
-  BrowserContext,
-  Chromium,
-  Dialog,
-  Download,
-  Frame,
-  Intercept,
-  Keyboard,
-  Locator,
-  Mouse,
-  Page
-} from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import {
   Context,
@@ -27,8 +14,21 @@ import {
   Scope,
   Stream
 } from "effect"
-import { CdpError } from "ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
+import {
+  Browser,
+  BrowserContext,
+  Chromium,
+  Dialog,
+  Download,
+  Frame,
+  Intercept,
+  Keyboard,
+  Locator,
+  Mouse,
+  Page
+} from "ibsen"
+import { CdpError } from "ibsen/cdp"
 import {
   expectBrowserReason,
   type HeldCdpReply,
@@ -1141,7 +1141,11 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
     Effect.gen(function*() {
       const navigatedUrls: Array<string> = []
       const mock = yield* makeMockBrowser(
-        makeCdpNavigationHandler({ onNavigate: (url) => { navigatedUrls.push(url) } })
+        makeCdpNavigationHandler({
+          onNavigate: (url) => {
+            navigatedUrls.push(url)
+          }
+        })
       )
 
       yield* Effect.gen(function*() {

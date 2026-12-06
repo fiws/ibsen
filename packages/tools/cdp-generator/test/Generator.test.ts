@@ -1,6 +1,6 @@
+import { assert, describe, it } from "@effect/vitest"
 import * as Generator from "@ibsen/cdp-generator/Generator"
 import * as Protocol from "@ibsen/cdp-generator/Protocol"
-import { assert, describe, it } from "@effect/vitest"
 import { Result } from "effect"
 
 const browserSpec: Protocol.ProtocolSpec = {

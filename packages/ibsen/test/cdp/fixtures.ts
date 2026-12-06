@@ -3,8 +3,8 @@
  */
 import { assert } from "@effect/vitest"
 import { Cause, Deferred, Effect, Layer, Queue, Ref, Stream } from "effect"
-import { CdpError, CdpTransport } from "ibsen/cdp"
 import * as Socket from "effect/socket/Socket"
+import { CdpError, CdpTransport } from "ibsen/cdp"
 
 export interface SentFrame {
   readonly id: number

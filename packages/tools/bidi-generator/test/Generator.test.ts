@@ -1,6 +1,6 @@
+import { assert, describe, it } from "@effect/vitest"
 import * as Cddl from "@ibsen/bidi-generator/Cddl"
 import * as Generator from "@ibsen/bidi-generator/Generator"
-import { assert, describe, it } from "@effect/vitest"
 import { Result } from "effect"
 
 const byName = (files: ReadonlyArray<Generator.GeneratedFile>): ReadonlyMap<string, string> =>

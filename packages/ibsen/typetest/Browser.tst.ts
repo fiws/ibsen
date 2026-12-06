@@ -1,4 +1,20 @@
-import * as BidiSession from "ibsen/bidi-protocol/Session"
+import {
+  Context,
+  DateTime,
+  Effect,
+  type FileSystem,
+  Layer,
+  type Predicate,
+  Redacted,
+  Schema,
+  type Scope,
+  type Stream
+} from "effect"
+import type * as HttpBody from "effect/http/HttpBody"
+import type * as HttpClient from "effect/http/HttpClient"
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import type * as Socket from "effect/socket/Socket"
+import type { Html } from "effect/ui/html"
 import {
   Browser,
   BrowserClock,
@@ -18,24 +34,8 @@ import {
   Page,
   TinyBrowser
 } from "ibsen"
+import * as BidiSession from "ibsen/bidi-protocol/Session"
 import * as CdpPage from "ibsen/cdp-protocol/Page"
-import {
-  Context,
-  DateTime,
-  Effect,
-  type FileSystem,
-  Layer,
-  type Predicate,
-  Redacted,
-  Schema,
-  type Scope,
-  type Stream
-} from "effect"
-import type * as HttpBody from "effect/http/HttpBody"
-import type * as HttpClient from "effect/http/HttpClient"
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import type * as Socket from "effect/socket/Socket"
-import type { Html } from "effect/ui/html"
 import { describe, expect, it } from "tstyche"
 
 class LoggerTag extends Context.Service<LoggerTag, string>()("test/LoggerTag") {}

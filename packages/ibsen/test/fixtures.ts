@@ -1,11 +1,11 @@
-import { BrowserError, Chromium, Firefox } from "ibsen"
-import { Expect } from "ibsen/testing"
 import { assert } from "@effect/vitest"
 import { ByteSize, Cause, type Duration, Effect, FileSystem, Layer, Option, Queue, Ref, Sink, Stream } from "effect"
-import { BidiClient, type BidiError, BidiTransport } from "ibsen/bidi"
-import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
+import { BrowserError, Chromium, Firefox } from "ibsen"
+import { BidiClient, type BidiError, BidiTransport } from "ibsen/bidi"
+import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
+import { Expect } from "ibsen/testing"
 import * as NodeHttp from "node:http"
 
 export interface SentCommand {
@@ -541,7 +541,11 @@ export const makeCdpNavigationHandler = (options?: {
     const loaderId = `loader-${cmd.id}`
     queueMicrotask(() => {
       if (options?.emitFrameNavigated !== false) {
-        pushEvent("Page.frameNavigated", { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) }, cmd.sessionId)
+        pushEvent(
+          "Page.frameNavigated",
+          { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) },
+          cmd.sessionId
+        )
       }
       if (options?.emitResponse === true) {
         pushEvent(

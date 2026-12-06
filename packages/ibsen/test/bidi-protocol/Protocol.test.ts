@@ -1,12 +1,12 @@
+import { assert, describe, it } from "@effect/vitest"
+import { type Cause, Effect, Fiber, Queue, Stream } from "effect"
+import { BidiClient, BidiTransport } from "ibsen/bidi"
+import type { BidiError } from "ibsen/bidi"
 import * as Protocol from "ibsen/bidi-protocol"
 import * as BrowsingContext from "ibsen/bidi-protocol/BrowsingContext"
 import * as Permissions from "ibsen/bidi-protocol/Permissions"
 import * as Script from "ibsen/bidi-protocol/Script"
 import * as Session from "ibsen/bidi-protocol/Session"
-import { assert, describe, it } from "@effect/vitest"
-import { type Cause, Effect, Fiber, Queue, Stream } from "effect"
-import { BidiClient, BidiTransport } from "ibsen/bidi"
-import type { BidiError } from "ibsen/bidi"
 
 describe("ibsen/bidi-protocol", () => {
   it("exports all W3C WebDriver BiDi and Permissions modules from the barrel", () => {

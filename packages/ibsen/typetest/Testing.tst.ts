@@ -1,3 +1,4 @@
+import { DateTime, Effect, type Option, Schema, type Scope } from "effect"
 import {
   type Browser,
   type BrowserClock,
@@ -11,9 +12,8 @@ import {
   Page
 } from "ibsen"
 import { Dialogs, Expect, Network, Play } from "ibsen/testing"
-import { DateTime, Effect, type Option, Schema, type Scope } from "effect"
 import { describe, expect, it } from "tstyche"
-import { ApiToken, CheckDep, ContextualBody, DecoderDep, DialogDep, OtherService } from "./fixtures.ts"
+import { ApiToken, CheckDep, ContextualBody, type DecoderDep, DialogDep, OtherService } from "./fixtures.ts"
 
 const OrderBody = Schema.Struct({
   coupon: Schema.String,

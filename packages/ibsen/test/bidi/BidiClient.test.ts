@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type Cause, Effect, Exit, Fiber, Layer, Queue, Schema, Scope, Stream } from "effect"
-import { Bidi, BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
 import * as TestClock from "effect/testing/TestClock"
+import { Bidi, BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
 import { makeMockWebSocketLayer } from "../fixtures.ts"
 
 const makeMockTransport = Effect.fnUntraced(function*(

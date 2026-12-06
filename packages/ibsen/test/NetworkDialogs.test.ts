@@ -1,5 +1,3 @@
-import { Browser, BrowserContext, BrowserError, Intercept, Page } from "ibsen"
-import { Dialogs, Network, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import {
   Cause,
@@ -16,6 +14,8 @@ import {
   Scope
 } from "effect"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, BrowserContext, BrowserError, Intercept, Page } from "ibsen"
+import { Dialogs, Network, Play } from "ibsen/testing"
 import {
   decodeBase64Utf8,
   expectAssertionError,

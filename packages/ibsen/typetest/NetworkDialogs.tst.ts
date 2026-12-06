@@ -1,15 +1,15 @@
+import { Effect, type Option, Schema, type Scope } from "effect"
 import { type BrowserError, type Dialog, Frame, Intercept, Locator, Page } from "ibsen"
 import { Dialogs, type Expect, Network, Play } from "ibsen/testing"
-import { Effect, type Option, Schema, type Scope } from "effect"
 import { describe, expect, it } from "tstyche"
 import {
   ApiToken,
   CheckDep,
   ContextualBody,
   ContextualResponse,
-  DecoderDep,
+  type DecoderDep,
   DialogDep,
-  EncoderDep
+  type EncoderDep
 } from "./fixtures.ts"
 
 const OrderBody = Schema.Struct({

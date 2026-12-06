@@ -1,17 +1,3 @@
-import * as Session from "ibsen/bidi-protocol/Session"
-import {
-  Browser,
-  BrowserContext,
-  BrowserPool,
-  Chromium,
-  Dialog,
-  Intercept,
-  Locator,
-  Page,
-  TinyBrowser
-} from "ibsen"
-import { Dialogs, Network, Play } from "ibsen/testing"
-import { BidiClient } from "ibsen/bidi"
 import { NodeServices } from "@effect/platform-node"
 import { assert, describe, it } from "@effect/vitest"
 import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Option, Redacted, Schema, Stream } from "effect"
@@ -20,6 +6,10 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, BrowserContext, BrowserPool, Chromium, Dialog, Intercept, Locator, Page, TinyBrowser } from "ibsen"
+import { BidiClient } from "ibsen/bidi"
+import * as Session from "ibsen/bidi-protocol/Session"
+import { Dialogs, Network, Play } from "ibsen/testing"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import {

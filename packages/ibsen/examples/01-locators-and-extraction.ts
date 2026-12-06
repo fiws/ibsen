@@ -7,9 +7,9 @@
  * Run from the repository root:
  *   pnpm exec tsx --tsconfig tsconfig.tests.json packages/ibsen/examples/01-locators-and-extraction.ts
  */
-import { Browser, Chromium, Locator, Page } from "ibsen"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Schema } from "effect"
+import { Browser, Chromium, Locator, Page } from "ibsen"
 
 const Task = Schema.Struct({
   title: Schema.String,

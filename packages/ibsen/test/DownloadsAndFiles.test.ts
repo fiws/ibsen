@@ -1,3 +1,9 @@
+import { NodeServices } from "@effect/platform-node"
+import { assert, describe, it } from "@effect/vitest"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, PlatformError, Scope, Stream } from "effect"
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import * as Socket from "effect/socket/Socket"
+import * as TestClock from "effect/testing/TestClock"
 import {
   Browser,
   BrowserContext,
@@ -11,12 +17,6 @@ import {
   Page
 } from "ibsen"
 import { Expect, Play } from "ibsen/testing"
-import { NodeServices } from "@effect/platform-node"
-import { assert, describe, it } from "@effect/vitest"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Option, PlatformError, Scope, Stream } from "effect"
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import * as Socket from "effect/socket/Socket"
-import * as TestClock from "effect/testing/TestClock"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import {
@@ -611,7 +611,10 @@ describe("CDP Downloads (mock)", () => {
         // BrowserContext close fails in-progress download Deferred with ClosedError({ target: "context" })
         const ctxCloseScope = yield* Scope.make()
         let inProgressCtxDl!: Download.Download
-        const ctxService = yield* Layer.buildWithScope(BrowserContext.layer({ downloadsPath: "/ctx-close" }), ctxCloseScope)
+        const ctxService = yield* Layer.buildWithScope(
+          BrowserContext.layer({ downloadsPath: "/ctx-close" }),
+          ctxCloseScope
+        )
         yield* Effect.gen(function*() {
           const pageId = yield* Page.id
           inProgressCtxDl = yield* Effect.sync(() => {
@@ -1720,7 +1723,10 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
           Effect.gen(function*() {
             const openerId = yield* Page.id
             const userContext = (yield* BrowserContext.id) ?? "uc-1"
-            const ctxInfo = (context: string, opts: { originalOpener?: string | null; parent?: string | null; url?: string }) => ({
+            const ctxInfo = (
+              context: string,
+              opts: { originalOpener?: string | null; parent?: string | null; url?: string }
+            ) => ({
               children: [],
               clientWindow: "win-1",
               context,
@@ -1729,7 +1735,14 @@ describe("BiDi Downloads & File Choosers (mock)", () => {
               url: opts.url ?? "about:blank",
               userContext
             })
-            const pushDl = (context: string, navigation: string, filename: string, ts: number, destroyBeforeBegin = false, infoOpts: { originalOpener?: string | null; parent?: string | null; url?: string } = {}) => {
+            const pushDl = (
+              context: string,
+              navigation: string,
+              filename: string,
+              ts: number,
+              destroyBeforeBegin = false,
+              infoOpts: { originalOpener?: string | null; parent?: string | null; url?: string } = {}
+            ) => {
               const info = ctxInfo(context, infoOpts)
               const url = `https://ff.test/${filename}`
               mock.pushEvent("browsingContext.contextCreated", info)

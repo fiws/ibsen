@@ -363,8 +363,7 @@ const launchInScopedPlay = <R>(
                             actual: diagnostic,
                             cause
                           })
-                      )
-                    )
+                      ))
                   )
                 ),
                 Runtime.getStepLabel(readyAssertion)

@@ -1,6 +1,6 @@
+import { Context, Effect } from "effect"
 import { Browser, type BrowserError, type Frame, Locator, Page } from "ibsen"
 import { Expect, type Play } from "ibsen/testing"
-import { Context, Effect } from "effect"
 import { describe, expect, it } from "tstyche"
 import { ApiToken } from "./fixtures.ts"
 

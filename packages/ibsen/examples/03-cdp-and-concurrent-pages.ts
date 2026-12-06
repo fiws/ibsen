@@ -7,11 +7,11 @@
  * Run from the repository root:
  *   pnpm exec tsx --tsconfig tsconfig.tests.json packages/ibsen/examples/03-cdp-and-concurrent-pages.ts
  */
+import { NodeRuntime, NodeServices } from "@effect/platform-node"
+import { Console, Effect, Schema } from "effect"
 import { Browser, BrowserPool, Chromium, Locator, Page } from "ibsen"
 import * as Emulation from "ibsen/cdp-protocol/Emulation"
 import * as Performance from "ibsen/cdp-protocol/Performance"
-import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { Console, Effect, Schema } from "effect"
 
 const PageSummary = Schema.Struct({
   label: Schema.String,

@@ -1,17 +1,3 @@
-import {
-  Browser,
-  BrowserContext,
-  BrowserError,
-  BrowserPool,
-  Chromium,
-  Dialog,
-  Frame,
-  Intercept,
-  Keyboard,
-  Locator,
-  Page
-} from "ibsen"
-import { Dialogs, Expect, Network, Play } from "ibsen/testing"
 import { assert, describe, it, layer } from "@effect/vitest"
 import {
   Cause,
@@ -28,8 +14,22 @@ import {
   Schema,
   SchemaTransformation
 } from "effect"
-import { CdpClient, CdpTransport } from "ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
+import {
+  Browser,
+  BrowserContext,
+  BrowserError,
+  BrowserPool,
+  Chromium,
+  Dialog,
+  Frame,
+  Intercept,
+  Keyboard,
+  Locator,
+  Page
+} from "ibsen"
+import { CdpClient, CdpTransport } from "ibsen/cdp"
+import { Dialogs, Expect, Network, Play } from "ibsen/testing"
 import {
   decodeBase64Utf8,
   expectAssertionError,
@@ -73,8 +73,7 @@ const ContextualPayload = Schema.Struct({
   code: PrefixedString
 })
 
-const makeNavAndContentHandler = (extra?: MockCdpHandler) =>
-  makeCdpNavigationHandler({ handleSetContent: true, extra })
+const makeNavAndContentHandler = (extra?: MockCdpHandler) => makeCdpNavigationHandler({ handleSetContent: true, extra })
 
 describe("ibsen/testing", () => {
   describe("Expect", () => {
@@ -453,7 +452,14 @@ describe("ibsen/testing", () => {
           urlValue = "https://app.test/orders/42?tab=items"
           mock.pushEvent(
             "Page.frameNavigated",
-            { frame: makeCdpFrameInfo({ id: pageId, loaderId: "loader-2", url: urlValue, domainAndRegistry: "app.test" }) },
+            {
+              frame: makeCdpFrameInfo({
+                id: pageId,
+                loaderId: "loader-2",
+                url: urlValue,
+                domainAndRegistry: "app.test"
+              })
+            },
             sessionId
           )
           yield* TestClock.adjust("50 millis")
@@ -1728,9 +1734,19 @@ describe("ibsen/testing", () => {
               result: makeCdpFrameTree(
                 { id: "frame-main", loaderId: "l-main", url: "https://app.test/main" },
                 [{
-                  frame: { id: "frame-outer", parentId: "frame-main", loaderId: "l-outer", url: "https://app.test/outer" },
+                  frame: {
+                    id: "frame-outer",
+                    parentId: "frame-main",
+                    loaderId: "l-outer",
+                    url: "https://app.test/outer"
+                  },
                   childFrames: [{
-                    frame: { id: "frame-inner", parentId: "frame-outer", loaderId: "l-inner", url: "https://app.test/inner" }
+                    frame: {
+                      id: "frame-inner",
+                      parentId: "frame-outer",
+                      loaderId: "l-inner",
+                      url: "https://app.test/inner"
+                    }
                   }]
                 }]
               )
@@ -2144,7 +2160,12 @@ describe("ibsen/testing", () => {
                   )
                   mock.pushEvent(
                     "Runtime.consoleAPICalled",
-                    { type: "error", args: [{ type: "string", value: "fatal console err" }], executionContextId: 1, timestamp: 1 },
+                    {
+                      type: "error",
+                      args: [{ type: "string", value: "fatal console err" }],
+                      executionContextId: 1,
+                      timestamp: 1
+                    },
                     sessionId
                   )
                 }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
@@ -2170,7 +2191,12 @@ describe("ibsen/testing", () => {
           yield* Effect.yieldNow
           mock.pushEvent(
             "Runtime.consoleAPICalled",
-            { type: "error", args: [{ type: "string", value: "instant console crash" }], executionContextId: 1, timestamp: 1 },
+            {
+              type: "error",
+              args: [{ type: "string", value: "instant console crash" }],
+              executionContextId: 1,
+              timestamp: 1
+            },
             sessionId
           )
           const consoleRaceErr = yield* Fiber.join(consoleRaceFiber)
@@ -2257,7 +2283,11 @@ describe("ibsen/testing", () => {
                   return yield* Effect.die("hook1-defect-swallowed")
                 })
               )
-              yield* play.onFailure(() => Effect.sync(() => { hookLog.push("hook2:ran") }))
+              yield* play.onFailure(() =>
+                Effect.sync(() => {
+                  hookLog.push("hook2:ran")
+                })
+              )
               // Queue an unconsumed dialog to verify end-check does NOT mask the primary failure
               yield* play.dialogs.expect({ match: { type: "alert", message: "never" }, action: Dialogs.dismiss })
               yield* play.run(Effect.sleep("150 millis"))
@@ -2298,7 +2328,10 @@ describe("ibsen/testing", () => {
             Effect.gen(function*() {
               const play = yield* Play.make({
                 hold: [HeldReq],
-                onFailure: () => Effect.sync(() => { interruptHookRan = true })
+                onFailure: () =>
+                  Effect.sync(() => {
+                    interruptHookRan = true
+                  })
               })
               yield* play.run(
                 Effect.sync(() => {
@@ -3429,7 +3462,11 @@ describe("ibsen/testing", () => {
             const caughtManual = yield* Effect.scoped(
               Effect.gen(function*() {
                 const play = yield* Play.make({ hold: [SaveReq] })
-                yield* play.onFailure((ctx) => Effect.sync(() => { manualContexts.push(ctx) }))
+                yield* play.onFailure((ctx) =>
+                  Effect.sync(() => {
+                    manualContexts.push(ctx)
+                  })
+                )
                 yield* mock.seed(play, "manual", pageId, sessionId)
                 return yield* Effect.fail(manualErr)
               })
@@ -3476,7 +3513,10 @@ describe("ibsen/testing", () => {
               Play.make({
                 url: "https://app.test/setup-fail",
                 failOnPageError: true,
-                onFailure: (ctx) => Effect.sync(() => { setupContexts.push(ctx) })
+                onFailure: (ctx) =>
+                  Effect.sync(() => {
+                    setupContexts.push(ctx)
+                  })
               })
             ).pipe(Effect.flip)
             assert.isTrue(Play.isPlayError(setupErr))
@@ -3593,7 +3633,14 @@ describe("ibsen/testing", () => {
             return {
               result: makeCdpFrameTree(
                 { id: activePageId, loaderId: "l-main", url: "https://app.test/" },
-                [{ frame: { id: "child-frame-1", parentId: activePageId, loaderId: "l-child", url: "https://app.test/sub" } }]
+                [{
+                  frame: {
+                    id: "child-frame-1",
+                    parentId: activePageId,
+                    loaderId: "l-child",
+                    url: "https://app.test/sub"
+                  }
+                }]
               )
             }
           }
@@ -3688,7 +3735,12 @@ describe("ibsen/testing", () => {
               )
               mock.pushEvent(
                 "Runtime.consoleAPICalled",
-                { type: "error", args: [{ type: "string", value: "console-boom" }], executionContextId: 1, timestamp: 1 },
+                {
+                  type: "error",
+                  args: [{ type: "string", value: "console-boom" }],
+                  executionContextId: 1,
+                  timestamp: 1
+                },
                 sessionId
               )
               yield* Effect.yieldNow
@@ -3713,7 +3765,8 @@ describe("ibsen/testing", () => {
     it.effect("unblocks steps after catching fatal errors when play.given disables failOnPageError and failOnConsoleError", () =>
       Effect.gen(function*() {
         const mock = yield* makeMockBrowser((cmd) =>
-          cmd.method === "Runtime.callFunctionOn" && String(cmd.params?.functionDeclaration ?? "").includes("document.title")
+          cmd.method === "Runtime.callFunctionOn" &&
+            String(cmd.params?.functionDeclaration ?? "").includes("document.title")
             ? okStr("Host Page")
             : undefined
         )
@@ -3736,7 +3789,12 @@ describe("ibsen/testing", () => {
           )
           mock.pushEvent(
             "Runtime.consoleAPICalled",
-            { type: "error", args: [{ type: "string", value: "expected-console-crash" }], executionContextId: 1, timestamp: 1 },
+            {
+              type: "error",
+              args: [{ type: "string", value: "expected-console-crash" }],
+              executionContextId: 1,
+              timestamp: 1
+            },
             sessionId
           )
           yield* Effect.yieldNow
@@ -3751,7 +3809,8 @@ describe("ibsen/testing", () => {
     it.effect("keeps monotonic transcript step numbering across passing and failing play.dialogs.during", () =>
       Effect.gen(function*() {
         const mock = yield* makeCdpDialogMock((cmd) =>
-          cmd.method === "Runtime.callFunctionOn" && String(cmd.params?.functionDeclaration ?? "").includes("point: { x, y }")
+          cmd.method === "Runtime.callFunctionOn" &&
+            String(cmd.params?.functionDeclaration ?? "").includes("point: { x, y }")
             ? okObj({ status: "ok", point: { x: 10, y: 10 } })
             : undefined
         )
@@ -3788,7 +3847,11 @@ describe("ibsen/testing", () => {
         ) => {
           const frameId = activePageId
           queueMicrotask(() => {
-            pushEvent("Page.frameNavigated", { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) }, sessionId)
+            pushEvent(
+              "Page.frameNavigated",
+              { frame: makeCdpFrameInfo({ id: frameId, loaderId, url, name: "" }) },
+              sessionId
+            )
             pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "DOMContentLoaded", timestamp: 1 }, sessionId)
             pushEvent("Page.lifecycleEvent", { frameId, loaderId, name: "load", timestamp: 2 }, sessionId)
           })
@@ -3984,7 +4047,10 @@ describe("Play cursor isolation and fatal-error consumption", () => {
               Effect.sync(() => {
                 mock.pushEvent(
                   "Runtime.exceptionThrown",
-                  { timestamp: 1, exceptionDetails: { exceptionId: 1, text: "transient crash", lineNumber: 0, columnNumber: 0 } },
+                  {
+                    timestamp: 1,
+                    exceptionDetails: { exceptionId: 1, text: "transient crash", lineNumber: 0, columnNumber: 0 }
+                  },
                   mainSession
                 )
               }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
@@ -4002,14 +4068,20 @@ describe("Play cursor isolation and fatal-error consumption", () => {
                   yield* popup.given({
                     timeout: "250 millis",
                     failOnPageError: false,
-                    onFailure: () => Effect.sync(() => { hookLog.push("popup-hook") })
+                    onFailure: () =>
+                      Effect.sync(() => {
+                        hookLog.push("popup-hook")
+                      })
                   })
                   const popSession = mock.sessionForTarget(yield* Page.id)
                   yield* popup.run(
                     Effect.sync(() => {
                       mock.pushEvent(
                         "Runtime.exceptionThrown",
-                        { timestamp: 2, exceptionDetails: { exceptionId: 2, text: "popup-ignored", lineNumber: 0, columnNumber: 0 } },
+                        {
+                          timestamp: 2,
+                          exceptionDetails: { exceptionId: 2, text: "popup-ignored", lineNumber: 0, columnNumber: 0 }
+                        },
                         popSession
                       )
                       mock.pushEvent(
@@ -4044,7 +4116,10 @@ describe("Play cursor isolation and fatal-error consumption", () => {
                 hookLog.push("root-hook")
                 mock.pushEvent(
                   "Fetch.requestPaused",
-                  { requestId: "req-during-hook", request: { url: "https://app.test/api/save", method: "POST", headers: {} } },
+                  {
+                    requestId: "req-during-hook",
+                    request: { url: "https://app.test/api/save", method: "POST", headers: {} }
+                  },
                   mainSession
                 )
               }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
@@ -4075,7 +4150,11 @@ describe("Play cursor isolation and fatal-error consumption", () => {
               pushPopup(mock.pushEvent, "pop-caught", mainId, ctxId),
               (popup) =>
                 Effect.gen(function*() {
-                  yield* popup.onFailure(() => Effect.sync(() => { scopedHooks.push("caught-popup-hook") }))
+                  yield* popup.onFailure(() =>
+                    Effect.sync(() => {
+                      scopedHooks.push("caught-popup-hook")
+                    })
+                  )
                   return yield* popup.run(Effect.fail("same-msg"), "caught failure")
                 })
             ).pipe(Effect.flip)
@@ -4085,7 +4164,11 @@ describe("Play cursor isolation and fatal-error consumption", () => {
               pushPopup(mock.pushEvent, "pop-fail", mainId, ctxId),
               (popup) =>
                 Effect.gen(function*() {
-                  yield* popup.onFailure(() => Effect.sync(() => { scopedHooks.push("active-popup-hook") }))
+                  yield* popup.onFailure(() =>
+                    Effect.sync(() => {
+                      scopedHooks.push("active-popup-hook")
+                    })
+                  )
                   return yield* popup.run(Effect.fail("same-msg"), "active failure")
                 })
             )
@@ -4114,7 +4197,15 @@ describe("Play cursor isolation and fatal-error consumption", () => {
                   Effect.sync(() => {
                     mock.pushEvent(
                       "Runtime.exceptionThrown",
-                      { timestamp: 3, exceptionDetails: { exceptionId: 3, text: "must-not-be-swallowed", lineNumber: 0, columnNumber: 0 } },
+                      {
+                        timestamp: 3,
+                        exceptionDetails: {
+                          exceptionId: 3,
+                          text: "must-not-be-swallowed",
+                          lineNumber: 0,
+                          columnNumber: 0
+                        }
+                      },
                       mainSession
                     )
                   }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))

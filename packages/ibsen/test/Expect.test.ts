@@ -1,9 +1,9 @@
-import { Browser, BrowserContext, BrowserError, Locator, Page } from "ibsen"
-import * as InternalLocator from "ibsen/internal/locator"
-import { Expect, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, BrowserContext, BrowserError, Locator, Page } from "ibsen"
+import * as InternalLocator from "ibsen/internal/locator"
+import { Expect, Play } from "ibsen/testing"
 import {
   expectAssertionError,
   expectBrowserReason,

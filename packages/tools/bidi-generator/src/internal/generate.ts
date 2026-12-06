@@ -512,7 +512,9 @@ const emitObjectBranch = (
   entries: ReadonlyArray<Cddl.GroupEntry>,
   ctx: EmitContext,
   indent: string
-): string => matchSingleEmbeddedIdent(entries, ctx) ?? renderFlattenedObjectBranch(flattenGroupBranch(entries, ctx, false, indent), indent)
+): string =>
+  matchSingleEmbeddedIdent(entries, ctx) ??
+    renderFlattenedObjectBranch(flattenGroupBranch(entries, ctx, false, indent), indent)
 
 const emitArrayBranch = (
   entries: ReadonlyArray<Cddl.GroupEntry>,

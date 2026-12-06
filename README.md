@@ -21,9 +21,9 @@ pnpm add @effect/platform-node
 Local launching works with an existing Chrome, Chromium, Edge, Firefox, or TinyBrowser installation and a platform layer such as `NodeServices.layer` from `@effect/platform-node`.
 
 ```ts
-import { Browser, Chromium, Locator, Page } from "ibsen"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Layer, Schema } from "effect"
+import { Browser, Chromium, Locator, Page } from "ibsen"
 
 const Summary = Schema.Struct({
   title: Schema.String,
@@ -69,8 +69,8 @@ Executables are discovered automatically from `PATH`, standard OS locations, and
 Compose routes into a table and attach them alongside dialog handlers as a layer on the page:
 
 ```ts
-import { Dialog, Intercept, Page } from "ibsen"
 import { Effect, Layer } from "effect"
+import { Dialog, Intercept, Page } from "ibsen"
 
 const routes = Intercept.all([
   Intercept.mockJson("http://localhost:3000/api/items", { items: ["alpha", "beta"] }),
@@ -94,11 +94,11 @@ Use `Intercept.route` when a response depends on request details or ambient Effe
 `BrowserPool` pairs directly with `@effect/vitest`'s `layer` / `it.layer`. Share one browser process across a suite while each test runs inside `BrowserPool.withPage(...)`, which opens a fresh isolated incognito context and tab, runs any configured setup, provides `Page` and `Frame`, and tears both down when the test exits.
 
 ```ts
-import { BrowserPool, Chromium, Dialog, Locator } from "ibsen"
-import { Expect } from "ibsen/testing"
 import { NodeServices } from "@effect/platform-node"
 import { layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { BrowserPool, Chromium, Dialog, Locator } from "ibsen"
+import { Expect } from "ibsen/testing"
 
 const addToCartButton = Locator.role("button", { name: "Add to cart" })
 const cartCount = Locator.testId("cart-count")
@@ -135,11 +135,11 @@ Notes when running against real Chromium, Firefox, or TinyBrowser:
 For interactive flows that need `Schema`-typed network gates, dialog expectations, deterministic browser clocks, or failure transcripts with pinned call-site stack traces, acquire a scoped `Play` cursor from `ibsen/testing` with `Play.open(...)` (or `Play.make(...)` on an existing `Page`):
 
 ```ts
-import { BrowserPool, Chromium, Locator, Page } from "ibsen"
-import { Dialogs, Network, Play } from "ibsen/testing"
 import { NodeServices } from "@effect/platform-node"
 import { assert, layer } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
+import { BrowserPool, Chromium, Locator, Page } from "ibsen"
+import { Dialogs, Network, Play } from "ibsen/testing"
 
 const submitButton = Locator.role("button", { name: "Place order" })
 const statusBanner = Locator.role("status")
@@ -217,11 +217,11 @@ Key behaviors in `ibsen/testing`:
 Reuse `effect/ui` `Case` definitions served by `DevToolsVite`'s `/__workbench/` route with the same `Play` API. `Workbench.open` (or `Workbench.make` on an existing `Page`) navigates to `/__workbench/<Component>/<key>?bare`, waits for `#root[data-workbench-ready]`, and returns a `Play` cursor:
 
 ```ts
-import { Chromium, Locator } from "ibsen"
-import { Workbench } from "ibsen/testing"
 import { NodeServices } from "@effect/platform-node"
 import { layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
+import { Chromium, Locator } from "ibsen"
+import { Workbench } from "ibsen/testing"
 import { TodoItemCases } from "../src/TodoItem.cases.ts"
 
 const testLayer = Layer.merge(
@@ -293,12 +293,12 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 
 ### Protocol & client subpaths
 
-| Entrypoint             | Purpose                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| `ibsen/cdp`            | Low-level Effect CDP client, flattened session multiplexer, discovery, and transports      |
-| `ibsen/cdp-protocol`   | Pre-generated Chrome DevTools Protocol domain types and command/event descriptors          |
-| `ibsen/bidi`           | Low-level Effect W3C WebDriver BiDi client and transport                                   |
-| `ibsen/bidi-protocol`  | Pre-generated W3C WebDriver BiDi and Permissions types and command/event descriptors       |
+| Entrypoint            | Purpose                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `ibsen/cdp`           | Low-level Effect CDP client, flattened session multiplexer, discovery, and transports |
+| `ibsen/cdp-protocol`  | Pre-generated Chrome DevTools Protocol domain types and command/event descriptors     |
+| `ibsen/bidi`          | Low-level Effect W3C WebDriver BiDi client and transport                              |
+| `ibsen/bidi-protocol` | Pre-generated W3C WebDriver BiDi and Permissions types and command/event descriptors  |
 
 Individual protocol domains can be imported directly for minimal bundle size (e.g., `ibsen/cdp-protocol/Page`, `ibsen/bidi-protocol/BrowsingContext`).
 

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Exit, Fiber, Schema, Scope, Stream } from "effect"
-import { Cdp, CdpClient, CdpTransport } from "ibsen/cdp"
 import { TestClock } from "effect/testing"
+import { Cdp, CdpClient, CdpTransport } from "ibsen/cdp"
 import { expectReason, makeTransportHarness } from "./fixtures.ts"
 
 const PageEnable = Cdp.command("Page.enable")

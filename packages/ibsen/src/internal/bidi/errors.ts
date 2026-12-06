@@ -1,6 +1,6 @@
+import * as Effect from "effect/Effect"
 import type * as Script from "../../bidi-protocol/Script.ts"
 import type * as BidiError from "../../bidi/BidiError.ts"
-import * as Effect from "effect/Effect"
 import * as BrowserError from "../../BrowserError.ts"
 import * as InternalErrors from "../errors.ts"
 

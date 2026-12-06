@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Ref } from "effect"
-import { CdpDiscovery } from "ibsen/cdp"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import type { HttpClientRequest } from "effect/http"
+import { CdpDiscovery } from "ibsen/cdp"
 import { expectReason } from "./fixtures.ts"
 
 const makeMockHttpClient = (

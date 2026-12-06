@@ -1,7 +1,7 @@
-import { Browser, Chromium, Frame, Keyboard, Locator, Page } from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Equal, Fiber, Hash, HashSet, Layer, Option, Redacted, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, Chromium, Frame, Keyboard, Locator, Page } from "ibsen"
 import { expectBrowserReason, makeCdpFrameTree, makeMockBrowser, okNum, okObj } from "./fixtures.ts"
 
 declare const __name: <T>(target: T, name: string) => T

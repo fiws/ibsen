@@ -7,9 +7,9 @@
  * Run from the repository root:
  *   pnpm exec tsx --tsconfig tsconfig.tests.json packages/ibsen/examples/02-network-interception-and-events.ts
  */
-import { Browser, BrowserContext, Chromium, Dialog, Intercept, Locator, Page } from "ibsen"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Context, Effect, Layer, Option, Redacted } from "effect"
+import { Browser, BrowserContext, Chromium, Dialog, Intercept, Locator, Page } from "ibsen"
 
 class ApiToken extends Context.Service<ApiToken, Redacted.Redacted<string>>()("example/ApiToken") {}
 

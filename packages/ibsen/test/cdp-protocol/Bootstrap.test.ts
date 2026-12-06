@@ -4,10 +4,10 @@
  * `devtools-protocol` dependency. Run `pnpm codegen:cdp` to update after
  * bumping `devtools-protocol`.
  */
-import * as Generator from "@ibsen/cdp-generator/Generator"
-import * as Protocol from "@ibsen/cdp-generator/Protocol"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import * as Generator from "@ibsen/cdp-generator/Generator"
+import * as Protocol from "@ibsen/cdp-generator/Protocol"
 import { Effect, FileSystem, Path, Result } from "effect"
 import { createRequire } from "node:module"
 

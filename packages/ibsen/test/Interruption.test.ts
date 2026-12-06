@@ -1,7 +1,7 @@
-import { Browser, BrowserContext, Frame, Keyboard, Locator, Mouse, Page } from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import { Deferred, Effect, Exit, Fiber, Option, Stream } from "effect"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, BrowserContext, Frame, Keyboard, Locator, Mouse, Page } from "ibsen"
 import {
   expectBrowserReason,
   type HeldBidiReply,

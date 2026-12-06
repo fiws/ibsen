@@ -1,11 +1,11 @@
-import * as Input from "../../cdp-protocol/Input.ts"
-import type * as CdpClient from "../../cdp/CdpClient.ts"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Fiber from "effect/Fiber"
 import type * as Redacted from "effect/Redacted"
 import type * as BrowserError from "../../BrowserError.ts"
+import * as Input from "../../cdp-protocol/Input.ts"
+import type * as CdpClient from "../../cdp/CdpClient.ts"
 import type * as Locator from "../../Locator.ts"
 import type * as InternalDrivers from "../drivers.ts"
 import * as InternalEncoding from "../encoding.ts"
@@ -284,7 +284,8 @@ const buildPipelinedClickEvents = (
   }
 ): Array<Effect.Effect<void, BrowserError.BrowserError>> => {
   const { button, clickCount, modifiers, onMove, onPress, onRelease, x, y } = options
-  const tapSync = (fn: (() => void) | undefined) =>
+  const tapSync =
+    (fn: (() => void) | undefined) =>
     (eff: Effect.Effect<void, BrowserError.BrowserError>): Effect.Effect<void, BrowserError.BrowserError> =>
       fn === undefined ? eff : Effect.tap(eff, () => Effect.sync(fn))
   const base = options.baseButtons ?? 0

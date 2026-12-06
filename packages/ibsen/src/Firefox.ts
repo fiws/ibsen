@@ -11,10 +11,6 @@
  * @stability experimental
  * @since 0.1.0
  */
-import type * as BrowsingContext from "./bidi-protocol/BrowsingContext.ts"
-import type * as Session from "./bidi-protocol/Session.ts"
-import type * as Bidi from "./bidi/Bidi.ts"
-import * as BidiClient from "./bidi/BidiClient.ts"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
@@ -24,6 +20,10 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
 import type * as Scope from "effect/Scope"
 import type * as Socket from "effect/socket/Socket"
+import type * as BrowsingContext from "./bidi-protocol/BrowsingContext.ts"
+import type * as Session from "./bidi-protocol/Session.ts"
+import type * as Bidi from "./bidi/Bidi.ts"
+import * as BidiClient from "./bidi/BidiClient.ts"
 import * as Browser from "./Browser.ts"
 import * as BrowserError from "./BrowserError.ts"
 import type * as BrowserPool from "./BrowserPool.ts"

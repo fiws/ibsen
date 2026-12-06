@@ -5,6 +5,7 @@
   "references": [
     { "path": "packages/ibsen" },
     { "path": "packages/tools/bidi-generator" },
-    { "path": "packages/tools/cdp-generator" }
+    { "path": "packages/tools/cdp-generator" },
+    { "path": "packages/tools/oxc" }
   ]
 }

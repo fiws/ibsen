@@ -1,21 +1,3 @@
-import * as BrowsingContext from "ibsen/bidi-protocol/BrowsingContext"
-import * as Session from "ibsen/bidi-protocol/Session"
-import {
-  Browser,
-  BrowserClock,
-  BrowserContext,
-  BrowserPool,
-  Chromium,
-  Dialog,
-  Download,
-  Firefox,
-  Frame,
-  Intercept,
-  Keyboard,
-  Locator,
-  Mouse,
-  Page
-} from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import {
   type Cause,
@@ -33,9 +15,27 @@ import {
   Scope,
   Stream
 } from "effect"
-import { BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as TestClock from "effect/testing/TestClock"
+import {
+  Browser,
+  BrowserClock,
+  BrowserContext,
+  BrowserPool,
+  Chromium,
+  Dialog,
+  Download,
+  Firefox,
+  Frame,
+  Intercept,
+  Keyboard,
+  Locator,
+  Mouse,
+  Page
+} from "ibsen"
+import { BidiClient, BidiError, BidiTransport } from "ibsen/bidi"
+import * as BrowsingContext from "ibsen/bidi-protocol/BrowsingContext"
+import * as Session from "ibsen/bidi-protocol/Session"
 import {
   expectBrowserReason,
   type HeldBidiReply,
@@ -2595,7 +2595,9 @@ describe("Firefox / BiDi backend", () => {
           return { result: {} }
         }
         if (cmd.method === "script.callFunction") {
-          return { result: { type: "success", realm: "r1", result: { type: "string", value: "https://app.test/back" } } }
+          return {
+            result: { type: "success", realm: "r1", result: { type: "string", value: "https://app.test/back" } }
+          }
         }
         return undefined
       })

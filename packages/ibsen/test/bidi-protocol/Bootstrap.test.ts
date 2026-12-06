@@ -4,9 +4,9 @@
  * CDDL snapshots under `packages/ibsen/spec/`. Run `pnpm codegen:bidi`
  * to update after bumping any vendored spec file.
  */
-import * as Generator from "@ibsen/bidi-generator/Generator"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import * as Generator from "@ibsen/bidi-generator/Generator"
 import { Effect, FileSystem, Path, Result } from "effect"
 
 const SPEC_FILES = [

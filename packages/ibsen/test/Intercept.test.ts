@@ -1,5 +1,3 @@
-import { BrowserContext, BrowserError, Intercept, Page } from "ibsen"
-import * as InternalIntercept from "ibsen/internal/intercept"
 import { assert, describe, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Exit, Fiber, Layer, pipe, Redacted, Scope, Stream } from "effect"
 import * as Cookies from "effect/http/Cookies"
@@ -7,6 +5,8 @@ import * as Headers from "effect/http/Headers"
 import * as HttpBody from "effect/http/HttpBody"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as TestClock from "effect/testing/TestClock"
+import { BrowserContext, BrowserError, Intercept, Page } from "ibsen"
+import * as InternalIntercept from "ibsen/internal/intercept"
 import { decodeBase64Utf8, expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
 
 class ApiToken extends Context.Service<ApiToken, string>()("test/ApiToken") {}

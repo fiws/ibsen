@@ -1,11 +1,11 @@
-import { BrowserPool, Page } from "ibsen"
-import { Dialogs, Play, Workbench } from "ibsen/testing"
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Cause, Deferred, Effect, Exit, Fiber, Layer, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Case } from "effect/ui/testing"
+import { BrowserPool, Page } from "ibsen"
+import { Dialogs, Play, Workbench } from "ibsen/testing"
 import { expectAssertionError, makeCdpNavigationHandler, makeMockBrowser, okNum, okStr } from "./fixtures.ts"
 
 const TodoMessage = UiSchema.TaggedEnum({

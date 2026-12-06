@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Cause, Effect, Fiber, Queue, Sink, Stream } from "effect"
-import { Cdp, CdpClient, CdpTransport } from "ibsen/cdp"
 import { Socket } from "effect/socket"
+import { Cdp, CdpClient, CdpTransport } from "ibsen/cdp"
 import { expectReason, wsServer } from "./fixtures.ts"
 
 const encoder = new TextEncoder()

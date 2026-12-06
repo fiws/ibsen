@@ -9,7 +9,6 @@
  * @stability experimental
  * @since 0.1.0
  */
-import * as CdpDiscovery from "ibsen/cdp/CdpDiscovery"
 import * as CliError from "effect/cli/CliError"
 import * as Command from "effect/cli/Command"
 import * as Flag from "effect/cli/Flag"
@@ -21,6 +20,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import * as Runtime from "effect/Runtime"
+import * as CdpDiscovery from "ibsen/cdp/CdpDiscovery"
 import * as Generator from "./Generator.ts"
 import * as Protocol from "./Protocol.ts"
 

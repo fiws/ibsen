@@ -24,6 +24,40 @@
     "stripInternal": false,
     "skipLibCheck": true,
     "noErrorTruncation": true,
-    "types": []
+    "types": [],
+    "plugins": [{
+      "name": "@effect/language-service",
+      "effectFn": ["untraced"],
+      "namespaceImportPackages": ["effect", "@effect/*", "ibsen"],
+      "diagnosticSeverity": {
+        "globalErrorInEffectFailure": "off",
+        "unstableApiUsage": "off",
+        "experimentalApiUsage": "off",
+        "effectFnOpportunity": "error"
+      },
+      "includeSuggestionsInTsc": false,
+      "ignoreEffectWarningsInTscExitCode": true,
+      "ignoreEffectErrorsInTscExitCode": false,
+      "overrides": [
+        {
+          "exclude": [
+            "**/internal/**/*",
+            "**/index.ts",
+            "**/index.tsx",
+            "**/index.mts",
+            "**/index.cts",
+            "**/test/**/*",
+            "**/packages/ibsen/src/bidi-protocol/**/*",
+            "**/packages/ibsen/src/cdp-protocol/**/*",
+            "**/packages/tools/**/*"
+          ],
+          "options": {
+            "diagnosticSeverity": {
+              "apiStabilityLeak": "error"
+            }
+          }
+        }
+      ]
+    }]
   }
 }

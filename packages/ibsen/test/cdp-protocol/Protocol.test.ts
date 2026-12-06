@@ -1,9 +1,9 @@
-import * as Page from "ibsen/cdp-protocol/Page"
-import * as Runtime from "ibsen/cdp-protocol/Runtime"
-import * as Target from "ibsen/cdp-protocol/Target"
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, Fiber, Stream } from "effect"
 import { CdpClient, CdpTransport } from "ibsen/cdp"
+import * as Page from "ibsen/cdp-protocol/Page"
+import * as Runtime from "ibsen/cdp-protocol/Runtime"
+import * as Target from "ibsen/cdp-protocol/Target"
 import { makeTransportHarness } from "../cdp/fixtures.ts"
 
 describe("ibsen/cdp-protocol", () => {

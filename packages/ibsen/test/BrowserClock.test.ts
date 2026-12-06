@@ -1,8 +1,8 @@
-import { BrowserClock, BrowserContext, BrowserPool, Chromium, Page } from "ibsen"
-import { Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { type Cause, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Scope, Stream } from "effect"
+import { BrowserClock, BrowserContext, BrowserPool, Chromium, Page } from "ibsen"
 import { CdpClient, type CdpError, CdpTransport } from "ibsen/cdp"
+import { Play } from "ibsen/testing"
 import * as vm from "node:vm"
 import {
   expectBrowserReason,

@@ -1,6 +1,3 @@
-import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Mouse, Page } from "ibsen"
-import { CdpError } from "ibsen/cdp"
-import * as CdpPage from "ibsen/cdp-protocol/Page"
 import { assert, describe, it } from "@effect/vitest"
 import {
   ByteSize,
@@ -24,6 +21,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
+import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Mouse, Page } from "ibsen"
+import { CdpError } from "ibsen/cdp"
+import * as CdpPage from "ibsen/cdp-protocol/Page"
 import {
   expectBrowserReason,
   makeCdpFrameTree,
@@ -1148,7 +1148,11 @@ describe("Chromium.connect", () => {
           },
           sessionId
         )
-        mock.pushEvent("Network.loadingFinished", { requestId: "old-req", timestamp: 1, encodedDataLength: 5 }, sessionId)
+        mock.pushEvent(
+          "Network.loadingFinished",
+          { requestId: "old-req", timestamp: 1, encodedDataLength: 5 },
+          sessionId
+        )
         for (let i = 0; i < 520; i++) {
           const reqId = `later-${i}`
           mock.pushEvent(
@@ -1160,7 +1164,11 @@ describe("Chromium.connect", () => {
             },
             sessionId
           )
-          mock.pushEvent("Network.loadingFinished", { requestId: reqId, timestamp: i + 2, encodedDataLength: 1 }, sessionId)
+          mock.pushEvent(
+            "Network.loadingFinished",
+            { requestId: reqId, timestamp: i + 2, encodedDataLength: 1 },
+            sessionId
+          )
         }
         // Drain all 521 responses so old-req's loadingFinished and the 520 subsequent events have been processed
         const collected = yield* Stream.runCollect(Stream.take(sub, 521))
@@ -1433,7 +1441,13 @@ describe("Chromium.connect", () => {
           "Target.attachedToTarget",
           {
             sessionId: "oopif-sess-1",
-            targetInfo: { targetId: "oopif-frame-1", type: "iframe", title: "", url: "https://sub.test/", attached: true },
+            targetInfo: {
+              targetId: "oopif-frame-1",
+              type: "iframe",
+              title: "",
+              url: "https://sub.test/",
+              attached: true
+            },
             waitingForDebugger: true
           },
           mainSession

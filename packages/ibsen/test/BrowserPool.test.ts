@@ -1,11 +1,11 @@
-import { BrowserContext, BrowserPool, Chromium, Dialog, Frame, Intercept, Page } from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
 import { type Cause, Context, Deferred, Effect, Fiber, FileSystem, Layer, Queue, Ref, Sink, Stream } from "effect"
-import { CdpClient, CdpError, CdpTransport } from "ibsen/cdp"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as Socket from "effect/socket/Socket"
+import { BrowserContext, BrowserPool, Chromium, Dialog, Frame, Intercept, Page } from "ibsen"
+import { CdpClient, CdpError, CdpTransport } from "ibsen/cdp"
 import {
   expectBrowserReason,
   makeCdpFrameTree,

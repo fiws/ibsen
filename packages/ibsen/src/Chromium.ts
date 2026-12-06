@@ -12,10 +12,6 @@
  * @stability experimental
  * @since 0.1.0
  */
-import type * as Cdp from "./cdp/Cdp.ts"
-import * as CdpClient from "./cdp/CdpClient.ts"
-import * as CdpDiscovery from "./cdp/CdpDiscovery.ts"
-import * as CdpTransport from "./cdp/CdpTransport.ts"
 import * as EffectClock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -34,6 +30,10 @@ import * as Stream from "effect/Stream"
 import * as Browser from "./Browser.ts"
 import * as BrowserError from "./BrowserError.ts"
 import type * as BrowserPool from "./BrowserPool.ts"
+import type * as Cdp from "./cdp/Cdp.ts"
+import * as CdpClient from "./cdp/CdpClient.ts"
+import * as CdpDiscovery from "./cdp/CdpDiscovery.ts"
+import * as CdpTransport from "./cdp/CdpTransport.ts"
 import * as Frame from "./Frame.ts"
 import * as InternalCdpBrowser from "./internal/cdp/browser.ts"
 import * as InternalCdpErrors from "./internal/cdp/errors.ts"

@@ -1,6 +1,6 @@
-import * as main from "@ibsen/bidi-generator/main"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import * as main from "@ibsen/bidi-generator/main"
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Runtime, Stdio, Stream } from "effect"
 import { CliOutput } from "effect/cli"
 import { ChildProcess } from "effect/process"
@@ -135,7 +135,10 @@ describe("bidigen CLI", () => {
 
       const customImport = yield* runCli(["--input", cddlPath, "--out", outDir, "--bidi-import", "../bidi/Bidi.ts"])
       assert.strictEqual(customImport.exitCode, 0)
-      assert.include(yield* fs.readFileString(path.join(outDir, "Session.ts")), `import * as Bidi from "../bidi/Bidi.ts"`)
+      assert.include(
+        yield* fs.readFileString(path.join(outDir, "Session.ts")),
+        `import * as Bidi from "../bidi/Bidi.ts"`
+      )
 
       const badOutDir = path.join(tmpDir, "bad-out")
       yield* fs.makeDirectory(path.join(badOutDir, "Session.ts"), { recursive: true })

@@ -1,9 +1,9 @@
-import { type BrowserPool, Dialog, type Frame, Intercept, type Page } from "ibsen"
-import { type Play, Workbench } from "ibsen/testing"
 import { Context, Effect, Schema, type Scope } from "effect"
 import { Command, Component, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Case } from "effect/ui/testing"
+import { type BrowserPool, Dialog, type Frame, Intercept, type Page } from "ibsen"
+import { type Play, Workbench } from "ibsen/testing"
 import { describe, expect, it } from "tstyche"
 
 class RouteDep extends Context.Service<RouteDep, string>()("typetest/WorkbenchRouteDep") {}

@@ -28,7 +28,32 @@
       "ibsen/cdp-protocol": ["./packages/ibsen/src/cdp-protocol/index.ts"],
       "ibsen/*": ["./packages/ibsen/src/*.ts"],
       "@ibsen/bidi-generator/*": ["./packages/tools/bidi-generator/src/*.ts"],
-      "@ibsen/cdp-generator/*": ["./packages/tools/cdp-generator/src/*.ts"]
-    }
+      "@ibsen/cdp-generator/*": ["./packages/tools/cdp-generator/src/*.ts"],
+      "@ibsen/oxc/*": ["./packages/tools/oxc/src/*.ts"]
+    },
+    "plugins": [{
+      "name": "@effect/language-service",
+      "effectFn": ["untraced"],
+      "namespaceImportPackages": [],
+      "includeSuggestionsInTsc": false,
+      "ignoreEffectWarningsInTscExitCode": true,
+      "ignoreEffectErrorsInTscExitCode": false,
+      "overrides": [
+        {
+          "include": ["**/typetest/**/*.ts"],
+          "options": {
+            "diagnosticSeverity": {
+              "floatingEffect": "off"
+            }
+          }
+        }
+      ],
+      "diagnosticSeverity": {
+        "unknownInEffectCatch": "off",
+        "multipleEffectProvide": "off",
+        "unstableApiUsage": "off",
+        "effectFnOpportunity": "error"
+      }
+    }]
   }
 }

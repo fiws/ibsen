@@ -1,3 +1,9 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Context, Deferred, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Socket from "effect/socket/Socket"
+import * as TestClock from "effect/testing/TestClock"
 import {
   Browser,
   BrowserContext,
@@ -11,15 +17,9 @@ import {
   Page
 } from "ibsen"
 import * as Emulation from "ibsen/cdp-protocol/Emulation"
-import { assert, describe, it } from "@effect/vitest"
-import { Context, Deferred, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import * as CdpClient from "ibsen/cdp/CdpClient"
 import * as CdpError from "ibsen/cdp/CdpError"
 import * as CdpTransport from "ibsen/cdp/CdpTransport"
-import * as HttpClient from "effect/http/HttpClient"
-import * as HttpClientResponse from "effect/http/HttpClientResponse"
-import * as Socket from "effect/socket/Socket"
-import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
   type HeldCdpReply,
