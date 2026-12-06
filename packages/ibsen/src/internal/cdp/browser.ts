@@ -297,10 +297,15 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     return findOpenerInChain(frameId, false)
   }
 
-  const findSoleActivePage = (): {
+  const knownTargetContexts = new Map<string, string | undefined>()
+  const MAX_KNOWN_TARGET_CONTEXTS = 512
+
+  const findSoleActivePage = (frameId: string): {
     readonly ctxHandle: CdpContext.ContextHandle
     readonly pageHandle: CdpPage.PageHandle
   } | undefined => {
+    const hasRecordedContext = knownTargetContexts.has(frameId)
+    const recordedContextId = hasRecordedContext ? knownTargetContexts.get(frameId) : undefined
     let sole: { readonly ctxHandle: CdpContext.ContextHandle; readonly pageHandle: CdpPage.PageHandle } | undefined =
       undefined
     for (const ctxHandle of activeContexts.values()) {
@@ -308,6 +313,19 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
         if (sole !== undefined) return undefined
         sole = { ctxHandle, pageHandle }
       }
+    }
+    if (sole === undefined || !sole.ctxHandle.acceptDownloads) return undefined
+    if (defaultBrowserContextId === undefined && sole.ctxHandle === defaultHandle) {
+      const activeCtxId = knownTargetContexts.get(sole.pageHandle.id)
+      if (activeCtxId !== undefined) {
+        defaultBrowserContextId = activeCtxId
+      }
+    }
+    if (hasRecordedContext) {
+      const targetHandle = recordedContextId === undefined || recordedContextId === defaultBrowserContextId
+        ? defaultHandle
+        : activeContexts.get(recordedContextId)
+      if (targetHandle !== sole.ctxHandle) return undefined
     }
     return sole
   }
@@ -336,7 +354,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     ev: CdpBrowser.DownloadWillBeginEvent,
     owner: { readonly ctxHandle: CdpContext.ContextHandle; readonly pageHandle: CdpPage.PageHandle }
   ): void => {
-    if (closed) return
+    if (closed || !owner.ctxHandle.acceptDownloads) return
     const browserContextId = owner.ctxHandle.id
     const contextKey = browserContextId ?? DEFAULT_CONTEXT_KEY
     downloadDirs.set(ev.guid, { contextKey, dir: owner.ctxHandle.downloadDir })
@@ -384,7 +402,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
         }
       }
       if (owner === undefined) {
-        owner = findSoleActivePage()
+        owner = findSoleActivePage(ev.frameId)
       }
       const buffered = pendingDownloadProgress.get(ev.guid)
       pendingDownloadGuids.delete(ev.guid)
@@ -411,80 +429,91 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
   )
 
   yield* Stream.runForEach(rootEventStream, (raw) => {
-    try {
-      if (raw.params === undefined || raw.params === null) return Effect.void
-      switch (raw.method) {
-        case Target.targetCreated.method: {
-          const ev = raw.params as unknown as Target.TargetCreatedEvent
-          const info = ev.targetInfo
-          if (info === undefined || typeof info.targetId !== "string") return Effect.void
-          destroyedTargets.delete(info.targetId)
-          if (info.type !== "page" || info.openerId === undefined) return Effect.void
-          let ctxHandle = info.browserContextId !== undefined
-            ? activeContexts.get(info.browserContextId)
-            : defaultHandle
-          if (
-            ctxHandle === undefined &&
-            info.browserContextId !== undefined &&
-            (info.browserContextId === defaultBrowserContextId ||
-              defaultHandle.findPageByFrameId(info.openerId) !== undefined ||
-              (info.openerFrameId !== undefined && defaultHandle.findPageByFrameId(info.openerFrameId) !== undefined))
-          ) {
-            defaultBrowserContextId = info.browserContextId
-            ctxHandle = defaultHandle
-          }
-          if (ctxHandle === undefined) return Effect.void
-          recordPopupOpener(info.targetId, info.openerId)
-          return ctxHandle.attachPopupTarget(info.targetId, info.openerId, info.openerFrameId).pipe(
-            Effect.forkIn(browserScope),
-            Effect.asVoid
+    if (raw.params == null) return Effect.void
+    switch (raw.method) {
+      case Target.targetCreated.method: {
+        const ev = raw.params as unknown as Target.TargetCreatedEvent
+        const info = ev.targetInfo
+        if (info == null || typeof info.targetId !== "string") return Effect.void
+        destroyedTargets.delete(info.targetId)
+        if (info.type === "page" || info.type === "iframe") {
+          InternalJs.setBoundedMap(
+            knownTargetContexts,
+            info.targetId,
+            info.browserContextId,
+            MAX_KNOWN_TARGET_CONTEXTS
           )
         }
-        case Target.targetDestroyed.method: {
-          const ev = raw.params as unknown as Target.TargetDestroyedEvent
-          if (typeof ev.targetId !== "string") return Effect.void
-          recordDestroyedTarget(ev.targetId)
-          return Effect.forEach(
-            Array.from(activeContexts.values()),
-            (ctxHandle) => ctxHandle.onTargetDestroyed(ev.targetId),
-            { discard: true }
-          )
+        if (
+          defaultBrowserContextId === undefined &&
+          info.browserContextId !== undefined &&
+          defaultHandle.findPageByFrameId(info.targetId) !== undefined
+        ) {
+          defaultBrowserContextId = info.browserContextId
         }
-        case CdpBrowser.downloadWillBegin.method: {
-          const ev = raw.params as unknown as CdpBrowser.DownloadWillBeginEvent
-          if (typeof ev.guid !== "string" || typeof ev.frameId !== "string") return Effect.void
-          const owner = resolveDownloadOwner(ev.frameId)
-          if (owner !== undefined) {
-            registerDownloadForOwner(ev, owner)
+        if (info.type !== "page" || info.openerId === undefined) return Effect.void
+        let ctxHandle = info.browserContextId !== undefined
+          ? activeContexts.get(info.browserContextId)
+          : defaultHandle
+        if (
+          ctxHandle === undefined &&
+          info.browserContextId !== undefined &&
+          (info.browserContextId === defaultBrowserContextId ||
+            defaultHandle.findPageByFrameId(info.openerId) !== undefined ||
+            (info.openerFrameId !== undefined && defaultHandle.findPageByFrameId(info.openerFrameId) !== undefined))
+        ) {
+          defaultBrowserContextId = info.browserContextId
+          ctxHandle = defaultHandle
+        }
+        if (ctxHandle === undefined) return Effect.void
+        recordPopupOpener(info.targetId, info.openerId)
+        return ctxHandle.attachPopupTarget(info.targetId, info.openerId, info.openerFrameId).pipe(
+          Effect.forkIn(browserScope),
+          Effect.asVoid
+        )
+      }
+      case Target.targetDestroyed.method: {
+        const ev = raw.params as unknown as Target.TargetDestroyedEvent
+        if (typeof ev.targetId !== "string") return Effect.void
+        recordDestroyedTarget(ev.targetId)
+        return Effect.forEach(
+          Array.from(activeContexts.values()),
+          (ctxHandle) => ctxHandle.onTargetDestroyed(ev.targetId),
+          { discard: true }
+        )
+      }
+      case CdpBrowser.downloadWillBegin.method: {
+        const ev = raw.params as unknown as CdpBrowser.DownloadWillBeginEvent
+        if (typeof ev.guid !== "string" || typeof ev.frameId !== "string") return Effect.void
+        const owner = resolveDownloadOwner(ev.frameId)
+        if (owner !== undefined) {
+          registerDownloadForOwner(ev, owner)
+          return Effect.void
+        }
+        if (pendingDownloadGuids.has(ev.guid)) return Effect.void
+        const evicted = InternalJs.addBoundedSet(pendingDownloadGuids, ev.guid, MAX_PENDING_DOWNLOAD_PROGRESS)
+        if (evicted !== undefined) {
+          pendingDownloadProgress.delete(evicted)
+        }
+        return resolveDownloadOwnerAsync(ev).pipe(
+          Effect.forkIn(browserScope),
+          Effect.asVoid
+        )
+      }
+      case CdpBrowser.downloadProgress.method: {
+        const ev = raw.params as unknown as CdpBrowser.DownloadProgressEvent
+        if (typeof ev.guid !== "string") return Effect.void
+        if (ev.state === "completed" || ev.state === "canceled") {
+          if (pendingDownloadGuids.has(ev.guid)) {
+            pendingDownloadProgress.set(ev.guid, { state: ev.state, filePath: ev.filePath })
             return Effect.void
           }
-          if (pendingDownloadGuids.has(ev.guid)) return Effect.void
-          const evicted = InternalJs.addBoundedSet(pendingDownloadGuids, ev.guid, MAX_PENDING_DOWNLOAD_PROGRESS)
-          if (evicted !== undefined) {
-            pendingDownloadProgress.delete(evicted)
-          }
-          return resolveDownloadOwnerAsync(ev).pipe(
-            Effect.forkIn(browserScope),
-            Effect.asVoid
-          )
+          applyDownloadProgress(ev.guid, ev.state, ev.filePath)
         }
-        case CdpBrowser.downloadProgress.method: {
-          const ev = raw.params as unknown as CdpBrowser.DownloadProgressEvent
-          if (typeof ev.guid !== "string") return Effect.void
-          if (ev.state === "completed" || ev.state === "canceled") {
-            if (pendingDownloadGuids.has(ev.guid)) {
-              pendingDownloadProgress.set(ev.guid, { state: ev.state, filePath: ev.filePath })
-              return Effect.void
-            }
-            applyDownloadProgress(ev.guid, ev.state, ev.filePath)
-          }
-          return Effect.void
-        }
-        default:
-          return Effect.void
+        return Effect.void
       }
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed CDP browser event", { method: raw.method, defect })
+      default:
+        return Effect.void
     }
   }).pipe(
     Effect.onExit((exit) =>

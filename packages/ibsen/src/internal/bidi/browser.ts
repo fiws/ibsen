@@ -67,7 +67,7 @@ interface BufferedDownloadEnd {
 }
 
 const isUnknownCommandError = (error: BrowserError.BrowserError): boolean =>
-  error.reason._tag === "ProtocolError" && error.reason.code === "unknown command"
+  BidiErrors.isUnsupportedProtocolError(error)
 
 const resolveDownloadId = (ev: {
   readonly download?: unknown
@@ -619,88 +619,84 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
   // Single wire-ordered event loop handling popups, context destruction, child frames, and downloads
   const rawStream = yield* bidi.subscribeRaw().pipe(BidiErrors.mapBidiError)
   yield* Stream.runForEach(rawStream, (raw) => {
-    try {
-      if (raw.params === undefined || raw.params === null) return Effect.void
-      switch (raw.method) {
-        case BrowsingContext.contextCreated.method: {
-          const ev = raw.params as unknown as BrowsingContext.ContextCreatedParameters
-          if (typeof ev.context !== "string") return Effect.void
-          destroyedContexts.delete(ev.context)
-          if (ev.children != null) {
-            recordChildTree(ev.children, ev.context)
-          }
-          if (ev.parent != null) {
-            recordChildFrameParent(ev.context, ev.parent)
-            return Effect.void
-          }
-          if (ev.originalOpener == null) return Effect.void
-          const userContext = ev.userContext ?? "default"
-          const ctxHandle = activeContexts.get(userContext)
-          if (ctxHandle === undefined) return Effect.void
-          recordPopupOpener(ev.context, userContext, ev.originalOpener)
-          return ctxHandle.attachPopupContext(ev.context, ev.originalOpener).pipe(
-            Effect.forkIn(browserScope),
-            Effect.asVoid
-          )
+    if (raw.params == null) return Effect.void
+    switch (raw.method) {
+      case BrowsingContext.contextCreated.method: {
+        const ev = raw.params as unknown as BrowsingContext.ContextCreatedParameters
+        if (typeof ev.context !== "string") return Effect.void
+        destroyedContexts.delete(ev.context)
+        if (Array.isArray(ev.children)) {
+          recordChildTree(ev.children, ev.context)
         }
-        case BrowsingContext.contextDestroyed.method: {
-          const ev = raw.params as unknown as BrowsingContext.Info
-          if (typeof ev.context !== "string") return Effect.void
-          if (ev.parent == null) {
-            recordDestroyedContext(ev.context)
-          }
-          const closeEffects: Array<Effect.Effect<void>> = []
-          for (const ctxHandle of activeContexts.values()) {
-            const closeEffect = ctxHandle.onContextDestroyed(ev.context, ev.children)
-            if (closeEffect !== undefined) {
-              closeEffects.push(closeEffect)
-            }
-          }
-          return closeEffects.length === 0
-            ? Effect.void
-            : closeEffects.length === 1
-            ? closeEffects[0]
-            : Effect.all(closeEffects, { discard: true })
-        }
-        case BrowsingContext.downloadWillBegin.method: {
-          const ev = raw.params as unknown as BrowsingContext.DownloadWillBeginParams
-          if (typeof ev.context !== "string") return Effect.void
-          const downloadId = resolveDownloadId(ev)
-          if (downloadId === undefined) return Effect.void
-          const owner = resolveDownloadOwner(ev.context, ev.userContext)
-          if (owner !== undefined) {
-            registerDownloadForOwner(downloadId, ev, owner)
-            return Effect.void
-          }
-          if (pendingDownloadIds.has(downloadId)) return Effect.void
-          const evicted = InternalJs.addBoundedSet(pendingDownloadIds, downloadId, MAX_PENDING_DOWNLOADS)
-          if (evicted !== undefined) {
-            pendingDownloadEnds.delete(evicted)
-          }
-          return resolveDownloadOwnerAsync(downloadId, ev).pipe(
-            Effect.forkIn(browserScope),
-            Effect.asVoid
-          )
-        }
-        case BrowsingContext.downloadEnd.method: {
-          const ev = raw.params as unknown as BrowsingContext.DownloadEndParams
-          const downloadId = resolveDownloadId(ev)
-          if (downloadId === undefined) return Effect.void
-          if (ev.status === "complete" || ev.status === "canceled") {
-            const filepath = ev.status === "complete" ? ev.filepath ?? undefined : undefined
-            if (pendingDownloadIds.has(downloadId)) {
-              pendingDownloadEnds.set(downloadId, { status: ev.status, filepath })
-              return Effect.void
-            }
-            applyDownloadEnd(downloadId, ev.status, filepath)
-          }
+        if (ev.parent != null) {
+          recordChildFrameParent(ev.context, ev.parent)
           return Effect.void
         }
-        default:
-          return Effect.void
+        if (ev.originalOpener == null) return Effect.void
+        const userContext = ev.userContext ?? "default"
+        const ctxHandle = activeContexts.get(userContext)
+        if (ctxHandle === undefined) return Effect.void
+        recordPopupOpener(ev.context, userContext, ev.originalOpener)
+        return ctxHandle.attachPopupContext(ev.context, ev.originalOpener).pipe(
+          Effect.forkIn(browserScope),
+          Effect.asVoid
+        )
       }
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed BiDi browser event", { method: raw.method, defect })
+      case BrowsingContext.contextDestroyed.method: {
+        const ev = raw.params as unknown as BrowsingContext.Info
+        if (typeof ev.context !== "string") return Effect.void
+        if (ev.parent == null) {
+          recordDestroyedContext(ev.context)
+        }
+        const closeEffects: Array<Effect.Effect<void>> = []
+        for (const ctxHandle of activeContexts.values()) {
+          const closeEffect = ctxHandle.onContextDestroyed(ev.context, ev.children)
+          if (closeEffect !== undefined) {
+            closeEffects.push(closeEffect)
+          }
+        }
+        return closeEffects.length === 0
+          ? Effect.void
+          : closeEffects.length === 1
+          ? closeEffects[0]
+          : Effect.all(closeEffects, { discard: true })
+      }
+      case BrowsingContext.downloadWillBegin.method: {
+        const ev = raw.params as unknown as BrowsingContext.DownloadWillBeginParams
+        if (typeof ev.context !== "string") return Effect.void
+        const downloadId = resolveDownloadId(ev)
+        if (downloadId === undefined) return Effect.void
+        const owner = resolveDownloadOwner(ev.context, ev.userContext)
+        if (owner !== undefined) {
+          registerDownloadForOwner(downloadId, ev, owner)
+          return Effect.void
+        }
+        if (pendingDownloadIds.has(downloadId)) return Effect.void
+        const evicted = InternalJs.addBoundedSet(pendingDownloadIds, downloadId, MAX_PENDING_DOWNLOADS)
+        if (evicted !== undefined) {
+          pendingDownloadEnds.delete(evicted)
+        }
+        return resolveDownloadOwnerAsync(downloadId, ev).pipe(
+          Effect.forkIn(browserScope),
+          Effect.asVoid
+        )
+      }
+      case BrowsingContext.downloadEnd.method: {
+        const ev = raw.params as unknown as BrowsingContext.DownloadEndParams
+        const downloadId = resolveDownloadId(ev)
+        if (downloadId === undefined) return Effect.void
+        if (ev.status === "complete" || ev.status === "canceled") {
+          const filepath = ev.status === "complete" ? ev.filepath ?? undefined : undefined
+          if (pendingDownloadIds.has(downloadId)) {
+            pendingDownloadEnds.set(downloadId, { status: ev.status, filepath })
+            return Effect.void
+          }
+          applyDownloadEnd(downloadId, ev.status, filepath)
+        }
+        return Effect.void
+      }
+      default:
+        return Effect.void
     }
   }).pipe(
     Effect.onExit((exit) =>

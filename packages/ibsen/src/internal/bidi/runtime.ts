@@ -2,84 +2,115 @@ import type * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import * as Script from "@ibsen/bidi-protocol/Script"
 import type * as BidiClient from "@ibsen/bidi/BidiClient"
 import * as Effect from "effect/Effect"
+import * as Result from "effect/Result"
 import * as BrowserError from "../../BrowserError.ts"
 import * as InternalErrors from "../errors.ts"
 import * as InternalJs from "../js.ts"
 import * as BidiErrors from "./errors.ts"
 
-const serializeLocalValueSeen = (value: unknown, seen: Set<object>): Script.LocalValue => {
-  if (value === undefined) return { type: "undefined" }
-  if (value === null) return { type: "null" }
-  if (typeof value === "string") return { type: "string", value }
-  if (typeof value === "boolean") return { type: "boolean", value }
-  if (typeof value === "bigint") return { type: "bigint", value: value.toString() }
+const serializeLocalValueSeen = (
+  value: unknown,
+  seen: Set<object>
+): Result.Result<Script.LocalValue, string> => {
+  if (value === undefined) return Result.succeed({ type: "undefined" })
+  if (value === null) return Result.succeed({ type: "null" })
+  if (typeof value === "string") return Result.succeed({ type: "string", value })
+  if (typeof value === "boolean") return Result.succeed({ type: "boolean", value })
+  if (typeof value === "bigint") return Result.succeed({ type: "bigint", value: value.toString() })
   if (typeof value === "number") {
-    if (Number.isNaN(value)) return { type: "number", value: "NaN" }
-    if (value === Infinity) return { type: "number", value: "Infinity" }
-    if (value === -Infinity) return { type: "number", value: "-Infinity" }
-    if (Object.is(value, -0)) return { type: "number", value: "-0" }
-    return { type: "number", value }
+    if (Number.isNaN(value)) return Result.succeed({ type: "number", value: "NaN" })
+    if (value === Infinity) return Result.succeed({ type: "number", value: "Infinity" })
+    if (value === -Infinity) return Result.succeed({ type: "number", value: "-Infinity" })
+    if (Object.is(value, -0)) return Result.succeed({ type: "number", value: "-0" })
+    return Result.succeed({ type: "number", value })
   }
   if (value instanceof Date) {
-    return { type: "date", value: value.toISOString() }
+    if (Number.isNaN(value.getTime())) {
+      return Result.fail("Cannot serialize invalid Date for BiDi script argument")
+    }
+    return Result.succeed({ type: "date", value: value.toISOString() })
   }
   if (value instanceof RegExp) {
-    return { type: "regexp", value: { pattern: value.source, flags: value.flags } }
+    return Result.succeed({ type: "regexp", value: { pattern: value.source, flags: value.flags } })
   }
   if (typeof value === "object") {
     if (seen.has(value)) {
-      throw new TypeError("Cannot serialize circular structure for BiDi script argument")
+      return Result.fail("Cannot serialize circular structure for BiDi script argument")
     }
     seen.add(value)
     try {
       if (Array.isArray(value)) {
-        return { type: "array", value: value.map((item) => serializeLocalValueSeen(item, seen)) }
+        const items: Array<Script.LocalValue> = []
+        for (const item of value) {
+          const serialized = serializeLocalValueSeen(item, seen)
+          if (Result.isFailure(serialized)) return serialized
+          items.push(serialized.success)
+        }
+        return Result.succeed({ type: "array", value: items })
       }
       if (value instanceof Set) {
-        return { type: "set", value: Array.from(value, (item) => serializeLocalValueSeen(item, seen)) }
+        const items: Array<Script.LocalValue> = []
+        for (const item of value) {
+          const serialized = serializeLocalValueSeen(item, seen)
+          if (Result.isFailure(serialized)) return serialized
+          items.push(serialized.success)
+        }
+        return Result.succeed({ type: "set", value: items })
       }
       if (value instanceof Map) {
-        return {
-          type: "map",
-          value: Array.from(
-            value.entries(),
-            ([k, v]) => [serializeLocalValueSeen(k, seen), serializeLocalValueSeen(v, seen)] as const
-          )
+        const entries: Array<readonly [Script.LocalValue, Script.LocalValue]> = []
+        for (const [k, v] of value.entries()) {
+          const key = serializeLocalValueSeen(k, seen)
+          if (Result.isFailure(key)) return key
+          const val = serializeLocalValueSeen(v, seen)
+          if (Result.isFailure(val)) return val
+          entries.push([key.success, val.success] as const)
         }
+        return Result.succeed({ type: "map", value: entries })
       }
       const entries: Array<readonly [string, Script.LocalValue]> = []
       for (const [k, v] of Object.entries(value)) {
-        entries.push([k, serializeLocalValueSeen(v, seen)] as const)
+        const val = serializeLocalValueSeen(v, seen)
+        if (Result.isFailure(val)) return val
+        entries.push([k, val.success] as const)
       }
-      return { type: "object", value: entries }
+      return Result.succeed({ type: "object", value: entries })
     } finally {
       seen.delete(value)
     }
   }
-  return { type: "undefined" }
+  return Result.succeed({ type: "undefined" })
 }
 
 const serializeCallArguments = (
   args: ReadonlyArray<unknown>
-): ReadonlyArray<Script.LocalValue> => {
-  const seen = new Set<object>()
-  return args.map((arg) => serializeLocalValueSeen(arg, seen))
-}
+): Result.Result<ReadonlyArray<Script.LocalValue>, string> =>
+  Result.gen(function*() {
+    const seen = new Set<object>()
+    const serialized: Array<Script.LocalValue> = []
+    for (const arg of args) {
+      serialized.push(yield* serializeLocalValueSeen(arg, seen))
+    }
+    return serialized
+  })
 
 /** @internal */
 export const serializeCallArgumentsEffect = (
   args: ReadonlyArray<unknown>
 ): Effect.Effect<ReadonlyArray<Script.LocalValue>, BrowserError.BrowserError> =>
-  Effect.try({
-    try: () => serializeCallArguments(args),
-    catch: (cause) =>
-      InternalErrors.fromReason(
-        new BrowserError.EvaluationError({
-          text: "Failed to serialize script arguments",
-          exceptionDescription: cause instanceof Error ? cause.message : String(cause)
-        })
-      )
-  })
+  Effect.suspend(() =>
+    serializeCallArguments(args).pipe(
+      Result.mapError((exceptionDescription) =>
+        InternalErrors.fromReason(
+          new BrowserError.EvaluationError({
+            text: "Failed to serialize script arguments",
+            exceptionDescription
+          })
+        )
+      ),
+      Effect.fromResult
+    )
+  )
 
 const decodeRemoteValueInner = (
   remote: Script.RemoteValue | undefined,
@@ -215,6 +246,11 @@ export const callFunction = Effect.fnUntraced(function*(options: {
   }).pipe(BidiErrors.mapBidiError)
 
   if (response.type === "exception") {
+    const exceptionHandle = (response.exceptionDetails.exception as { readonly handle?: Script.Handle | undefined })
+      .handle
+    if (exceptionHandle !== undefined) {
+      yield* disownHandles(options.bidi, options.context, [exceptionHandle])
+    }
     return yield* BidiErrors.formatExceptionDetails(response.exceptionDetails)
   }
 

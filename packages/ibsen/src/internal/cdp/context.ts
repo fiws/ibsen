@@ -17,6 +17,7 @@ import type * as Page from "../../Page.ts"
 import * as InternalDrivers from "../drivers.ts"
 import * as InternalEncoding from "../encoding.ts"
 import * as InternalErrors from "../errors.ts"
+import * as InternalInitScripts from "../initScripts.ts"
 import * as InternalIntercept from "../intercept.ts"
 import * as InternalJs from "../js.ts"
 import * as InternalLifecycle from "../lifecycle.ts"
@@ -61,6 +62,7 @@ const mapPermissionsToCdp = (
 export interface ContextHandle {
   readonly id: BrowserContext.ContextId | undefined
   readonly isDefault: boolean
+  readonly acceptDownloads: boolean
   readonly context: BrowserContext.BrowserContext
   readonly close: Effect.Effect<void, BrowserError.BrowserError>
   readonly pageCount: () => number
@@ -113,10 +115,11 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     ensureOpen,
     getPages: () => Array.from(activePages.values())
   })
-  const initScriptSemaphore = yield* Semaphore.make(1)
+  const initScriptRegistry = InternalInitScripts.makeContextInitScriptRegistry({
+    ensureOpen,
+    getPages: () => Array.from(activePages.values())
+  })
   const cookieSemaphore = yield* Semaphore.make(1)
-  const contextInitScripts = new Map<number, { readonly source: string; readonly pageIds: Map<Cdp.TargetId, string> }>()
-  let nextScriptId = 1
 
   const endChannels = (): void => {
     for (const handle of activePages.values()) {
@@ -191,30 +194,20 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     closeTarget?: Effect.Effect<void> | undefined
   ): Effect.fn.Return<CdpPage.PageHandle, BrowserError.BrowserError, Scope.Scope> {
     const { entries: initialInterceptors, version: initialInterceptorVersion } = interceptRegistry.snapshot()
-    const registeredScripts = new Map<number, string>()
-    const initialScripts = Array.from(contextInitScripts.entries()).map(([id, entry]) => ({
-      source: entry.source,
-      onRegistered: (scriptId: string) => {
-        registeredScripts.set(id, scriptId)
-        entry.pageIds.set(targetId, scriptId)
-      }
-    }))
+    const { entries: initialInitScripts, version: initialInitScriptVersion } = initScriptRegistry.snapshot()
     const handle = yield* CdpPage.makePage({
       rootCdp,
       targetId,
       context,
       contextOptions,
       initialInterceptors,
-      initialInitScripts: initialScripts,
+      initialInitScripts,
       defaultTimeout,
       getClosedTarget,
       closeTarget,
       onDocumentLoaded: (url) => markOriginHydrated !== undefined ? markOriginHydrated(url) : Effect.void,
       onClose: () => {
         activePages.delete(targetId)
-        for (const entry of contextInitScripts.values()) {
-          entry.pageIds.delete(targetId)
-        }
       }
     })
     // Reconcile against any interceptors or init scripts added/removed while makePage was in flight
@@ -233,23 +226,10 @@ export const makeContext = Effect.fnUntraced(function*(options: {
         return true
       }
     )
-    yield* initScriptSemaphore.withPermit(
-      Effect.gen(function*() {
-        if (getClosedTarget() !== undefined || !activePages.has(targetId)) return
-        // Remove any initial script whose context-level scope closed while makePage was running
-        for (const [id, scriptId] of registeredScripts) {
-          if (!contextInitScripts.has(id)) {
-            yield* handle.removeInitScriptId(scriptId)
-          }
-        }
-        // Install any context init script added while makePage was running
-        for (const [, entry] of contextInitScripts) {
-          if (!entry.pageIds.has(targetId)) {
-            const scriptId = yield* handle.addInitScriptSource(entry.source)
-            entry.pageIds.set(targetId, scriptId)
-          }
-        }
-      })
+    yield* initScriptRegistry.syncPage(
+      initialInitScriptVersion,
+      handle.syncInitScripts,
+      () => getClosedTarget() === undefined && activePages.has(targetId)
     )
     return handle
   })
@@ -364,66 +344,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       })
     )
 
-  const addInitScript = <Args extends ReadonlyArray<unknown>>(
-    fn: (...args: Args) => void,
-    ...args: Args
-  ): Effect.Effect<void, BrowserError.BrowserError, Scope.Scope> =>
-    Effect.acquireRelease(
-      Effect.gen(function*() {
-        yield* ensureOpen
-        const source = yield* InternalJs.formatInitScriptSource(fn, args)
-        return yield* initScriptSemaphore.withPermit(
-          Effect.gen(function*() {
-            const id = nextScriptId++
-            const pageIds = new Map<Cdp.TargetId, string>()
-            const record = { source, pageIds }
-            // Register on active pages before publishing into contextInitScripts so concurrent
-            // registerPage calls never snapshot an uncommitted script.
-            yield* Effect.forEach(
-              Array.from(activePages.entries()),
-              ([targetId, handle]) =>
-                handle.addInitScriptSource(source).pipe(
-                  Effect.tap((scriptId) =>
-                    Effect.sync(() => {
-                      pageIds.set(targetId, scriptId)
-                    })
-                  )
-                ),
-              { concurrency: "unbounded", discard: true }
-            ).pipe(
-              Effect.onError(() =>
-                Effect.forEach(
-                  Array.from(pageIds.entries()),
-                  ([targetId, scriptId]) => {
-                    const handle = activePages.get(targetId)
-                    return handle !== undefined ? handle.removeInitScriptId(scriptId) : Effect.void
-                  },
-                  { concurrency: "unbounded", discard: true }
-                )
-              )
-            )
-            contextInitScripts.set(id, record)
-            return id
-          })
-        )
-      }),
-      (id) =>
-        initScriptSemaphore.withPermit(
-          Effect.gen(function*() {
-            const record = contextInitScripts.get(id)
-            if (record === undefined) return
-            contextInitScripts.delete(id)
-            yield* Effect.forEach(
-              Array.from(record.pageIds.entries()),
-              ([targetId, scriptId]) => {
-                const handle = activePages.get(targetId)
-                return handle !== undefined ? handle.removeInitScriptId(scriptId) : Effect.void
-              },
-              { concurrency: "unbounded", discard: true }
-            )
-          })
-        )
-    ).pipe(Effect.asVoid)
+  const addInitScript = initScriptRegistry.addInitScript
 
   const cookies = (
     urls?: ReadonlyArray<string> | undefined
@@ -478,10 +399,22 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     const expires = !c.session && typeof c.expires === "number" && Number.isFinite(c.expires) && c.expires >= 0
       ? c.expires
       : undefined
+    const isDomainCookie = c.domain.startsWith(".") || c.domain.length === 0
+    const scheme = c.secure || c.sourceScheme === "Secure" ? "https" : "http"
+    const host = c.domain.includes(":") && !c.domain.startsWith("[") ? `[${c.domain}]` : c.domain
+    const defaultPort = scheme === "https" ? 443 : 80
+    const port = typeof c.sourcePort === "number" && c.sourcePort > 0 && c.sourcePort !== defaultPort
+      ? `:${c.sourcePort}`
+      : ""
     return {
       name: c.name,
       value: c.value,
-      domain: c.domain,
+      // Passing `domain` for host-only cookies turns them into domain cookies (`.example.com`)
+      // and causes Chromium to reject `__Host-` prefixed cookies. Use origin-only URL because
+      // `path` is supplied separately (avoids `?`/`#` in RFC 6265 cookie paths breaking URL parsing).
+      ...(isDomainCookie
+        ? { domain: c.domain }
+        : { url: `${scheme}://${host}${port}/` }),
       path: c.path,
       secure: c.secure,
       httpOnly: c.httpOnly,
@@ -515,8 +448,43 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       Effect.gen(function*() {
         yield* ensureOpen
         const raw = yield* rootCdp.send(Storage.getCookies, { browserContextId }).pipe(CdpErrors.mapCdpError)
-        const kept = raw.cookies.filter((c) => !InternalJs.matchesCookieFilter(c, filter))
-        if (kept.length === raw.cookies.length) return
+        const matching: Array<Network.Cookie> = []
+        const kept: Array<Network.Cookie> = []
+        for (const c of raw.cookies) {
+          if (InternalJs.matchesCookieFilter(c, filter)) {
+            matching.push(c)
+          } else {
+            kept.push(c)
+          }
+        }
+        if (matching.length === 0) return
+
+        // Prefer targeted Network.deleteCookies on an open page session to avoid wiping concurrent
+        // cookies or opening a cookie-less request window.
+        const activePage = activePages.values().next().value
+        if (activePage !== undefined) {
+          const deletedTargeted = yield* Effect.forEach(
+            matching,
+            (c) =>
+              activePage.deleteCookie({
+                name: c.name,
+                domain: c.domain,
+                path: c.path,
+                ...(c.partitionKey !== undefined ? { partitionKey: c.partitionKey } : {})
+              }),
+            { concurrency: "unbounded", discard: true }
+          ).pipe(
+            Effect.as(true),
+            Effect.catch((error) =>
+              CdpErrors.isUnsupportedProtocolError(error) ||
+                (error.reason._tag === "ClosedError" && error.reason.target === "page")
+                ? Effect.succeed(false)
+                : Effect.fail(error)
+            )
+          )
+          if (deletedTargeted) return
+        }
+
         const keptParams = kept.map(cookieToCdpParam)
         yield* Effect.uninterruptible(
           Effect.gen(function*() {
@@ -605,6 +573,7 @@ export const makeContext = Effect.fnUntraced(function*(options: {
   return {
     id: browserContextId,
     isDefault,
+    acceptDownloads: contextOptions?.acceptDownloads !== false,
     context,
     close: disposeBestEffort,
     pageCount: () => activePages.size,

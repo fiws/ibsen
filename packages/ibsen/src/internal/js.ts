@@ -1,6 +1,7 @@
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import type * as BrowserContext from "../BrowserContext.ts"
@@ -52,53 +53,125 @@ export const wrapFunctionDeclaration = (
   invocation: string
 ): string => `function(...args) { ${BUNDLER_NAME_GUARD} return (${fn.toString()})(${invocation}); }`
 
-const serializeJsValue = (value: unknown, seen: Set<object>): string => {
-  if (value === undefined) return "undefined"
-  if (value === null) return "null"
+const STANDARD_ERROR_CTORS = new Set([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "ReferenceError",
+  "URIError",
+  "EvalError"
+])
+
+const serializeJsValue = (value: unknown, seen: Set<object>): Result.Result<string, string> => {
+  if (value === undefined) return Result.succeed("undefined")
+  if (value === null) return Result.succeed("null")
   switch (typeof value) {
     case "boolean":
-      return value ? "true" : "false"
+      return Result.succeed(value ? "true" : "false")
     case "number":
-      if (Number.isNaN(value)) return "NaN"
-      if (value === Infinity) return "Infinity"
-      if (value === -Infinity) return "-Infinity"
-      if (Object.is(value, -0)) return "-0"
-      return String(value)
+      if (Number.isNaN(value)) return Result.succeed("NaN")
+      if (value === Infinity) return Result.succeed("Infinity")
+      if (value === -Infinity) return Result.succeed("-Infinity")
+      if (Object.is(value, -0)) return Result.succeed("-0")
+      return Result.succeed(String(value))
     case "bigint":
-      return `${value.toString()}n`
+      return Result.succeed(`${value.toString()}n`)
     case "string":
-      return JSON.stringify(value)
+      return Result.succeed(JSON.stringify(value))
     case "object": {
-      if (value instanceof RegExp) {
-        return `new RegExp(${JSON.stringify(value.source)}, ${JSON.stringify(value.flags)})`
+      const tag = Object.prototype.toString.call(value)
+      if (value instanceof RegExp || tag === "[object RegExp]") {
+        const re = value as RegExp
+        return Result.succeed(`new RegExp(${JSON.stringify(re.source)}, ${JSON.stringify(re.flags)})`)
       }
-      if (value instanceof Date) {
-        const ms = value.getTime()
-        return `new Date(${Number.isNaN(ms) ? "NaN" : String(ms)})`
+      if (value instanceof Date || tag === "[object Date]") {
+        const ms = (value as Date).getTime()
+        return Result.succeed(`new Date(${Number.isNaN(ms) ? "NaN" : String(ms)})`)
+      }
+      if (
+        (value instanceof URL || tag === "[object URL]") &&
+        typeof (value as { readonly href?: unknown }).href === "string"
+      ) {
+        return Result.succeed(`new URL(${JSON.stringify((value as URL).href)})`)
+      }
+      if (value instanceof Uint8Array || tag === "[object Uint8Array]") {
+        return Result.succeed(`new Uint8Array([${Array.from(value as Uint8Array).join(",")}])`)
+      }
+      if (value instanceof Error || tag === "[object Error]") {
+        if (seen.has(value)) {
+          return Result.fail("Cannot serialize circular structure for browser script")
+        }
+        const err = value as Error
+        const ctor = STANDARD_ERROR_CTORS.has(err.name) ? err.name : "Error"
+        const extra: Array<string> = []
+        if (err.name !== ctor) extra.push(`name:${JSON.stringify(err.name)}`)
+        if (typeof err.stack === "string") extra.push(`stack:${JSON.stringify(err.stack)}`)
+        if ("cause" in err && err.cause !== undefined) {
+          seen.add(err)
+          try {
+            const cause = serializeJsValue(err.cause, seen)
+            if (Result.isFailure(cause)) return cause
+            extra.push(`cause:${cause.success}`)
+          } finally {
+            seen.delete(err)
+          }
+        }
+        const base = `new ${ctor}(${JSON.stringify(err.message)})`
+        return Result.succeed(extra.length > 0 ? `Object.assign(${base},{${extra.join(",")}})` : base)
       }
       if (seen.has(value)) {
-        throw new TypeError("Cannot serialize circular structure for browser script")
+        return Result.fail("Cannot serialize circular structure for browser script")
       }
       seen.add(value)
       try {
         if (Array.isArray(value)) {
           const items: Array<string> = []
           for (let i = 0; i < value.length; i++) {
-            items.push(serializeJsValue(value[i], seen))
+            const item = serializeJsValue(value[i], seen)
+            if (Result.isFailure(item)) return item
+            items.push(item.success)
           }
-          return `[${items.join(",")}]`
+          return Result.succeed(`[${items.join(",")}]`)
+        }
+        if (value instanceof Map || tag === "[object Map]") {
+          const pairs: Array<string> = []
+          for (const [k, v] of value as Map<unknown, unknown>) {
+            const key = serializeJsValue(k, seen)
+            if (Result.isFailure(key)) return key
+            const val = serializeJsValue(v, seen)
+            if (Result.isFailure(val)) return val
+            pairs.push(`[${key.success},${val.success}]`)
+          }
+          return Result.succeed(`new Map([${pairs.join(",")}])`)
+        }
+        if (value instanceof Set || tag === "[object Set]") {
+          const items: Array<string> = []
+          for (const v of value as Set<unknown>) {
+            const item = serializeJsValue(v, seen)
+            if (Result.isFailure(item)) return item
+            items.push(item.success)
+          }
+          return Result.succeed(`new Set([${items.join(",")}])`)
+        }
+        const proto = Object.getPrototypeOf(value)
+        if (proto !== null && proto !== Object.prototype && tag !== "[object Object]") {
+          return Result.fail(`Cannot serialize ${tag} argument for browser script`)
         }
         const entries: Array<string> = []
         for (const [k, v] of Object.entries(value)) {
-          entries.push(`${JSON.stringify(k)}:${serializeJsValue(v, seen)}`)
+          const val = serializeJsValue(v, seen)
+          if (Result.isFailure(val)) return val
+          const key = k === "__proto__" ? "[\"__proto__\"]" : JSON.stringify(k)
+          entries.push(`${key}:${val.success}`)
         }
-        return `{${entries.join(",")}}`
+        return Result.succeed(`{${entries.join(",")}}`)
       } finally {
         seen.delete(value)
       }
     }
     default:
-      throw new TypeError(`Cannot serialize ${typeof value} argument for browser script`)
+      return Result.fail(`Cannot serialize ${typeof value} argument for browser script`)
   }
 }
 
@@ -107,20 +180,26 @@ export const formatInitScriptSource = (
   fn: (...args: Array<any>) => void,
   args: ReadonlyArray<unknown>
 ): Effect.Effect<string, BrowserError.BrowserError> =>
-  Effect.try({
-    try: () => {
+  Effect.suspend(() =>
+    Result.gen(function*() {
       const seen = new Set<object>()
-      const serializedArgs = args.map((arg) => serializeJsValue(arg, seen)).join(",")
-      return `;(() => { ${BUNDLER_NAME_GUARD} (${fn.toString()})(${serializedArgs}); })();`
-    },
-    catch: (cause) =>
-      InternalErrors.fromReason(
-        new BrowserError.EvaluationError({
-          text: "Failed to serialize init script arguments",
-          exceptionDescription: cause instanceof Error ? cause.message : String(cause)
-        })
-      )
-  })
+      const serializedArgs: Array<string> = []
+      for (const arg of args) {
+        serializedArgs.push(yield* serializeJsValue(arg, seen))
+      }
+      return `;(() => { ${BUNDLER_NAME_GUARD} (${fn.toString()})(${serializedArgs.join(",")}); })();`
+    }).pipe(
+      Result.mapError((exceptionDescription) =>
+        InternalErrors.fromReason(
+          new BrowserError.EvaluationError({
+            text: "Failed to serialize init script arguments",
+            exceptionDescription
+          })
+        )
+      ),
+      Effect.fromResult
+    )
+  )
 
 /** @internal */
 export const decodeWithJsonSchema = <S extends Schema.Constraint>(

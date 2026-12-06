@@ -101,6 +101,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.0
+      tinybrowser:
+        specifier: ^0.0.17
+        version: 0.0.17
 
   packages/tools/bidi-generator:
     dependencies:
@@ -298,6 +301,26 @@ packages:
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+
+  '@tinybrowser/cli-android-arm64@0.0.17':
+    resolution: {integrity: sha512-pYqxhccUy/ECgfzRG71ZPH1kCf0r2Pe5yzB65PyyxTVeezetzg1f5mFqRq83nNu+mkuKtaen6WOZSm98OCjNCw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@tinybrowser/cli-darwin-arm64@0.0.17':
+    resolution: {integrity: sha512-E/bwxkFBtbFs4zwAkoRab5++vP4yK8vBe6w8MHa73cYgcOH0EC3XrlEz32Ehlb1NpL4VpOJ4PB37RjP1mc804w==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@tinybrowser/cli-linux-x64@0.0.17':
+    resolution: {integrity: sha512-pDaf5B3QV9G3A4C4p5T8aDrYGKll7LY8R6ghwqSeYNbqOQvRKkG23WnKzDFacD4AR+RGGxZVGd7RIA4wK4jUQQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@tinybrowser/cli-win32-x64@0.0.17':
+    resolution: {integrity: sha512-NRW6xhZhKTAtBmaq+FduSN2ZjCXLVCBb9Ftt1CdEe6DF0sbuwHt4mRoq55JkVDFkHGZp0/umhrehNQ5o+WrSUA==}
+    cpu: [x64]
+    os: [win32]
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -613,6 +636,11 @@ packages:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
 
+  tinybrowser@0.0.17:
+    resolution: {integrity: sha512-spZCdO+EjV1M1+HRbYRY0eRtn1oegfQzQxGpEu53iQwyRN+GQzN6ciCE/Wgl+m9S7nFKy6nGej+f0YqdBefSVQ==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   tinyexec@1.4.0:
     resolution: {integrity: sha512-PV6lIcJQh57aFeJDwx16JNHmgFRh5xguzallrDW1qe8nAghYgr5MKz2K5k7wEyV/ygZhdnIAP8+HZSarHPBCsg==}
     engines: {node: '>=18'}
@@ -851,6 +879,18 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
+  '@tinybrowser/cli-android-arm64@0.0.17':
+    optional: true
+
+  '@tinybrowser/cli-darwin-arm64@0.0.17':
+    optional: true
+
+  '@tinybrowser/cli-linux-x64@0.0.17':
+    optional: true
+
+  '@tinybrowser/cli-win32-x64@0.0.17':
+    optional: true
+
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -1072,6 +1112,13 @@ snapshots:
   std-env@4.3.0: {}
 
   tinybench@6.2.5: {}
+
+  tinybrowser@0.0.17:
+    optionalDependencies:
+      '@tinybrowser/cli-android-arm64': 0.0.17
+      '@tinybrowser/cli-darwin-arm64': 0.0.17
+      '@tinybrowser/cli-linux-x64': 0.0.17
+      '@tinybrowser/cli-win32-x64': 0.0.17
 
   tinyexec@1.4.0: {}
 

@@ -27,7 +27,7 @@ import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalJs from "./internal/js.ts"
 import * as InternalServices from "./internal/services.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import type * as Locator from "./Locator.ts"
 
 /**
@@ -269,7 +269,7 @@ export const goto = (
     readonly referer?: string | undefined
   }
 ): Effect.Effect<Option.Option<NavigationResponse>, BrowserError.BrowserError, Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).goto(targetUrl, options)),
     () => `Frame.goto ${JSON.stringify(targetUrl)}`
   )
@@ -287,7 +287,7 @@ export const setContent = (
     readonly waitUntil?: WaitUntil | undefined
   }
 ): Effect.Effect<void, BrowserError.BrowserError, Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).setContent(html, options)),
     () => "Frame.setContent"
   )
@@ -303,7 +303,7 @@ export const setContent = (
 export const waitForLoadState = (
   state?: WaitUntil | undefined
 ): Effect.Effect<void, BrowserError.BrowserError, Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).waitForLoadState(state)),
     () => `Frame.waitForLoadState(${state ?? "load"})`
   )
@@ -322,7 +322,7 @@ export const waitForUrl = (
     readonly waitUntil?: WaitUntil | undefined
   }
 ): Effect.Effect<string, BrowserError.BrowserError, Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).waitForUrl(matcher, options)),
     () => `Frame.waitForUrl(${InternalDrivers.formatUrlMatcher(matcher)})`
   )
@@ -373,7 +373,7 @@ export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   ...args: Args
   // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
 ): Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError, Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).waitForFunction(fn, ...args)),
     () => "Frame.waitForFunction"
   )

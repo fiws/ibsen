@@ -152,6 +152,9 @@ export interface PageHandle {
   readonly syncInterceptors: (
     entries: ReadonlyArray<InternalIntercept.InterceptorEntry>
   ) => Effect.Effect<void, BrowserError.BrowserError>
+  readonly syncInitScripts: (
+    entries: ReadonlyArray<InternalInitScripts.ContextInitScript>
+  ) => Effect.Effect<void, BrowserError.BrowserError>
   readonly ownsFrame: (frameId: BrowsingContext.BrowsingContext) => boolean
   readonly detachFrame: (
     frameId: BrowsingContext.BrowsingContext,
@@ -171,6 +174,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
   readonly context: BrowserContext.BrowserContext
   readonly contextOptions?: BrowserContext.ContextOptions | undefined
   readonly initialInterceptors?: ReadonlyArray<InternalIntercept.InterceptorEntry> | undefined
+  readonly initialInitScripts?: ReadonlyArray<InternalInitScripts.ContextInitScript> | undefined
   readonly defaultTimeout?: Duration.Duration | undefined
   readonly getClosedTarget?: (() => "browser" | "context" | undefined) | undefined
   readonly closeContext?: Effect.Effect<void> | undefined
@@ -229,6 +233,8 @@ export const makePage = Effect.fnUntraced(function*(options: {
     return bidi.send(Network.removeDataCollector, { collector }).pipe(Effect.ignore)
   })
 
+  let removePreloadsBestEffort: Effect.Effect<void> = Effect.void
+
   const markDestroyed = (): void => {
     if (closed) return
     closed = true
@@ -238,9 +244,11 @@ export const makePage = Effect.fnUntraced(function*(options: {
   }
 
   const closeContextBestEffort = Effect.suspend(() => {
+    const removePreloads = removePreloadsBestEffort
     if (closed) {
       return closeEventScopes.pipe(
         Effect.andThen(Scope.close(subscriptionScope, Exit.void)),
+        Effect.andThen(removePreloads),
         Effect.andThen(removeCollectorBestEffort)
       )
     }
@@ -250,6 +258,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     options.onClose?.()
     return closeEventScopes.pipe(
       Effect.andThen(Scope.close(subscriptionScope, Exit.void)),
+      Effect.andThen(removePreloads),
       Effect.andThen(removeCollectorBestEffort),
       Effect.andThen(
         options.closeContext ?? bidi.send(BrowsingContext.close, { context: contextId }).pipe(Effect.ignore)
@@ -261,6 +270,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
   yield* Effect.addFinalizer(() => closeContextBestEffort)
   yield* Deferred.await(closedDeferred).pipe(
     Effect.andThen(closeEventScopes),
+    Effect.andThen(Effect.suspend(() => removePreloadsBestEffort)),
     Effect.andThen(removeCollectorBestEffort),
     Effect.forkIn(pageScope)
   )
@@ -647,6 +657,13 @@ export const makePage = Effect.fnUntraced(function*(options: {
   })
 
   const addInitScript = initScriptManager.addInitScript
+  removePreloadsBestEffort = initScriptManager.removeAll
+
+  if (options.initialInitScripts !== undefined && options.initialInitScripts.length > 0) {
+    yield* initScriptManager.syncExternal(options.initialInitScripts).pipe(
+      Effect.onError(() => initScriptManager.removeAll)
+    )
+  }
 
   const reload = (reloadOptions?: {
     readonly waitUntil?: Frame.WaitUntil | undefined
@@ -707,85 +724,78 @@ export const makePage = Effect.fnUntraced(function*(options: {
         )
 
         yield* Stream.runForEach(rawStream, (raw) => {
-          try {
-            const params = raw.params as Record<string, unknown> | undefined
-            if (params === undefined || params === null || params.context !== contextId) return Effect.void
-            switch (raw.method) {
-              case Network.responseCompleted.method: {
-                const ev = params as unknown as Network.ResponseCompletedParameters
-                if (ev.navigation === null || ev.response === undefined) return Effect.void
-                if (activeNavigation == null || ev.navigation === activeNavigation) {
-                  latestResponse = BidiFrame.responseFromBidi(ev.response)
-                }
-                return Effect.void
+          const params = raw.params as Record<string, unknown> | undefined
+          if (params == null || params.context !== contextId) return Effect.void
+          switch (raw.method) {
+            case Network.responseCompleted.method: {
+              const ev = params as unknown as Network.ResponseCompletedParameters
+              if (ev.navigation === null || ev.response == null) return Effect.void
+              if (activeNavigation == null || ev.navigation === activeNavigation) {
+                latestResponse = BidiFrame.responseFromBidi(ev.response)
               }
-              case BrowsingContext.navigationStarted.method: {
-                const ev = params as unknown as BrowsingContext.NavigationInfo
-                if (ev.navigation != null) activeNavigation = ev.navigation
-                return Effect.void
-              }
-              case BrowsingContext.navigationCommitted.method: {
-                const ev = params as unknown as BrowsingContext.NavigationInfo
-                if (ev.navigation != null) activeNavigation = ev.navigation
-                if (typeof ev.url === "string") {
-                  frameUrls.set(contextId, ev.url)
-                  updatedUrl = true
-                }
-                return waitUntil === "commit" ? Deferred.succeed(navDone, undefined).pipe(Effect.asVoid) : Effect.void
-              }
-              case BrowsingContext.fragmentNavigated.method:
-              case BrowsingContext.historyUpdated.method: {
-                const url = params.url
-                if (typeof url === "string") {
-                  frameUrls.set(contextId, url)
-                  updatedUrl = true
-                }
-                sameDocument = true
-                return Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
-              }
-              case BrowsingContext.domContentLoaded.method: {
-                const ev = params as unknown as BrowsingContext.NavigationInfo
-                if (typeof ev.url === "string") {
-                  frameUrls.set(contextId, ev.url)
-                  updatedUrl = true
-                }
-                return waitUntil === "domcontentloaded"
-                  ? Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
-                  : Effect.void
-              }
-              case BrowsingContext.load.method: {
-                const ev = params as unknown as BrowsingContext.NavigationInfo
-                if (typeof ev.url === "string") {
-                  frameUrls.set(contextId, ev.url)
-                  updatedUrl = true
-                }
-                return Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
-              }
-              case BrowsingContext.navigationFailed.method:
-              case BrowsingContext.navigationAborted.method: {
-                const url = typeof params.url === "string" ? params.url : ""
-                return Deferred.fail(
-                  navDone,
-                  InternalErrors.fromReason(
-                    new BrowserError.NavigationError({
-                      url,
-                      errorText: raw.method === BrowsingContext.navigationAborted.method
-                        ? "Navigation aborted"
-                        : "Navigation failed"
-                    })
-                  )
-                ).pipe(Effect.asVoid)
-              }
-              case BrowsingContext.contextDestroyed.method:
-                return failNavClosed
-              default:
-                return Effect.void
+              return Effect.void
             }
-          } catch (defect) {
-            return Effect.logDebug("Ignoring malformed BiDi event during traverseHistory", {
-              method: raw.method,
-              defect
-            })
+            case BrowsingContext.navigationStarted.method: {
+              const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (ev.navigation != null) activeNavigation = ev.navigation
+              return Effect.void
+            }
+            case BrowsingContext.navigationCommitted.method: {
+              const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (ev.navigation != null) activeNavigation = ev.navigation
+              if (typeof ev.url === "string") {
+                frameUrls.set(contextId, ev.url)
+                updatedUrl = true
+              }
+              return waitUntil === "commit" ? Deferred.succeed(navDone, undefined).pipe(Effect.asVoid) : Effect.void
+            }
+            case BrowsingContext.fragmentNavigated.method:
+            case BrowsingContext.historyUpdated.method: {
+              const url = params.url
+              if (typeof url === "string") {
+                frameUrls.set(contextId, url)
+                updatedUrl = true
+              }
+              sameDocument = true
+              return Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
+            }
+            case BrowsingContext.domContentLoaded.method: {
+              const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (typeof ev.url === "string") {
+                frameUrls.set(contextId, ev.url)
+                updatedUrl = true
+              }
+              return waitUntil === "domcontentloaded"
+                ? Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
+                : Effect.void
+            }
+            case BrowsingContext.load.method: {
+              const ev = params as unknown as BrowsingContext.NavigationInfo
+              if (typeof ev.url === "string") {
+                frameUrls.set(contextId, ev.url)
+                updatedUrl = true
+              }
+              return Deferred.succeed(navDone, undefined).pipe(Effect.asVoid)
+            }
+            case BrowsingContext.navigationFailed.method:
+            case BrowsingContext.navigationAborted.method: {
+              const url = typeof params.url === "string" ? params.url : ""
+              return Deferred.fail(
+                navDone,
+                InternalErrors.fromReason(
+                  new BrowserError.NavigationError({
+                    url,
+                    errorText: raw.method === BrowsingContext.navigationAborted.method
+                      ? "Navigation aborted"
+                      : "Navigation failed"
+                  })
+                )
+              ).pipe(Effect.asVoid)
+            }
+            case BrowsingContext.contextDestroyed.method:
+              return failNavClosed
+            default:
+              return Effect.void
           }
         }).pipe(
           Effect.andThen(failNavClosed),
@@ -1023,117 +1033,141 @@ export const makePage = Effect.fnUntraced(function*(options: {
   }
 
   const handleUserPrompt = (ev: BrowsingContext.UserPromptOpenedParameters): Effect.Effect<void> =>
-    Effect.gen(function*() {
-      const action = yield* dialogManager.resolve({
-        type: ev.type,
-        message: ev.message,
-        defaultValue: ev.defaultValue ?? ""
-      })
-      yield* bidi.send(BrowsingContext.handleUserPrompt, {
-        context: ev.context,
-        accept: action._tag === "Accept",
-        userText: action._tag === "Accept" && action.promptText !== undefined
-          ? InternalEncoding.revealSecret(action.promptText)
-          : undefined
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.logDebug("BiDi browsingContext.handleUserPrompt failed", { context: ev.context, error })
+    Effect.suspend(() => {
+      let handled = false
+      const dismissPrompt = (accept: boolean, userText?: string | undefined) =>
+        Effect.suspend(() => {
+          if (handled) return Effect.void
+          handled = true
+          return bidi.send(BrowsingContext.handleUserPrompt, {
+            context: ev.context,
+            accept,
+            userText
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.logDebug("BiDi browsingContext.handleUserPrompt failed", { context: ev.context, error })
+            )
+          )
+        })
+      return Effect.gen(function*() {
+        const action = yield* dialogManager.resolve({
+          type: ev.type,
+          message: ev.message,
+          defaultValue: ev.defaultValue ?? ""
+        })
+        yield* dismissPrompt(
+          action._tag === "Accept",
+          action._tag === "Accept" && action.promptText !== undefined
+            ? InternalEncoding.revealSecret(action.promptText)
+            : undefined
         )
+      }).pipe(
+        Effect.onInterrupt(() => dismissPrompt(false).pipe(Effect.timeoutOption("2 seconds"), Effect.asVoid))
       )
     }).pipe(Effect.forkIn(subscriptionScope, { startImmediately: true }), Effect.asVoid)
 
   // Single wire-ordered event loop for frame lifecycle, navigation URLs, dialogs, and file choosers
   yield* Stream.runForEach(pageRawStream, (raw) => {
-    try {
-      if (raw.params === undefined || raw.params === null) return Effect.void
-      switch (raw.method) {
-        case BrowsingContext.contextCreated.method: {
-          const ev = raw.params as unknown as BrowsingContext.ContextCreatedParameters
-          if (typeof ev.context !== "string") return Effect.void
-          if (ev.parent != null && frameParents.has(ev.parent)) {
-            recordTree(ev, ev.parent)
-          }
-          return Effect.void
+    if (raw.params == null) return Effect.void
+    switch (raw.method) {
+      case BrowsingContext.contextCreated.method: {
+        const ev = raw.params as unknown as BrowsingContext.ContextCreatedParameters
+        if (typeof ev.context !== "string") return Effect.void
+        if (ev.parent != null && frameParents.has(ev.parent)) {
+          recordTree(ev, ev.parent)
         }
-        case BrowsingContext.contextDestroyed.method: {
-          const ev = raw.params as unknown as BrowsingContext.Info
-          if (typeof ev.context !== "string") return Effect.void
-          if (ev.context === contextId) {
-            markDestroyed()
-            return Scope.close(subscriptionScope, Exit.void).pipe(
-              Effect.forkIn(pageScope),
-              Effect.asVoid
-            )
-          }
-          if (frameParents.has(ev.context)) {
-            detachSubtree(ev.context, ev.children)
-          }
-          return Effect.void
-        }
-        case BrowsingContext.navigationCommitted.method:
-        case BrowsingContext.fragmentNavigated.method:
-        case BrowsingContext.historyUpdated.method: {
-          const ev = raw.params as unknown as {
-            readonly context?: unknown
-            readonly url?: unknown
-          }
-          if (typeof ev.context === "string" && typeof ev.url === "string" && frameParents.has(ev.context)) {
-            frameUrls.set(ev.context, ev.url)
-          }
-          return Effect.void
-        }
-        case BrowsingContext.domContentLoaded.method:
-        case BrowsingContext.load.method: {
-          const ev = raw.params as unknown as BrowsingContext.NavigationInfo
-          if (typeof ev.context !== "string" || !frameParents.has(ev.context)) return Effect.void
-          if (typeof ev.url === "string") {
-            frameUrls.set(ev.context, ev.url)
-          }
-          return ev.context === contextId && options.onDocumentLoaded !== undefined && typeof ev.url === "string"
-            ? options.onDocumentLoaded(ev.url).pipe(Effect.forkIn(subscriptionScope), Effect.asVoid)
-            : Effect.void
-        }
-        case BrowsingContext.userPromptOpened.method: {
-          const ev = raw.params as unknown as BrowsingContext.UserPromptOpenedParameters
-          if (typeof ev.context !== "string" || isPageClosed() || detachedFrames.has(ev.context)) {
-            return Effect.void
-          }
-          if (belongsToPage(ev.context)) {
-            return handleUserPrompt(ev)
-          }
-          return Effect.void
-        }
-        case Input.fileDialogOpened.method: {
-          const ev = raw.params as unknown as Input.FileDialogInfo
-          if (typeof ev.context !== "string") return Effect.void
-          if (belongsToPage(ev.context)) {
-            publishFileChooser(ev)
-            return Effect.void
-          }
-          if (!fileChoosers.hasSubscribers() || detachedFrames.has(ev.context) || isPageClosed()) {
-            return Effect.void
-          }
-          return bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(
-            Effect.option,
-            Effect.map((tree) => {
-              if (Option.isSome(tree)) {
-                for (const root of tree.value.contexts) {
-                  recordTree(root, undefined)
-                }
-              }
-              if (belongsToPage(ev.context)) {
-                publishFileChooser(ev)
-              }
-            }),
-            Effect.forkIn(subscriptionScope),
+        return Effect.void
+      }
+      case BrowsingContext.contextDestroyed.method: {
+        const ev = raw.params as unknown as BrowsingContext.Info
+        if (typeof ev.context !== "string") return Effect.void
+        if (ev.context === contextId) {
+          markDestroyed()
+          return Scope.close(subscriptionScope, Exit.void).pipe(
+            Effect.forkIn(pageScope),
             Effect.asVoid
           )
         }
-        default:
-          return Effect.void
+        if (frameParents.has(ev.context)) {
+          detachSubtree(ev.context, ev.children)
+        }
+        return Effect.void
       }
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed BiDi page event", { method: raw.method, defect })
+      case BrowsingContext.navigationCommitted.method:
+      case BrowsingContext.fragmentNavigated.method:
+      case BrowsingContext.historyUpdated.method: {
+        const ev = raw.params as unknown as {
+          readonly context?: unknown
+          readonly url?: unknown
+        }
+        if (typeof ev.context === "string" && typeof ev.url === "string" && frameParents.has(ev.context)) {
+          frameUrls.set(ev.context, ev.url)
+        }
+        return Effect.void
+      }
+      case BrowsingContext.domContentLoaded.method:
+      case BrowsingContext.load.method: {
+        const ev = raw.params as unknown as BrowsingContext.NavigationInfo
+        if (typeof ev.context !== "string" || !frameParents.has(ev.context)) return Effect.void
+        if (typeof ev.url === "string") {
+          frameUrls.set(ev.context, ev.url)
+        }
+        return ev.context === contextId && options.onDocumentLoaded !== undefined && typeof ev.url === "string"
+          ? options.onDocumentLoaded(ev.url).pipe(Effect.forkIn(subscriptionScope), Effect.asVoid)
+          : Effect.void
+      }
+      case BrowsingContext.userPromptOpened.method: {
+        const ev = raw.params as unknown as BrowsingContext.UserPromptOpenedParameters
+        if (typeof ev.context !== "string" || isPageClosed() || detachedFrames.has(ev.context)) {
+          return Effect.void
+        }
+        if (belongsToPage(ev.context)) {
+          return handleUserPrompt(ev)
+        }
+        return bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(
+          Effect.option,
+          Effect.flatMap((tree) => {
+            if (Option.isSome(tree)) {
+              for (const root of tree.value.contexts) {
+                recordTree(root, undefined)
+              }
+            }
+            return belongsToPage(ev.context) && !isPageClosed() && !detachedFrames.has(ev.context)
+              ? handleUserPrompt(ev)
+              : Effect.void
+          }),
+          Effect.forkIn(subscriptionScope),
+          Effect.asVoid
+        )
+      }
+      case Input.fileDialogOpened.method: {
+        const ev = raw.params as unknown as Input.FileDialogInfo
+        if (typeof ev.context !== "string") return Effect.void
+        if (belongsToPage(ev.context)) {
+          publishFileChooser(ev)
+          return Effect.void
+        }
+        if (!fileChoosers.hasSubscribers() || detachedFrames.has(ev.context) || isPageClosed()) {
+          return Effect.void
+        }
+        return bidi.send(BrowsingContext.getTree, { root: contextId }).pipe(
+          Effect.option,
+          Effect.map((tree) => {
+            if (Option.isSome(tree)) {
+              for (const root of tree.value.contexts) {
+                recordTree(root, undefined)
+              }
+            }
+            if (belongsToPage(ev.context)) {
+              publishFileChooser(ev)
+            }
+          }),
+          Effect.forkIn(subscriptionScope),
+          Effect.asVoid
+        )
+      }
+      default:
+        return Effect.void
     }
   }).pipe(
     Effect.onExit((exit) =>
@@ -1152,6 +1186,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     mainFrameUrl: () => frameUrls.get(contextId) ?? "",
     hasDownloadSubscribers: () => downloads.hasSubscribers(),
     syncInterceptors: interceptManager.syncExternal,
+    syncInitScripts: initScriptManager.syncExternal,
     ownsFrame,
     detachFrame,
     notifyPopup: popups.publish,

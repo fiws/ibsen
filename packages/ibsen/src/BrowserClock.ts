@@ -24,7 +24,7 @@ import type * as BrowserError from "./BrowserError.ts"
 import * as InternalClock from "./internal/clock.ts"
 import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalServices from "./internal/services.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import type * as Page from "./Page.ts"
 
 /**
@@ -136,7 +136,7 @@ export interface ClockState {
 export const install = (
   options?: ClockOptions | undefined
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page | Scope.Scope> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).install(options)),
     () =>
       options?.time !== undefined
@@ -239,7 +239,7 @@ export const withClock: {
 export const adjust = (
   duration: Duration.Input
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).adjust(duration)),
     () => `BrowserClock.adjust(${InternalClock.formatDurationLabel(duration)})`
   )
@@ -268,7 +268,7 @@ export const adjust = (
 export const fastForward = (
   duration: Duration.Input
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).fastForward(duration)),
     () => `BrowserClock.fastForward(${InternalClock.formatDurationLabel(duration)})`
   )
@@ -294,7 +294,7 @@ export const fastForward = (
 export const setTime = (
   time: TimeInput
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setTime(time)),
     () => `BrowserClock.setTime(${InternalClock.formatTimeInput(time)})`
   )
@@ -311,7 +311,7 @@ export const setTime = (
  * @category accessors
  * @since 4.1.6
  */
-export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStoryRecorder.withRecord(
+export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).pause),
   () => "BrowserClock.pause"
 )
@@ -330,7 +330,7 @@ export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = 
 export const pauseAt = (
   time: TimeInput
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).pauseAt(time)),
     () => `BrowserClock.pauseAt(${InternalClock.formatTimeInput(time)})`
   )
@@ -346,7 +346,7 @@ export const pauseAt = (
  * @category accessors
  * @since 4.1.6
  */
-export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStoryRecorder.withRecord(
+export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).resume),
   () => "BrowserClock.resume"
 )
@@ -377,7 +377,7 @@ export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> =
 export const setSystemTime = (
   time: TimeInput
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setSystemTime(time)),
     () => `BrowserClock.setSystemTime(${InternalClock.formatTimeInput(time)})`
   )
@@ -402,7 +402,7 @@ export const setSystemTime = (
 export const setFixedTime = (
   time: TimeInput
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setFixedTime(time)),
     () => `BrowserClock.setFixedTime(${InternalClock.formatTimeInput(time)})`
   )

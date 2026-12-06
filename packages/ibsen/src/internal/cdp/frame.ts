@@ -53,6 +53,7 @@ export interface FrameState {
   readonly isDedicatedSession?: boolean | undefined
   readonly ensureOpen: Effect.Effect<void, BrowserError.BrowserError>
   readonly useLegacyLoadEvents: boolean
+  readonly isNetworkIdle?: (() => boolean) | undefined
   readonly parentFrame: Option.Option<Frame.Frame>
   readonly getMainFrame: () => Frame.Frame
   readonly getExecutionContextId: () => Runtime.ExecutionContextId | undefined
@@ -437,7 +438,11 @@ export const makeFrame = (state: FrameState): Frame.Frame => {
           useLegacyLoadEvents: state.useLegacyLoadEvents,
           ensureOpen: state.ensureOpen
         })
-        if (waitUntil !== "networkidle") {
+        if (waitUntil === "networkidle") {
+          if (state.isNetworkIdle?.() === true) {
+            return
+          }
+        } else {
           const readyState = yield* probeReadyState
           if (
             readyState === "complete" ||

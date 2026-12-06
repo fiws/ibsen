@@ -12,7 +12,7 @@ import {
 } from "ibsen"
 import * as Emulation from "@ibsen/cdp-protocol/Emulation"
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { Context, Deferred, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import * as CdpClient from "@ibsen/cdp/CdpClient"
 import * as CdpError from "@ibsen/cdp/CdpError"
 import * as CdpTransport from "@ibsen/cdp/CdpTransport"
@@ -22,6 +22,7 @@ import * as Socket from "effect/socket/Socket"
 import * as TestClock from "effect/testing/TestClock"
 import {
   expectBrowserReason,
+  type HeldCdpReply,
   makeCdpFrameTree,
   makeControllableCdpBrowser,
   makeMockBrowser,
@@ -1296,17 +1297,19 @@ describe("Browser & BrowserContext", () => {
         return undefined
       })
 
+      // 1 & 2. Fallback clearCookies (when no page is open) skips no-op clear, preserves CDP-only metadata,
+      // and restores host-only cookies via `url` instead of `domain`
       yield* Effect.gen(function*() {
-        // 1. Filtered clearCookies matching nothing skips Storage.clearCookies altogether
         yield* BrowserContext.clearCookies({ name: "non-existent" })
         const cmdsAfterNoop = yield* mock.sentCommands
         assert.strictEqual(cmdsAfterNoop.filter((c) => c.method === "Storage.clearCookies").length, 0)
 
-        // 2. Filtered clearCookies preserves CDP-only metadata (priority, sourceScheme, sourcePort, partitionKey)
         yield* BrowserContext.clearCookies({ name: "drop-me" })
         assert.strictEqual(setCookiesPayloads.length, 1)
         const restored = setCookiesPayloads[0]?.[0]
         assert.strictEqual(restored?.name, "keep-me")
+        assert.strictEqual(restored?.url, "https://example.com/")
+        assert.isUndefined(restored?.domain)
         assert.strictEqual(restored?.priority, "High")
         assert.strictEqual(restored?.sourceScheme, "Secure")
         assert.strictEqual(restored?.sourcePort, 443)
@@ -1314,6 +1317,19 @@ describe("Browser & BrowserContext", () => {
           topLevelSite: "https://example.com",
           hasCrossSiteAncestor: false
         })
+      }).pipe(BrowserContext.withNew(), Effect.provide(mock.layer))
+
+      yield* Effect.gen(function*() {
+        // 2b. With an open page, filtered clearCookies uses targeted Network.deleteCookies without wiping all cookies
+        const clearCountBefore = (yield* mock.sentCommands).filter((c) => c.method === "Storage.clearCookies").length
+        yield* BrowserContext.clearCookies({ name: "drop-me" })
+        const cmds = yield* mock.sentCommands
+        assert.strictEqual(cmds.filter((c) => c.method === "Storage.clearCookies").length, clearCountBefore)
+        const deleted = cmds.filter((c) => c.method === "Network.deleteCookies")
+        assert.strictEqual(deleted.length, 1)
+        assert.strictEqual(deleted[0]?.params?.name, "drop-me")
+        assert.strictEqual(deleted[0]?.params?.domain, "example.com")
+        assert.strictEqual(deleted[0]?.params?.path, "/temp")
 
         // 3. layerStorageState preserves existing pending origin init script if replacing it fails
         yield* Effect.void.pipe(
@@ -1387,5 +1403,119 @@ describe("Browser & BrowserContext", () => {
       assert.strictEqual(uaCmd?.params?.userAgent, "DefaultAgent/1.0")
       assert.strictEqual(vpCmd?.params?.width, 1280)
       assert.strictEqual(vpCmd?.params?.height, 720)
+    }))
+
+  it.effect("serializes __proto__, Map, Set, URL, Uint8Array, and Error safely in init scripts and rejects WeakMap", () =>
+    Effect.gen(function*() {
+      const sources: Array<string> = []
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Page.addScriptToEvaluateOnNewDocument") {
+          sources.push(String(cmd.params?.source ?? ""))
+          return { result: { identifier: `s-${cmd.id}` } }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const objWithProto = JSON.parse("{\"__proto__\":{\"polluted\":true},\"ok\":1}") as Record<string, unknown>
+        yield* Page.withInitScript(
+          Effect.void,
+          (
+            p: Record<string, unknown>,
+            m: Map<string, number>,
+            s: Set<string>,
+            u: URL,
+            b: Uint8Array,
+            e: Error
+          ) => {
+            ;(globalThis as Record<string, unknown>).__captured = { p, m, s, u, b, e }
+          },
+          objWithProto,
+          new Map([["a", 1]]),
+          new Set(["x"]),
+          new URL("https://example.com/path"),
+          new Uint8Array([1, 2, 3]),
+          new TypeError("bad input")
+        )
+        const src = sources[sources.length - 1]
+        assert.isDefined(src)
+        assert.include(src, "[\"__proto__\"]:")
+        const sandbox: Record<string, any> = {}
+        new Function("globalThis", src!)(sandbox)
+        assert.isTrue(Object.hasOwn(sandbox.__captured.p, "__proto__"))
+        assert.strictEqual(Object.getPrototypeOf(sandbox.__captured.p), Object.prototype)
+        assert.strictEqual(sandbox.__captured.m.get("a"), 1)
+        assert.isTrue(sandbox.__captured.s.has("x"))
+        assert.strictEqual(sandbox.__captured.u.href, "https://example.com/path")
+        assert.deepStrictEqual(Array.from(sandbox.__captured.b), [1, 2, 3])
+        assert.instanceOf(sandbox.__captured.e, TypeError)
+        assert.strictEqual(sandbox.__captured.e.name, "TypeError")
+        assert.strictEqual(sandbox.__captured.e.message, "bad input")
+
+        // Unsupported exotic objects fail with EvaluationError instead of silently emitting {}
+        yield* Page.withInitScript(Effect.void, (_w: WeakMap<object, number>) => {}, new WeakMap()).pipe(
+          expectBrowserReason("EvaluationError")
+        )
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("removes storageState one-shot init script while layer is still open when hydration races with addInitScript", () =>
+    Effect.gen(function*() {
+      let removeCount = 0
+      const addSeen = yield* Deferred.make<string | undefined>()
+      let heldAdd: HeldCdpReply | undefined = undefined
+      const mock = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Page.getFrameTree") {
+          reply(makeCdpFrameTree({ id: "t1", loaderId: "l1", url: "about:blank", domainAndRegistry: "" }))
+          return true
+        }
+        if (cmd.method === "Page.addScriptToEvaluateOnNewDocument") {
+          heldAdd = hold()
+          Deferred.doneUnsafe(addSeen, Effect.succeed(cmd.sessionId))
+          return true
+        }
+        if (cmd.method === "Page.removeScriptToEvaluateOnNewDocument") {
+          removeCount += 1
+          reply({})
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const applyFiber = yield* Effect.sync(() => {
+          // Must already be removed BEFORE layerStorageState scope closes because DOMContentLoaded raced during install.
+          assert.strictEqual(removeCount, 1)
+        }).pipe(
+          Effect.provide(
+            BrowserContext.layerStorageState({
+              cookies: [],
+              origins: [{ origin: "https://race.test", localStorage: [{ name: "k", value: "v" }] }]
+            })
+          ),
+          Effect.forkChild
+        )
+
+        const sessionId = yield* Deferred.await(addSeen)
+        // Simulate snapshot during in-flight install: must NOT expose uncommitted pending origin.
+        const midSnapshot = yield* BrowserContext.storageState
+        assert.deepStrictEqual(midSnapshot.origins, [])
+
+        // Simulate navigation to https://race.test completing BEFORE addScriptToEvaluateOnNewDocument replies.
+        mock.pushEvent("Page.frameNavigated", {
+          frame: { id: "t1", loaderId: "l2", url: "https://race.test/app", name: "" }
+        }, sessionId)
+        mock.pushEvent("Page.lifecycleEvent", {
+          frameId: "t1",
+          loaderId: "l2",
+          name: "DOMContentLoaded",
+          timestamp: 1
+        }, sessionId)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        heldAdd!.respond({ identifier: "race-script-1" })
+        yield* Fiber.join(applyFiber)
+      }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
     }))
 })

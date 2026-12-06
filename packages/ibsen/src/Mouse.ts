@@ -13,7 +13,7 @@ import * as BrowserError from "./BrowserError.ts"
 import * as Frame from "./Frame.ts"
 import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalErrors from "./internal/errors.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import * as Locator from "./Locator.ts"
 import * as Page from "./Page.ts"
 
@@ -30,7 +30,7 @@ export const move = (
   y: number,
   options?: { readonly steps?: number | undefined }
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).mouse.move(x, y, options)),
     () => `Mouse.move(${x}, ${y})`
   )
@@ -52,7 +52,7 @@ export const click = (
     readonly delay?: Duration.Input | undefined
   }
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).mouse.click(x, y, options)),
     () => `Mouse.click(${x}, ${y})`
   )
@@ -71,7 +71,7 @@ export const down = (options?: {
   readonly button?: Locator.MouseButton | undefined
   readonly clickCount?: number | undefined
 }): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).mouse.down(options)),
     () => "Mouse.down"
   )
@@ -88,7 +88,7 @@ export const up = (options?: {
   readonly button?: Locator.MouseButton | undefined
   readonly clickCount?: number | undefined
 }): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).mouse.up(options)),
     () => "Mouse.up"
   )
@@ -105,7 +105,7 @@ export const wheel = (
   deltaX: number,
   deltaY: number
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).mouse.wheel(deltaX, deltaY)),
     () => `Mouse.wheel(${deltaX}, ${deltaY})`
   )
@@ -224,7 +224,7 @@ export const drag: {
     readonly steps?: number | undefined
   }
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page | Frame.Frame> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.gen(function*() {
       const fromPoint = Locator.isLocator(from) ? yield* resolveDragPoint(from) : from
       const page = yield* Page.Page
@@ -241,7 +241,7 @@ export const drag: {
       )
     }),
     () =>
-      `Mouse.drag(${
-        Locator.isLocator(from) ? InternalStoryRecorder.formatLocator(from) : `(${from.x}, ${from.y})`
-      } -> ${Locator.isLocator(to) ? InternalStoryRecorder.formatLocator(to) : `(${to.x}, ${to.y})`})`
+      `Mouse.drag(${Locator.isLocator(from) ? InternalStepRecorder.formatLocator(from) : `(${from.x}, ${from.y})`} -> ${
+        Locator.isLocator(to) ? InternalStepRecorder.formatLocator(to) : `(${to.x}, ${to.y})`
+      })`
   )) as any

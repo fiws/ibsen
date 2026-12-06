@@ -33,7 +33,7 @@ import * as InternalEncoding from "./internal/encoding.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalFiles from "./internal/files.ts"
 import * as InternalServices from "./internal/services.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import type * as Page from "./Page.ts"
 
 /**
@@ -244,7 +244,7 @@ export const failure = (
  * @since 4.1.6
  */
 export const cancel = (self: Download): Effect.Effect<void, BrowserError.BrowserError> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     InternalDrivers.getDownloadDriver(self).cancel,
     () => `Download.cancel(${JSON.stringify(self.suggestedFilename || self.url)})`
   )
@@ -353,7 +353,7 @@ export const saveAs: {
     self: Download,
     destination: string
   ): Effect.Effect<void, BrowserError.BrowserError, FileSystem.FileSystem> =>
-    InternalStoryRecorder.withRecord(
+    InternalStepRecorder.withRecord(
       Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem
         const sourcePath = yield* resolvePath(self, "Download.saveAs")
@@ -391,7 +391,7 @@ export const saveAs: {
 export const remove = (
   self: Download
 ): Effect.Effect<void, BrowserError.BrowserError, FileSystem.FileSystem> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const outcome = yield* awaitOutcome(self, "Download.remove")
@@ -483,7 +483,7 @@ export const withDownload: {
       readonly timeout?: Duration.Input | undefined
     }
   ): Effect.Effect<B, E | E2 | BrowserError.BrowserError, Page.Page | R | R2> =>
-    InternalStoryRecorder.withRecord(
+    InternalStepRecorder.withRecord(
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function*() {
           const page = yield* InternalServices.Page

@@ -3,7 +3,6 @@ import * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import * as Emulation from "@ibsen/bidi-protocol/Emulation"
 import type * as Network from "@ibsen/bidi-protocol/Network"
 import * as Permissions from "@ibsen/bidi-protocol/Permissions"
-import * as Script from "@ibsen/bidi-protocol/Script"
 import * as Storage from "@ibsen/bidi-protocol/Storage"
 import type * as BidiClient from "@ibsen/bidi/BidiClient"
 import type * as Duration from "effect/Duration"
@@ -17,6 +16,7 @@ import type * as Page from "../../Page.ts"
 import * as InternalDrivers from "../drivers.ts"
 import * as InternalEncoding from "../encoding.ts"
 import * as InternalErrors from "../errors.ts"
+import * as InternalInitScripts from "../initScripts.ts"
 import * as InternalIntercept from "../intercept.ts"
 import * as InternalJs from "../js.ts"
 import * as InternalLifecycle from "../lifecycle.ts"
@@ -159,6 +159,11 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     ensureOpen,
     getPages: () => Array.from(activePages.values())
   })
+  const initScriptRegistry = InternalInitScripts.makeContextInitScriptRegistry({
+    ensureOpen,
+    getPages: () => Array.from(activePages.values()),
+    isPageClosedError: (error) => error.reason._tag === "ProtocolError" && error.reason.code === "no such frame"
+  })
   const grantedPermissions = new Map<string, { readonly name: string; readonly origin: string }>()
 
   const endPageChannels = (): void => {
@@ -289,12 +294,14 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     closeContext?: Effect.Effect<void> | undefined
   ): Effect.fn.Return<BidiPage.PageHandle, BrowserError.BrowserError, Scope.Scope> {
     const { entries: initialInterceptors, version: initialInterceptorVersion } = interceptRegistry.snapshot()
+    const { entries: initialInitScripts, version: initialInitScriptVersion } = initScriptRegistry.snapshot()
     const handle = yield* BidiPage.makePage({
       bidi,
       contextId,
       context,
       contextOptions,
       initialInterceptors,
+      initialInitScripts,
       defaultTimeout,
       getClosedTarget,
       closeContext,
@@ -317,6 +324,11 @@ export const makeContext = Effect.fnUntraced(function*(options: {
         activePages.set(contextId, handle)
         return true
       }
+    )
+    yield* initScriptRegistry.syncPage(
+      initialInitScriptVersion,
+      handle.syncInitScripts,
+      () => getClosedTarget() === undefined && activePages.has(contextId)
     )
     return handle
   })
@@ -414,22 +426,9 @@ export const makeContext = Effect.fnUntraced(function*(options: {
       })
     )
 
-  const addInitScript = <Args extends ReadonlyArray<unknown>>(
-    fn: (...args: Args) => void,
-    ...args: Args
-  ): Effect.Effect<void, BrowserError.BrowserError, Scope.Scope> =>
-    Effect.acquireRelease(
-      Effect.gen(function*() {
-        yield* ensureOpen
-        const source = yield* InternalJs.formatInitScriptSource(fn, args)
-        const res = yield* bidi.send(Script.addPreloadScript, {
-          functionDeclaration: `() => { ${source} }`,
-          userContexts: [userContext]
-        }).pipe(BidiErrors.mapBidiError)
-        return res.script
-      }),
-      (script) => bidi.send(Script.removePreloadScript, { script }).pipe(Effect.ignore)
-    ).pipe(Effect.asVoid)
+  // Route context init scripts through each page's initScriptManager so they re-register
+  // after BrowserClock preamble rotations, matching CDP execution order.
+  const addInitScript = initScriptRegistry.addInitScript
 
   const partition: Storage.PartitionDescriptor = { type: "storageKey", userContext }
 

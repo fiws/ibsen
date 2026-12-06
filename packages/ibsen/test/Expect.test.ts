@@ -1964,11 +1964,30 @@ describe("ibsen/testing/Expect", () => {
 
     it.effect("fails fast on Promise/thenable returns without retrying, inverting, or unhandled rejections", () =>
       Effect.gen(function*() {
+        const expectedMessages = new Set([
+          "async boom",
+          "direct reject",
+          "thenable boom",
+          "hostile then",
+          "inner reject",
+          "getter error"
+        ])
         const unhandled: Array<unknown> = []
-        const onUnhandled = (reason: unknown) => {
-          unhandled.push(reason)
-        }
-        process.on("unhandledRejection", onUnhandled)
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const onUnhandled = (reason: unknown) => {
+              if (reason instanceof Error && expectedMessages.has(reason.message)) {
+                unhandled.push(reason)
+              }
+            }
+            process.on("unhandledRejection", onUnhandled)
+            return onUnhandled
+          }),
+          (onUnhandled) =>
+            Effect.sync(() => {
+              process.off("unhandledRejection", onUnhandled)
+            })
+        )
 
         const assertPromiseDefect = Effect.fnUntraced(function*(
           effect: Effect.Effect<void, unknown>,
@@ -2125,13 +2144,7 @@ describe("ibsen/testing/Expect", () => {
           // Flush microtasks/turn so any unhandledRejection would have fired
           yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
           assert.deepStrictEqual(unhandled, [])
-        }).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              process.off("unhandledRejection", onUnhandled)
-            })
-          )
-        )
+        })
       }))
 
     it.effect("supports effectful checks, Page/Frame elimination, and Promise rejection in play.expect.poll", () =>
@@ -2150,11 +2163,23 @@ describe("ibsen/testing/Expect", () => {
           return undefined
         })
 
+        const expectedMessages = new Set(["play async boom", "play inner reject"])
         const unhandled: Array<unknown> = []
-        const onUnhandled = (reason: unknown) => {
-          unhandled.push(reason)
-        }
-        process.on("unhandledRejection", onUnhandled)
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const onUnhandled = (reason: unknown) => {
+              if (reason instanceof Error && expectedMessages.has(reason.message)) {
+                unhandled.push(reason)
+              }
+            }
+            process.on("unhandledRejection", onUnhandled)
+            return onUnhandled
+          }),
+          (onUnhandled) =>
+            Effect.sync(() => {
+              process.off("unhandledRejection", onUnhandled)
+            })
+        )
 
         yield* Effect.gen(function*() {
           const play = yield* Play.make()
@@ -2257,13 +2282,95 @@ describe("ibsen/testing/Expect", () => {
         }).pipe(
           Effect.scoped,
           Page.withIsolated(),
-          Effect.provide(mock.layer),
-          Effect.ensuring(
-            Effect.sync(() => {
-              process.off("unhandledRejection", onUnhandled)
-            })
-          )
+          Effect.provide(mock.layer)
         )
+      }))
+
+    it.effect("resolves Expect.not(Expect.all) single-shot, overrides shorter DefaultTimeout, and rejects throwing count/url predicates under Expect.not", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Runtime.callFunctionOn") {
+            const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
+            const sel = args[0]?.value?.selector
+            if (sel === ".present") return { result: { result: { type: "number", value: 1 } } }
+            if (sel === ".missing") return { result: { result: { type: "number", value: 0 } } }
+          }
+          if (cmd.method === "Page.getFrameTree") {
+            return {
+              result: {
+                frameTree: {
+                  frame: {
+                    id: "target-1",
+                    loaderId: "l1",
+                    url: "https://app.test/items",
+                    domainAndRegistry: "app.test"
+                  }
+                }
+              }
+            }
+          }
+          return undefined
+        })
+
+        yield* Effect.gen(function*() {
+          // 1. Expect.not(Expect.all(...)) passes immediately even when outer timeout < inner timeout
+          yield* Expect.not(
+            Expect.all(
+              Expect.attached(Locator.css(".present"), { timeout: "10 seconds" }),
+              Expect.attached(Locator.css(".missing"), { timeout: "10 seconds" })
+            ),
+            { timeout: "200 millis" }
+          )
+
+          // 2. Explicit { timeout } overrides a shorter ambient Browser.DefaultTimeout for inner probe
+          let observedTimeout: Duration.Duration | undefined = undefined
+          yield* Expect.poll(
+            Effect.map(Browser.DefaultTimeout, (t) => {
+              observedTimeout = t
+              return true
+            }),
+            (ok) => ok,
+            { timeout: "10 seconds" }
+          ).pipe(Browser.withDefaultTimeout("1 second"))
+          assert.isDefined(observedTimeout)
+          assert.strictEqual(Duration.toMillis(observedTimeout!), 10_000)
+
+          // 2b. Explicit { timeout: "0 millis" } preserves ambient DefaultTimeout so single-shot probe can complete
+          let zeroObservedTimeout: Duration.Duration | undefined = undefined
+          yield* Expect.poll(
+            Effect.map(Browser.DefaultTimeout, (t) => {
+              zeroObservedTimeout = t
+              return true
+            }),
+            (ok) => ok,
+            { timeout: "0 millis" }
+          ).pipe(Browser.withDefaultTimeout("1 second"))
+          assert.isDefined(zeroObservedTimeout)
+          assert.strictEqual(Duration.toMillis(zeroObservedTimeout!), 1_000)
+
+          // 3. Throwing predicates in Expect.count and Expect.url do NOT falsely pass under Expect.not
+          const countErr = yield* Expect.not(
+            Expect.count(Locator.css(".present"), () => {
+              throw new ReferenceError("count predicate bug")
+            }),
+            { timeout: "0 millis" }
+          ).pipe(Effect.flip)
+          assert.isTrue(Expect.isAssertionError(countErr))
+          if (Expect.isAssertionError(countErr)) {
+            assert.include(countErr.actual ?? "", "count predicate bug")
+          }
+
+          const urlErr = yield* Expect.not(
+            Expect.url(() => {
+              throw new ReferenceError("url predicate bug")
+            }),
+            { timeout: "0 millis" }
+          ).pipe(Effect.flip)
+          assert.isTrue(Expect.isAssertionError(urlErr))
+          if (Expect.isAssertionError(urlErr)) {
+            assert.include(urlErr.actual ?? "", "url predicate bug")
+          }
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
   })
 })

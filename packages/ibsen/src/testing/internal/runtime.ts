@@ -220,9 +220,9 @@ export interface DialogController {
     readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
     readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
   }) => Effect.Effect<void, BrowserError.BrowserError, Page.Page | RAction | RCheck>
-  readonly getRemaining: () => ReadonlyArray<QueuedDialogExpectation>
-  readonly getMismatches: () => ReadonlyArray<DialogMismatch>
-  readonly clearMismatches: () => void
+  readonly getRemaining: (page?: Page.Page | undefined) => ReadonlyArray<QueuedDialogExpectation>
+  readonly getMismatches: (page?: Page.Page | undefined) => ReadonlyArray<DialogMismatch>
+  readonly clearMismatches: (page?: Page.Page | undefined) => void
 }
 
 /** @internal */
@@ -253,31 +253,37 @@ export interface PlayRuntime {
   readonly scope: Scope.Scope
   readonly network: NetworkController
   readonly dialogs: DialogController
-  readonly getFailOnPageError: () => boolean
-  readonly setFailOnPageError: (enabled: boolean) => void
-  readonly getFailOnConsoleError: () => boolean
-  readonly setFailOnConsoleError: (enabled: boolean) => void
-  readonly getFatalPageError: () => Page.PageErrorEvent | undefined
-  readonly getFatalConsoleError: () => Page.ConsoleMessage | undefined
+  readonly getFailOnPageError: (page?: Page.Page | undefined) => boolean
+  readonly setFailOnPageError: (enabled: boolean, page?: Page.Page | undefined) => Effect.Effect<void>
+  readonly getFailOnConsoleError: (page?: Page.Page | undefined) => boolean
+  readonly setFailOnConsoleError: (enabled: boolean, page?: Page.Page | undefined) => Effect.Effect<void>
+  readonly getFatalPageError: (page?: Page.Page | undefined) => Page.PageErrorEvent | undefined
+  readonly consumeFatalPageError: (page?: Page.Page | undefined) => Page.PageErrorEvent | undefined
+  readonly getFatalConsoleError: (page?: Page.Page | undefined) => Page.ConsoleMessage | undefined
+  readonly consumeFatalConsoleError: (page?: Page.Page | undefined) => Page.ConsoleMessage | undefined
   readonly getPageErrors: () => ReadonlyArray<Page.PageErrorEvent>
   readonly getConsoleErrors: () => ReadonlyArray<Page.ConsoleMessage>
   readonly enterPage: (
     page: Page.Page,
     scope?: Scope.Scope | undefined
   ) => Effect.Effect<PlayRuntime, BrowserError.BrowserError>
-  readonly awaitFatalError: Effect.Effect<BrowserError.BrowserError>
+  readonly isPageClosed: (page: Page.Page) => boolean
+  readonly awaitFatalErrorFor: (page?: Page.Page | undefined) => Effect.Effect<BrowserError.BrowserError>
   readonly raceFatalError: <A, E, R>(
-    effect: Effect.Effect<A, E, R>
+    effect: Effect.Effect<A, E, R>,
+    page?: Page.Page | undefined
   ) => Effect.Effect<A, E | BrowserError.BrowserError, R>
   readonly addFailureHook: (
     hook: (
       ctx: FailureHookContext,
       activeTimeout: Duration.Duration | undefined
-    ) => Effect.Effect<void, unknown, Page.Page>
-  ) => void
+    ) => Effect.Effect<void, unknown, Page.Page>,
+    scope?: Scope.Scope | undefined
+  ) => Effect.Effect<void>
   readonly runFailureHooks: (
     ctx: FailureHookContext,
-    activeTimeout: Duration.Duration | undefined
+    activeTimeout: Duration.Duration | undefined,
+    matchError?: unknown
   ) => Effect.Effect<void, never, Page.Page>
   readonly recordStep: (record: StepRecord) => void
   readonly getTranscript: () => ReadonlyArray<StepRecord>

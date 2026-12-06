@@ -44,7 +44,7 @@ import * as CdpRuntime from "./runtime.ts"
 const mapConsoleEvent = (ev: Runtime.ConsoleAPICalledEvent): Page.ConsoleMessage => {
   const args = ev.args.map((arg) => arg.value !== undefined ? arg.value : (arg.description ?? arg.unserializableValue))
   const text = args.map((a) => (typeof a === "string" ? a : String(a))).join(" ")
-  const topFrame = ev.stackTrace?.callFrames[0]
+  const topFrame = ev.stackTrace?.callFrames?.[0]
   return {
     type: ev.type,
     text,
@@ -76,9 +76,32 @@ const mapRequestEvent = (ev: Network.RequestWillBeSentEvent): Page.NetworkReques
   frameId: ev.frameId ?? ""
 })
 
+const isPendingBodyError = (error: BrowserError.BrowserError): boolean =>
+  error.reason._tag === "ProtocolError" &&
+  (error.reason.description ?? error.reason.message)
+    .toLowerCase()
+    .includes("no data found for resource with given identifier")
+
+const readResponseBody = (
+  cdp: CdpClient.CdpSession,
+  requestId: Network.RequestId
+): Effect.Effect<Uint8Array, BrowserError.BrowserError> =>
+  cdp.send(Network.getResponseBody, { requestId }).pipe(
+    CdpErrors.mapCdpError,
+    Effect.flatMap((res) =>
+      res.base64Encoded
+        ? InternalEncoding.decodeBase64(res.body, "Network.getResponseBody")
+        : Effect.succeed(InternalEncoding.encodeUtf8(res.body))
+    )
+  )
+
 const mapResponseEvent = (
   cdp: CdpClient.CdpSession,
-  ev: Network.ResponseReceivedEvent
+  ev: Network.ResponseReceivedEvent,
+  prepareRequestFinishedWait?: (
+    requestId: Network.RequestId,
+    sessionId: Cdp.SessionId
+  ) => Deferred.Deferred<boolean> | undefined
 ): Page.NetworkResponse => ({
   requestId: ev.requestId,
   url: ev.response.url,
@@ -87,14 +110,20 @@ const mapResponseEvent = (
   ok: ev.response.status >= 200 && ev.response.status < 300,
   headers: InternalEncoding.headersFromRecord(ev.response.headers),
   fromCache: ev.response.fromDiskCache === true || ev.response.fromServiceWorker === true,
-  body: cdp.send(Network.getResponseBody, { requestId: ev.requestId }).pipe(
-    CdpErrors.mapCdpError,
-    Effect.flatMap((res) =>
-      res.base64Encoded
-        ? InternalEncoding.decodeBase64(res.body, "Network.getResponseBody")
-        : Effect.succeed(InternalEncoding.encodeUtf8(res.body))
+  body: Effect.suspend(() => {
+    // Capture/register the completion Deferred BEFORE the first getResponseBody RPC so a
+    // loadingFinished arriving while getResponseBody is in flight (or before rawEventStream
+    // handles responseReceived) cannot be missed.
+    const pending = prepareRequestFinishedWait?.(ev.requestId, cdp.sessionId)
+    return readResponseBody(cdp, ev.requestId).pipe(
+      Effect.catch((error) =>
+        pending !== undefined && isPendingBodyError(error)
+          ? Effect.flatMap(Deferred.await(pending), (loaded) =>
+            loaded ? readResponseBody(cdp, ev.requestId) : Effect.fail(error))
+          : Effect.fail(error)
+      )
     )
-  )
+  })
 })
 
 /** @internal */
@@ -105,8 +134,10 @@ export interface PageHandle {
   readonly syncInterceptors: (
     entries: ReadonlyArray<InternalIntercept.InterceptorEntry>
   ) => Effect.Effect<void, BrowserError.BrowserError>
-  readonly addInitScriptSource: (source: string) => Effect.Effect<string, BrowserError.BrowserError>
-  readonly removeInitScriptId: (identifier: string) => Effect.Effect<void>
+  readonly syncInitScripts: (
+    entries: ReadonlyArray<InternalInitScripts.ContextInitScript>
+  ) => Effect.Effect<void, BrowserError.BrowserError>
+  readonly deleteCookie: (params: Network.DeleteCookiesParams) => Effect.Effect<void, BrowserError.BrowserError>
   readonly ownsFrame: (frameId: CdpPage.FrameId) => boolean
   readonly refreshFrameTree: Effect.Effect<void>
   readonly mainFrameUrl: () => string
@@ -124,12 +155,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
   readonly context: BrowserContext.BrowserContext
   readonly contextOptions?: BrowserContext.ContextOptions | undefined
   readonly initialInterceptors?: ReadonlyArray<InternalIntercept.InterceptorEntry> | undefined
-  readonly initialInitScripts?:
-    | ReadonlyArray<{
-      readonly source: string
-      readonly onRegistered: (identifier: string) => void
-    }>
-    | undefined
+  readonly initialInitScripts?: ReadonlyArray<InternalInitScripts.ContextInitScript> | undefined
   readonly defaultTimeout?: Duration.Duration | undefined
   readonly getClosedTarget?: (() => "browser" | "context" | undefined) | undefined
   readonly closeTarget?: Effect.Effect<void> | undefined
@@ -178,6 +204,14 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const frameUrls = new Map<CdpPage.FrameId, string>()
   const frameNames = new Map<CdpPage.FrameId, string>()
   const frameParents = new Map<CdpPage.FrameId, CdpPage.FrameId>()
+  const frameLoaders = new Map<CdpPage.FrameId, string>()
+  const frameNetworkIdle = new Map<CdpPage.FrameId, string>()
+  const pendingResponseBodies = new Map<
+    Network.RequestId,
+    { readonly deferred: Deferred.Deferred<boolean>; readonly sessionId: Cdp.SessionId }
+  >()
+  const settledResponseBodies = new Set<Network.RequestId>()
+  const MAX_PENDING_RESPONSE_BODIES = 512
   const frameObjects = new Map<CdpPage.FrameId, Frame.Frame>()
   const detachedFrames = new Set<CdpPage.FrameId>()
   const recentlyDetachedFrames = new Set<CdpPage.FrameId>()
@@ -225,8 +259,51 @@ export const makePage = Effect.fnUntraced(function*(options: {
     onLastSubscriber: disableFileChooserInterception
   })
 
+  const trackPendingResponseBody = (
+    requestId: Network.RequestId,
+    sessionId: Cdp.SessionId
+  ): Deferred.Deferred<boolean> | undefined => {
+    if (isPageClosed() || settledResponseBodies.has(requestId)) return undefined
+    const existing = pendingResponseBodies.get(requestId)
+    if (existing !== undefined) return existing.deferred
+    if (pendingResponseBodies.size >= MAX_PENDING_RESPONSE_BODIES) {
+      const oldest = pendingResponseBodies.entries().next().value
+      if (oldest !== undefined) {
+        pendingResponseBodies.delete(oldest[0])
+        Deferred.doneUnsafe(oldest[1].deferred, Exit.succeed(false))
+      }
+    }
+    const deferred = Deferred.makeUnsafe<boolean>()
+    pendingResponseBodies.set(requestId, { deferred, sessionId })
+    return deferred
+  }
+
+  const settlePendingResponseBody = (requestId: Network.RequestId, loaded: boolean): void => {
+    InternalJs.addBoundedSet(settledResponseBodies, requestId, MAX_PENDING_RESPONSE_BODIES)
+    const entry = pendingResponseBodies.get(requestId)
+    if (entry !== undefined) {
+      pendingResponseBodies.delete(requestId)
+      Deferred.doneUnsafe(entry.deferred, Exit.succeed(loaded))
+    }
+  }
+
+  const settleSessionPendingResponseBodies = (sessionId: Cdp.SessionId): void => {
+    for (const [reqId, entry] of Array.from(pendingResponseBodies.entries())) {
+      if (entry.sessionId === sessionId) {
+        pendingResponseBodies.delete(reqId)
+        InternalJs.addBoundedSet(settledResponseBodies, reqId, MAX_PENDING_RESPONSE_BODIES)
+        Deferred.doneUnsafe(entry.deferred, Exit.succeed(false))
+      }
+    }
+  }
+
   const endChannels = (): void => {
     Deferred.doneUnsafe(closedDeferred, Exit.void)
+    for (const entry of pendingResponseBodies.values()) {
+      Deferred.doneUnsafe(entry.deferred, Exit.succeed(false))
+    }
+    pendingResponseBodies.clear()
+    settledResponseBodies.clear()
     popups.end()
     downloads.end()
     fileChoosers.end()
@@ -284,6 +361,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const recordFrameTree = (tree: CdpPage.FrameTree, parentId?: CdpPage.FrameId | undefined): void => {
     frameUrls.set(tree.frame.id, tree.frame.url)
     frameNames.set(tree.frame.id, tree.frame.name ?? "")
+    if (typeof tree.frame.loaderId === "string" && tree.frame.loaderId.length > 0) {
+      frameLoaders.set(tree.frame.id, tree.frame.loaderId)
+    }
     const effectiveParentId = parentId ?? tree.frame.parentId
     if (effectiveParentId !== undefined) {
       frameParents.set(tree.frame.id, effectiveParentId)
@@ -366,19 +446,30 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ev: CdpPage.JavascriptDialogOpeningEvent,
     targetScope: Scope.Scope
   ): Effect.Effect<void> =>
-    Effect.gen(function*() {
-      const action = yield* dialogManager.resolve({
-        type: ev.type,
-        message: ev.message,
-        defaultValue: ev.defaultPrompt ?? ""
-      })
-      yield* session.send(CdpPage.handleJavaScriptDialog, {
-        accept: action._tag === "Accept",
-        promptText: action._tag === "Accept" && action.promptText !== undefined
-          ? InternalEncoding.revealSecret(action.promptText)
-          : undefined
+    Effect.suspend(() => {
+      let handled = false
+      const respond = (accept: boolean, promptText?: string | undefined) =>
+        Effect.suspend(() => {
+          if (handled) return Effect.void
+          handled = true
+          return session.send(CdpPage.handleJavaScriptDialog, { accept, promptText }).pipe(
+            Effect.catch((error) => Effect.logDebug("CDP Page.handleJavaScriptDialog failed", { error }))
+          )
+        })
+      return Effect.gen(function*() {
+        const action = yield* dialogManager.resolve({
+          type: ev.type,
+          message: ev.message,
+          defaultValue: ev.defaultPrompt ?? ""
+        })
+        yield* respond(
+          action._tag === "Accept",
+          action._tag === "Accept" && action.promptText !== undefined
+            ? InternalEncoding.revealSecret(action.promptText)
+            : undefined
+        )
       }).pipe(
-        Effect.catch((error) => Effect.logDebug("CDP Page.handleJavaScriptDialog failed", { error }))
+        Effect.onInterrupt(() => respond(false).pipe(Effect.timeoutOption("2 seconds"), Effect.asVoid))
       )
     }).pipe(Effect.forkIn(targetScope, { startImmediately: true }), Effect.asVoid)
 
@@ -399,7 +490,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const detachFrameSubtree = (rootId: CdpPage.FrameId): Effect.Effect<void> =>
     Effect.suspend(() => {
       const scopesToClose: Array<Scope.Closeable> = []
+      const visited = new Set<CdpPage.FrameId>()
       const visit = (fid: CdpPage.FrameId): void => {
+        if (visited.has(fid)) return
+        visited.add(fid)
         for (const [childId, parentId] of Array.from(frameParents.entries())) {
           if (parentId === fid) {
             visit(childId)
@@ -410,6 +504,8 @@ export const makePage = Effect.fnUntraced(function*(options: {
         frameParents.delete(fid)
         frameUrls.delete(fid)
         frameNames.delete(fid)
+        frameLoaders.delete(fid)
+        frameNetworkIdle.delete(fid)
         frameObjects.delete(fid)
         execContexts.delete(fid)
         execContextOwners.delete(fid)
@@ -511,121 +607,162 @@ export const makePage = Effect.fnUntraced(function*(options: {
   const onDocumentLoaded = options.onDocumentLoaded
 
   yield* Stream.runForEach(rawEventStream, (raw) => {
-    try {
-      if (raw.params === undefined || raw.params === null) return Effect.void
-      if (handleExecContextEvent(raw.method, raw.params, cdp, () => mainFrameId, mainOwnedFrames)) {
+    if (raw.params == null) return Effect.void
+    if (handleExecContextEvent(raw.method, raw.params, cdp, () => mainFrameId, mainOwnedFrames)) {
+      return Effect.void
+    }
+    switch (raw.method) {
+      case CdpPage.frameNavigated.method: {
+        const ev = raw.params as unknown as CdpPage.FrameNavigatedEvent
+        if (ev.frame == null || typeof ev.frame.id !== "string") return Effect.void
+        const frameUrl = typeof ev.frame.url === "string" ? ev.frame.url : ""
+        const loaderId = typeof ev.frame.loaderId === "string" ? ev.frame.loaderId : ""
+        detachedFrames.delete(ev.frame.id)
+        recentlyDetachedFrames.delete(ev.frame.id)
+        mainOwnedFrames.add(ev.frame.id)
+        claimFrameOwner(ev.frame.id, mainFrameId, cdp)
+        frameUrls.set(ev.frame.id, frameUrl)
+        frameNames.set(ev.frame.id, ev.frame.name ?? "")
+        if (loaderId.length > 0) {
+          if (frameLoaders.get(ev.frame.id) !== loaderId) {
+            frameNetworkIdle.delete(ev.frame.id)
+          }
+          frameLoaders.set(ev.frame.id, loaderId)
+        } else {
+          frameNetworkIdle.delete(ev.frame.id)
+        }
+        if (typeof ev.frame.parentId === "string") {
+          frameParents.set(ev.frame.id, ev.frame.parentId)
+        }
+        const staleOopif = oopifSessions.get(ev.frame.id)
+        const staleOopifScope = oopifScopes.get(ev.frame.id)
+        if (staleOopif !== undefined) {
+          oopifSessions.delete(ev.frame.id)
+          oopifSessionsById.delete(staleOopif.sessionId)
+          for (const [fid, owner] of Array.from(execContextOwners.entries())) {
+            if (owner.session === staleOopif) {
+              execContextOwners.delete(fid)
+              execContexts.delete(fid)
+            }
+          }
+          invalidateFrameSubtreeCache(ev.frame.id)
+        } else {
+          const cached = frameObjects.get(ev.frame.id)
+          if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession !== cdp) {
+            frameObjects.delete(ev.frame.id)
+          }
+        }
+        let closeStaleOopif: Effect.Effect<void> = Effect.void
+        if (staleOopifScope !== undefined) {
+          oopifScopes.delete(ev.frame.id)
+          closeStaleOopif = Scope.close(staleOopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
+        }
+        if (ev.frame.id === mainFrameId) {
+          mainFrameLoaderId = loaderId
+          if (loaderId.length > 0) {
+            InternalJs.addBoundedSet(seenMainLoaders, loaderId, MAX_MAIN_LOADERS)
+          }
+          if (onDocumentLoaded !== undefined && pendingLoadedMainLoaders.delete(loaderId)) {
+            const notifyLoaded = frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
+            return closeStaleOopif === Effect.void
+              ? notifyLoaded
+              : closeStaleOopif.pipe(Effect.andThen(notifyLoaded))
+          }
+        }
+        return closeStaleOopif
+      }
+      case CdpPage.navigatedWithinDocument.method: {
+        const ev = raw.params as unknown as CdpPage.NavigatedWithinDocumentEvent
+        if (typeof ev.frameId === "string" && typeof ev.url === "string") {
+          frameUrls.set(ev.frameId, ev.url)
+        }
         return Effect.void
       }
-      switch (raw.method) {
-        case CdpPage.frameNavigated.method: {
-          const ev = raw.params as unknown as CdpPage.FrameNavigatedEvent
-          if (ev.frame === undefined || typeof ev.frame.id !== "string") return Effect.void
-          detachedFrames.delete(ev.frame.id)
-          recentlyDetachedFrames.delete(ev.frame.id)
-          mainOwnedFrames.add(ev.frame.id)
-          claimFrameOwner(ev.frame.id, mainFrameId, cdp)
-          frameUrls.set(ev.frame.id, ev.frame.url)
-          frameNames.set(ev.frame.id, ev.frame.name ?? "")
-          if (ev.frame.parentId !== undefined) {
-            frameParents.set(ev.frame.id, ev.frame.parentId)
-          }
-          const staleOopif = oopifSessions.get(ev.frame.id)
-          const staleOopifScope = oopifScopes.get(ev.frame.id)
-          if (staleOopif !== undefined) {
-            oopifSessions.delete(ev.frame.id)
-            oopifSessionsById.delete(staleOopif.sessionId)
-            for (const [fid, owner] of Array.from(execContextOwners.entries())) {
-              if (owner.session === staleOopif) {
-                execContextOwners.delete(fid)
-                execContexts.delete(fid)
-              }
-            }
-            invalidateFrameSubtreeCache(ev.frame.id)
-          } else {
-            const cached = frameObjects.get(ev.frame.id)
-            if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession !== cdp) {
-              frameObjects.delete(ev.frame.id)
-            }
-          }
-          let closeStaleOopif: Effect.Effect<void> = Effect.void
-          if (staleOopifScope !== undefined) {
-            oopifScopes.delete(ev.frame.id)
-            closeStaleOopif = Scope.close(staleOopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
-          }
-          if (ev.frame.id === mainFrameId) {
-            mainFrameLoaderId = ev.frame.loaderId
-            if (ev.frame.loaderId.length > 0) {
-              InternalJs.addBoundedSet(seenMainLoaders, ev.frame.loaderId, MAX_MAIN_LOADERS)
-            }
-            if (onDocumentLoaded !== undefined && pendingLoadedMainLoaders.delete(ev.frame.loaderId)) {
-              const notifyLoaded = ev.frame.url.length > 0 ? onDocumentLoaded(ev.frame.url) : Effect.void
-              return closeStaleOopif === Effect.void
-                ? notifyLoaded
-                : closeStaleOopif.pipe(Effect.andThen(notifyLoaded))
-            }
-          }
-          return closeStaleOopif
+      case CdpPage.frameAttached.method: {
+        const ev = raw.params as unknown as CdpPage.FrameAttachedEvent
+        if (typeof ev.frameId === "string" && typeof ev.parentFrameId === "string") {
+          detachedFrames.delete(ev.frameId)
+          recentlyDetachedFrames.delete(ev.frameId)
+          frameParents.set(ev.frameId, ev.parentFrameId)
         }
-        case CdpPage.navigatedWithinDocument.method: {
-          const ev = raw.params as unknown as CdpPage.NavigatedWithinDocumentEvent
-          if (typeof ev.frameId === "string" && typeof ev.url === "string") {
-            frameUrls.set(ev.frameId, ev.url)
-          }
-          return Effect.void
-        }
-        case CdpPage.frameAttached.method: {
-          const ev = raw.params as unknown as CdpPage.FrameAttachedEvent
-          if (typeof ev.frameId === "string" && typeof ev.parentFrameId === "string") {
-            detachedFrames.delete(ev.frameId)
-            recentlyDetachedFrames.delete(ev.frameId)
-            frameParents.set(ev.frameId, ev.parentFrameId)
-          }
-          return Effect.void
-        }
-        case CdpPage.frameDetached.method: {
-          const ev = raw.params as unknown as CdpPage.FrameDetachedEvent
-          if (typeof ev.frameId !== "string") return Effect.void
-          if (ev.reason === "swap") {
-            // Frame swapped to/from an OOPIF process: keep parent topology, clear stale session caches.
-            clearSwappedFrame(ev.frameId, cdp, mainOwnedFrames)
-            return Effect.void
-          }
-          return detachFrameSubtree(ev.frameId)
-        }
-        case CdpPage.lifecycleEvent.method: {
-          if (onDocumentLoaded === undefined) return Effect.void
-          const ev = raw.params as unknown as CdpPage.LifecycleEventEvent
-          if (ev.frameId !== mainFrameId) return Effect.void
-          if (ev.name !== "DOMContentLoaded" && ev.name !== "load") return Effect.void
-          if (ev.loaderId !== mainFrameLoaderId) {
-            if (typeof ev.loaderId === "string" && ev.loaderId.length > 0 && !seenMainLoaders.has(ev.loaderId)) {
-              InternalJs.addBoundedSet(pendingLoadedMainLoaders, ev.loaderId, MAX_MAIN_LOADERS)
-            }
-            return Effect.void
-          }
-          const frameUrl = frameUrls.get(mainFrameId)
-          return frameUrl !== undefined && frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
-        }
-        case CdpPage.domContentEventFired.method:
-        case CdpPage.loadEventFired.method: {
-          if (onDocumentLoaded === undefined || lifecycleEventsEnabled) return Effect.void
-          const frameUrl = frameUrls.get(mainFrameId)
-          return frameUrl !== undefined && frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
-        }
-        case CdpPage.javascriptDialogOpening.method: {
-          const ev = raw.params as unknown as CdpPage.JavascriptDialogOpeningEvent
-          return handleDialogOpening(cdp, ev, pageScope)
-        }
-        case CdpPage.fileChooserOpened.method: {
-          const ev = raw.params as unknown as CdpPage.FileChooserOpenedEvent
-          handleFileChooserOpened(cdp, ev)
-          return Effect.void
-        }
-        default:
-          return Effect.void
+        return Effect.void
       }
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed CDP page event", { method: raw.method, defect })
+      case CdpPage.frameDetached.method: {
+        const ev = raw.params as unknown as CdpPage.FrameDetachedEvent
+        if (typeof ev.frameId !== "string") return Effect.void
+        if (ev.reason === "swap") {
+          // Frame swapped to/from an OOPIF process: keep parent topology, clear stale session caches.
+          clearSwappedFrame(ev.frameId, cdp, mainOwnedFrames)
+          return Effect.void
+        }
+        return detachFrameSubtree(ev.frameId)
+      }
+      case CdpPage.lifecycleEvent.method: {
+        const ev = raw.params as unknown as CdpPage.LifecycleEventEvent
+        if (ev.name === "networkIdle" && typeof ev.frameId === "string" && typeof ev.loaderId === "string") {
+          frameNetworkIdle.set(ev.frameId, ev.loaderId)
+          return Effect.void
+        }
+        if (onDocumentLoaded === undefined) return Effect.void
+        if (ev.frameId !== mainFrameId) return Effect.void
+        if (ev.name !== "DOMContentLoaded" && ev.name !== "load") return Effect.void
+        if (ev.loaderId !== mainFrameLoaderId) {
+          if (typeof ev.loaderId === "string" && ev.loaderId.length > 0 && !seenMainLoaders.has(ev.loaderId)) {
+            InternalJs.addBoundedSet(pendingLoadedMainLoaders, ev.loaderId, MAX_MAIN_LOADERS)
+          }
+          return Effect.void
+        }
+        const frameUrl = frameUrls.get(mainFrameId)
+        return frameUrl !== undefined && frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
+      }
+      case Network.responseReceived.method: {
+        const ev = raw.params as unknown as Network.ResponseReceivedEvent
+        if (typeof ev.requestId === "string") trackPendingResponseBody(ev.requestId, cdp.sessionId)
+        return Effect.void
+      }
+      case Network.loadingFinished.method: {
+        const ev = raw.params as unknown as Network.LoadingFinishedEvent
+        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, true)
+        return Effect.void
+      }
+      case Network.loadingFailed.method: {
+        const ev = raw.params as unknown as Network.LoadingFailedEvent
+        if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, false)
+        return Effect.void
+      }
+      case Target.attachedToTarget.method: {
+        const ev = raw.params as unknown as Target.AttachedToTargetEvent
+        if (
+          typeof ev.sessionId === "string" &&
+          ev.targetInfo != null &&
+          ev.targetInfo.type === "iframe" &&
+          typeof ev.targetInfo.targetId === "string"
+        ) {
+          return attachOopifWithTargets(ev.targetInfo.targetId, undefined, {
+            sessionId: ev.sessionId,
+            parentSession: cdp,
+            waitingForDebugger: ev.waitingForDebugger
+          }).pipe(Effect.forkIn(pageScope), Effect.asVoid)
+        }
+        return Effect.void
+      }
+      case CdpPage.domContentEventFired.method:
+      case CdpPage.loadEventFired.method: {
+        if (onDocumentLoaded === undefined || lifecycleEventsEnabled) return Effect.void
+        const frameUrl = frameUrls.get(mainFrameId)
+        return frameUrl !== undefined && frameUrl.length > 0 ? onDocumentLoaded(frameUrl) : Effect.void
+      }
+      case CdpPage.javascriptDialogOpening.method: {
+        const ev = raw.params as unknown as CdpPage.JavascriptDialogOpeningEvent
+        return handleDialogOpening(cdp, ev, pageScope)
+      }
+      case CdpPage.fileChooserOpened.method: {
+        const ev = raw.params as unknown as CdpPage.FileChooserOpenedEvent
+        handleFileChooserOpened(cdp, ev)
+        return Effect.void
+      }
+      default:
+        return Effect.void
     }
   }).pipe(
     Effect.onExit((exit) => {
@@ -656,12 +793,123 @@ export const makePage = Effect.fnUntraced(function*(options: {
       )
     )
 
+  let currentExtraHeaders: Readonly<Record<string, string>> | undefined = contextOptions?.extraHeaders !== undefined
+    ? InternalEncoding.headersToRecord(contextOptions.extraHeaders)
+    : undefined
+
+  const buildSessionEmulationTasks = (
+    session: CdpClient.CdpSession
+  ): Array<Effect.Effect<void, BrowserError.BrowserError>> => {
+    const tasks: Array<Effect.Effect<void, BrowserError.BrowserError>> = []
+    if (contextOptions !== undefined) {
+      if (contextOptions.userAgent !== undefined || contextOptions.locale !== undefined) {
+        tasks.push(
+          session.send(Emulation.setUserAgentOverride, {
+            userAgent: contextOptions.userAgent ?? "",
+            acceptLanguage: contextOptions.locale
+          }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
+        )
+      }
+      if (contextOptions.locale !== undefined) {
+        tasks.push(
+          session.send(Emulation.setLocaleOverride, { locale: contextOptions.locale }).pipe(
+            CdpErrors.mapCdpError,
+            Effect.asVoid,
+            Effect.catch((error) =>
+              CdpErrors.isUnsupportedProtocolError(error) ||
+                (error.reason._tag === "ProtocolError" &&
+                  (error.reason.description ?? error.reason.message).toLowerCase().includes("already in effect"))
+                ? Effect.logDebug("Ignoring CDP Emulation.setLocaleOverride error", error)
+                : Effect.fail(error)
+            )
+          )
+        )
+      }
+      if (contextOptions.timezoneId !== undefined) {
+        tasks.push(
+          session.send(Emulation.setTimezoneOverride, { timezoneId: contextOptions.timezoneId }).pipe(
+            CdpErrors.mapCdpError,
+            Effect.asVoid
+          )
+        )
+      }
+      if (contextOptions.colorScheme !== undefined || contextOptions.reducedMotion !== undefined) {
+        const features: Array<Emulation.MediaFeature> = []
+        if (contextOptions.colorScheme !== undefined) {
+          features.push({ name: "prefers-color-scheme", value: contextOptions.colorScheme })
+        }
+        if (contextOptions.reducedMotion !== undefined) {
+          features.push({ name: "prefers-reduced-motion", value: contextOptions.reducedMotion })
+        }
+        tasks.push(session.send(Emulation.setEmulatedMedia, { features }).pipe(CdpErrors.mapCdpError, Effect.asVoid))
+      }
+      if (contextOptions.geolocation !== undefined) {
+        tasks.push(
+          session.send(Emulation.setGeolocationOverride, {
+            latitude: contextOptions.geolocation.latitude,
+            longitude: contextOptions.geolocation.longitude,
+            accuracy: contextOptions.geolocation.accuracy
+          }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
+        )
+      }
+      if (contextOptions.offline === true) {
+        tasks.push(
+          session.send(Network.emulateNetworkConditions, {
+            offline: true,
+            latency: 0,
+            downloadThroughput: -1,
+            uploadThroughput: -1
+          }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
+        )
+      }
+      if (contextOptions.ignoreHttpsErrors === true) {
+        tasks.push(
+          session.send(Security.setIgnoreCertificateErrors, { ignore: true }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
+        )
+      }
+    }
+    if (currentExtraHeaders !== undefined) {
+      tasks.push(
+        session.send(Network.setExtraHTTPHeaders, { headers: currentExtraHeaders }).pipe(
+          CdpErrors.mapCdpError,
+          Effect.asVoid
+        )
+      )
+    }
+    return tasks
+  }
+
+  const enableIframeAutoAttach = (session: CdpClient.CdpSession): Effect.Effect<void> =>
+    session.send(Target.setAutoAttach, {
+      autoAttach: true,
+      waitForDebuggerOnStart: false,
+      flatten: true,
+      filter: [{ type: "iframe", exclude: false }]
+    }).pipe(Effect.ignore)
+
   const setExtraHeaders = (headers: Page.HeadersInput): Effect.Effect<void, BrowserError.BrowserError> =>
     ensureOpen.pipe(
       Effect.andThen(
-        cdp.send(Network.setExtraHTTPHeaders, {
-          headers: InternalEncoding.headersToRecord(headers)
-        }).pipe(CdpErrors.mapCdpError)
+        Effect.suspend(() => {
+          const record = InternalEncoding.headersToRecord(headers)
+          return cdp.send(Network.setExtraHTTPHeaders, { headers: record }).pipe(
+            CdpErrors.mapCdpError,
+            Effect.tap(() =>
+              Effect.sync(() => {
+                currentExtraHeaders = record
+              })
+            ),
+            Effect.andThen(
+              oopifSessions.size === 0
+                ? Effect.void
+                : Effect.forEach(
+                  Array.from(oopifSessions.values()),
+                  (session) => session.send(Network.setExtraHTTPHeaders, { headers: record }).pipe(Effect.ignore),
+                  { concurrency: "unbounded", discard: true }
+                )
+            )
+          )
+        })
       )
     )
 
@@ -681,6 +929,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ),
     cdp.send(Runtime.enable).pipe(CdpErrors.mapCdpError, Effect.asVoid),
     cdp.send(Network.enable, {}).pipe(CdpErrors.mapCdpError, Effect.asVoid),
+    enableIframeAutoAttach(cdp),
     cdp.send(CdpPage.getFrameTree).pipe(
       Effect.tap((res) =>
         Effect.sync(() => {
@@ -692,110 +941,27 @@ export const makePage = Effect.fnUntraced(function*(options: {
     )
   ]
 
-  if (contextOptions !== undefined) {
-    if (contextOptions.viewport !== undefined) {
+  if (contextOptions?.viewport !== undefined) {
+    setupTasks.push(
+      cdp.send(Emulation.setDeviceMetricsOverride, {
+        width: contextOptions.viewport.width,
+        height: contextOptions.viewport.height,
+        deviceScaleFactor: contextOptions.viewport.deviceScaleFactor ?? 1,
+        mobile: contextOptions.viewport.isMobile ?? false
+      }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
+    )
+    if (contextOptions.viewport.hasTouch !== undefined) {
       setupTasks.push(
-        cdp.send(Emulation.setDeviceMetricsOverride, {
-          width: contextOptions.viewport.width,
-          height: contextOptions.viewport.height,
-          deviceScaleFactor: contextOptions.viewport.deviceScaleFactor ?? 1,
-          mobile: contextOptions.viewport.isMobile ?? false
+        cdp.send(Emulation.setTouchEmulationEnabled, {
+          enabled: contextOptions.viewport.hasTouch
         }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-      if (contextOptions.viewport.hasTouch !== undefined) {
-        setupTasks.push(
-          cdp.send(Emulation.setTouchEmulationEnabled, {
-            enabled: contextOptions.viewport.hasTouch
-          }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-        )
-      }
-    }
-    if (contextOptions.userAgent !== undefined) {
-      setupTasks.push(
-        cdp.send(Emulation.setUserAgentOverride, {
-          userAgent: contextOptions.userAgent,
-          acceptLanguage: contextOptions.locale
-        }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-    }
-    if (contextOptions.locale !== undefined) {
-      setupTasks.push(
-        cdp.send(Emulation.setLocaleOverride, { locale: contextOptions.locale }).pipe(
-          CdpErrors.mapCdpError,
-          Effect.asVoid,
-          Effect.catch((error) =>
-            CdpErrors.isUnsupportedProtocolError(error) ||
-              (error.reason._tag === "ProtocolError" &&
-                (error.reason.description ?? error.reason.message).toLowerCase().includes("already in effect"))
-              ? Effect.logDebug("Ignoring CDP Emulation.setLocaleOverride error", error)
-              : Effect.fail(error)
-          )
-        )
-      )
-    }
-    if (contextOptions.timezoneId !== undefined) {
-      setupTasks.push(
-        cdp.send(Emulation.setTimezoneOverride, { timezoneId: contextOptions.timezoneId }).pipe(
-          CdpErrors.mapCdpError,
-          Effect.asVoid
-        )
-      )
-    }
-    if (contextOptions.colorScheme !== undefined || contextOptions.reducedMotion !== undefined) {
-      const features: Array<Emulation.MediaFeature> = []
-      if (contextOptions.colorScheme !== undefined) {
-        features.push({ name: "prefers-color-scheme", value: contextOptions.colorScheme })
-      }
-      if (contextOptions.reducedMotion !== undefined) {
-        features.push({ name: "prefers-reduced-motion", value: contextOptions.reducedMotion })
-      }
-      setupTasks.push(
-        cdp.send(Emulation.setEmulatedMedia, { features }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-    }
-    if (contextOptions.extraHeaders !== undefined) {
-      setupTasks.push(
-        cdp.send(Network.setExtraHTTPHeaders, {
-          headers: InternalEncoding.headersToRecord(contextOptions.extraHeaders)
-        }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-    }
-    if (contextOptions.geolocation !== undefined) {
-      setupTasks.push(
-        cdp.send(Emulation.setGeolocationOverride, {
-          latitude: contextOptions.geolocation.latitude,
-          longitude: contextOptions.geolocation.longitude,
-          accuracy: contextOptions.geolocation.accuracy
-        }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-    }
-    if (contextOptions.offline === true) {
-      setupTasks.push(
-        cdp.send(Network.emulateNetworkConditions, {
-          offline: true,
-          latency: 0,
-          downloadThroughput: -1,
-          uploadThroughput: -1
-        }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
-      )
-    }
-    if (contextOptions.ignoreHttpsErrors === true) {
-      setupTasks.push(
-        cdp.send(Security.setIgnoreCertificateErrors, { ignore: true }).pipe(CdpErrors.mapCdpError, Effect.asVoid)
       )
     }
   }
+  setupTasks.push(...buildSessionEmulationTasks(cdp))
 
   if (options.initialInitScripts !== undefined && options.initialInitScripts.length > 0) {
-    const scripts = options.initialInitScripts
-    setupTasks.push(
-      Effect.gen(function*() {
-        for (const entry of scripts) {
-          const handleId = yield* initScriptManager.addManagedSource(entry.source)
-          entry.onRegistered(handleId)
-        }
-      })
-    )
+    setupTasks.push(initScriptManager.syncExternal(options.initialInitScripts))
   }
 
   yield* Effect.all(setupTasks, { concurrency: "unbounded", discard: true })
@@ -888,35 +1054,83 @@ export const makePage = Effect.fnUntraced(function*(options: {
       )
     )
 
+  const detachPreattachedSession = (
+    childFrameId: CdpPage.FrameId,
+    preattached: {
+      readonly sessionId: Cdp.SessionId
+      readonly parentSession: CdpClient.CdpSession
+      readonly waitingForDebugger?: boolean | undefined
+    }
+  ): Effect.Effect<void> =>
+    (preattached.waitingForDebugger === true
+      ? rootCdp.session(preattached.sessionId, childFrameId).send(Runtime.runIfWaitingForDebugger).pipe(
+        Effect.timeoutOption("1 second"),
+        Effect.ignore
+      )
+      : Effect.void).pipe(
+        Effect.andThen(
+          preattached.parentSession.send(Target.detachFromTarget, { sessionId: preattached.sessionId }).pipe(
+            Effect.timeoutOption("2 seconds"),
+            Effect.ignore
+          )
+        )
+      )
+
   const attachOopifWithTargets = (
     childFrameId: CdpPage.FrameId,
-    knownOopifTargetIds?: ReadonlySet<string> | undefined
+    knownOopifTargetIds?: ReadonlySet<string> | undefined,
+    preattached?: {
+      readonly sessionId: Cdp.SessionId
+      readonly parentSession: CdpClient.CdpSession
+      readonly waitingForDebugger?: boolean | undefined
+    } | undefined
   ): Effect.Effect<boolean> =>
     oopifSemaphore.withPermit(
       Effect.gen(function*() {
-        if (oopifSessions.has(childFrameId) || execContexts.has(childFrameId)) return false
-        if (knownOopifTargetIds !== undefined) {
-          if (!knownOopifTargetIds.has(childFrameId)) return false
-        } else {
-          const targets = yield* rootCdp.send(Target.getTargets, {}).pipe(Effect.orElseSucceed(() => undefined))
-          const oopifTarget = Array.isArray(targets?.targetInfos)
-            ? targets.targetInfos.find(
-              (info) => info.targetId === childFrameId && info.type === "iframe"
-            )
-            : undefined
-          if (oopifTarget === undefined) return false
+        if (isPageClosed()) {
+          if (preattached !== undefined) yield* detachPreattachedSession(childFrameId, preattached)
+          return false
+        }
+        if (oopifSessions.has(childFrameId) || (preattached === undefined && execContexts.has(childFrameId))) {
+          if (preattached !== undefined) yield* detachPreattachedSession(childFrameId, preattached)
+          return false
+        }
+        if (preattached === undefined) {
+          if (knownOopifTargetIds !== undefined) {
+            if (!knownOopifTargetIds.has(childFrameId)) return false
+          } else {
+            const targets = yield* rootCdp.send(Target.getTargets, {}).pipe(Effect.orElseSucceed(() => undefined))
+            const oopifTarget = Array.isArray(targets?.targetInfos)
+              ? targets.targetInfos.find(
+                (info) => info.targetId === childFrameId && info.type === "iframe"
+              )
+              : undefined
+            if (oopifTarget === undefined) return false
+          }
         }
 
         const oopifScope = yield* Scope.fork(pageScope)
         let attached = false
         yield* Effect.uninterruptibleMask((restore) =>
           Effect.gen(function*() {
-            const oopifCdp = yield* restore(
-              rootCdp.attach(childFrameId).pipe(
-                Scope.provide(oopifScope),
-                Effect.orElseSucceed(() => undefined)
+            let oopifCdp: CdpClient.CdpSession | undefined
+            if (preattached !== undefined) {
+              oopifCdp = rootCdp.session(preattached.sessionId, childFrameId)
+              yield* Scope.addFinalizer(
+                oopifScope,
+                preattached.parentSession.send(Target.detachFromTarget, { sessionId: preattached.sessionId }).pipe(
+                  Effect.timeoutOption("2 seconds"),
+                  Effect.ignore
+                )
               )
-            )
+            } else {
+              oopifCdp = yield* restore(
+                rootCdp.attach(childFrameId).pipe(
+                  Scope.provide(oopifScope),
+                  Effect.orElseSucceed(() => undefined)
+                )
+              )
+            }
             if (oopifCdp === undefined) {
               yield* Scope.close(oopifScope, Exit.void)
               return
@@ -935,6 +1149,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
                 if (oopifSessionsById.get(oopifCdp.sessionId) === oopifCdp) {
                   oopifSessionsById.delete(oopifCdp.sessionId)
                 }
+                settleSessionPendingResponseBodies(oopifCdp.sessionId)
                 for (const [fid, owner] of Array.from(execContextOwners.entries())) {
                   if (owner.session === oopifCdp) {
                     execContextOwners.delete(fid)
@@ -958,86 +1173,130 @@ export const makePage = Effect.fnUntraced(function*(options: {
             )
             if (oopifRawStream !== undefined) {
               yield* Stream.runForEach(oopifRawStream, (raw) => {
-                try {
-                  if (raw.params === undefined || raw.params === null) return Effect.void
-                  if (handleExecContextEvent(raw.method, raw.params, oopifCdp, () => childFrameId, ownedFrames)) {
+                if (raw.params == null) return Effect.void
+                if (handleExecContextEvent(raw.method, raw.params, oopifCdp, () => childFrameId, ownedFrames)) {
+                  return Effect.void
+                }
+                switch (raw.method) {
+                  case CdpPage.frameNavigated.method: {
+                    const ev = raw.params as unknown as CdpPage.FrameNavigatedEvent
+                    if (ev.frame == null || typeof ev.frame.id !== "string") return Effect.void
+                    detachedFrames.delete(ev.frame.id)
+                    recentlyDetachedFrames.delete(ev.frame.id)
+                    ownedFrames.add(ev.frame.id)
+                    claimFrameOwner(ev.frame.id, childFrameId, oopifCdp)
+                    const cached = frameObjects.get(ev.frame.id)
+                    if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession !== oopifCdp) {
+                      frameObjects.delete(ev.frame.id)
+                    }
+                    frameUrls.set(ev.frame.id, typeof ev.frame.url === "string" ? ev.frame.url : "")
+                    frameNames.set(ev.frame.id, ev.frame.name ?? "")
+                    if (typeof ev.frame.loaderId === "string" && ev.frame.loaderId.length > 0) {
+                      if (frameLoaders.get(ev.frame.id) !== ev.frame.loaderId) {
+                        frameNetworkIdle.delete(ev.frame.id)
+                      }
+                      frameLoaders.set(ev.frame.id, ev.frame.loaderId)
+                    } else {
+                      frameNetworkIdle.delete(ev.frame.id)
+                    }
+                    if (typeof ev.frame.parentId === "string") {
+                      frameParents.set(ev.frame.id, ev.frame.parentId)
+                    }
                     return Effect.void
                   }
-                  switch (raw.method) {
-                    case CdpPage.frameNavigated.method: {
-                      const ev = raw.params as unknown as CdpPage.FrameNavigatedEvent
-                      if (ev.frame === undefined || typeof ev.frame.id !== "string") return Effect.void
-                      detachedFrames.delete(ev.frame.id)
-                      recentlyDetachedFrames.delete(ev.frame.id)
-                      ownedFrames.add(ev.frame.id)
-                      claimFrameOwner(ev.frame.id, childFrameId, oopifCdp)
-                      const cached = frameObjects.get(ev.frame.id)
-                      if (cached !== undefined && InternalDrivers.getFrameDriver(cached).cdpSession !== oopifCdp) {
-                        frameObjects.delete(ev.frame.id)
-                      }
-                      frameUrls.set(ev.frame.id, ev.frame.url)
-                      frameNames.set(ev.frame.id, ev.frame.name ?? "")
-                      if (ev.frame.parentId !== undefined) {
-                        frameParents.set(ev.frame.id, ev.frame.parentId)
-                      }
-                      return Effect.void
+                  case CdpPage.navigatedWithinDocument.method: {
+                    const ev = raw.params as unknown as CdpPage.NavigatedWithinDocumentEvent
+                    if (typeof ev.frameId === "string" && typeof ev.url === "string") {
+                      ownedFrames.add(ev.frameId)
+                      frameUrls.set(ev.frameId, ev.url)
                     }
-                    case CdpPage.navigatedWithinDocument.method: {
-                      const ev = raw.params as unknown as CdpPage.NavigatedWithinDocumentEvent
-                      if (typeof ev.frameId === "string" && typeof ev.url === "string") {
-                        ownedFrames.add(ev.frameId)
-                        frameUrls.set(ev.frameId, ev.url)
-                      }
-                      return Effect.void
-                    }
-                    case CdpPage.frameAttached.method: {
-                      const ev = raw.params as unknown as CdpPage.FrameAttachedEvent
-                      if (typeof ev.frameId === "string" && typeof ev.parentFrameId === "string") {
-                        detachedFrames.delete(ev.frameId)
-                        recentlyDetachedFrames.delete(ev.frameId)
-                        frameParents.set(ev.frameId, ev.parentFrameId)
-                      }
-                      return Effect.void
-                    }
-                    case CdpPage.frameDetached.method: {
-                      const ev = raw.params as unknown as CdpPage.FrameDetachedEvent
-                      if (typeof ev.frameId !== "string") return Effect.void
-                      if (ev.reason === "swap") {
-                        clearSwappedFrame(ev.frameId, oopifCdp, ownedFrames)
-                        if (ev.frameId === childFrameId && oopifScopes.get(childFrameId) === oopifScope) {
-                          oopifScopes.delete(childFrameId)
-                          oopifSessions.delete(childFrameId)
-                          oopifSessionsById.delete(oopifCdp.sessionId)
-                          return Scope.close(oopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
-                        }
-                        return Effect.void
-                      }
-                      return detachFrameSubtree(ev.frameId)
-                    }
-                    case CdpPage.javascriptDialogOpening.method: {
-                      const ev = raw.params as unknown as CdpPage.JavascriptDialogOpeningEvent
-                      return handleDialogOpening(oopifCdp, ev, oopifScope)
-                    }
-                    case CdpPage.fileChooserOpened.method: {
-                      const ev = raw.params as unknown as CdpPage.FileChooserOpenedEvent
-                      handleFileChooserOpened(oopifCdp, ev)
-                      return Effect.void
-                    }
-                    case Fetch.requestPaused.method: {
-                      const ev = raw.params as unknown as Fetch.RequestPausedEvent
-                      if (typeof ev.requestId === "string" && ev.request !== undefined) {
-                        const fallback = cdpIntercept.onOopifPaused(oopifCdp, ev)
-                        return fallback !== undefined
-                          ? Effect.forkIn(fallback, oopifScope).pipe(Effect.asVoid)
-                          : Effect.void
-                      }
-                      return Effect.void
-                    }
-                    default:
-                      return Effect.void
+                    return Effect.void
                   }
-                } catch (defect) {
-                  return Effect.logDebug("Ignoring malformed CDP OOPIF event", { method: raw.method, defect })
+                  case CdpPage.frameAttached.method: {
+                    const ev = raw.params as unknown as CdpPage.FrameAttachedEvent
+                    if (typeof ev.frameId === "string" && typeof ev.parentFrameId === "string") {
+                      detachedFrames.delete(ev.frameId)
+                      recentlyDetachedFrames.delete(ev.frameId)
+                      frameParents.set(ev.frameId, ev.parentFrameId)
+                    }
+                    return Effect.void
+                  }
+                  case CdpPage.frameDetached.method: {
+                    const ev = raw.params as unknown as CdpPage.FrameDetachedEvent
+                    if (typeof ev.frameId !== "string") return Effect.void
+                    if (ev.reason === "swap") {
+                      clearSwappedFrame(ev.frameId, oopifCdp, ownedFrames)
+                      if (ev.frameId === childFrameId && oopifScopes.get(childFrameId) === oopifScope) {
+                        oopifScopes.delete(childFrameId)
+                        oopifSessions.delete(childFrameId)
+                        oopifSessionsById.delete(oopifCdp.sessionId)
+                        return Scope.close(oopifScope, Exit.void).pipe(Effect.forkIn(pageScope), Effect.asVoid)
+                      }
+                      return Effect.void
+                    }
+                    return detachFrameSubtree(ev.frameId)
+                  }
+                  case CdpPage.javascriptDialogOpening.method: {
+                    const ev = raw.params as unknown as CdpPage.JavascriptDialogOpeningEvent
+                    return handleDialogOpening(oopifCdp, ev, oopifScope)
+                  }
+                  case CdpPage.fileChooserOpened.method: {
+                    const ev = raw.params as unknown as CdpPage.FileChooserOpenedEvent
+                    handleFileChooserOpened(oopifCdp, ev)
+                    return Effect.void
+                  }
+                  case CdpPage.lifecycleEvent.method: {
+                    const ev = raw.params as unknown as CdpPage.LifecycleEventEvent
+                    if (
+                      ev.name === "networkIdle" && typeof ev.frameId === "string" && typeof ev.loaderId === "string"
+                    ) {
+                      frameNetworkIdle.set(ev.frameId, ev.loaderId)
+                    }
+                    return Effect.void
+                  }
+                  case Network.responseReceived.method: {
+                    const ev = raw.params as unknown as Network.ResponseReceivedEvent
+                    if (typeof ev.requestId === "string") trackPendingResponseBody(ev.requestId, oopifCdp.sessionId)
+                    return Effect.void
+                  }
+                  case Network.loadingFinished.method: {
+                    const ev = raw.params as unknown as Network.LoadingFinishedEvent
+                    if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, true)
+                    return Effect.void
+                  }
+                  case Network.loadingFailed.method: {
+                    const ev = raw.params as unknown as Network.LoadingFailedEvent
+                    if (typeof ev.requestId === "string") settlePendingResponseBody(ev.requestId, false)
+                    return Effect.void
+                  }
+                  case Target.attachedToTarget.method: {
+                    const ev = raw.params as unknown as Target.AttachedToTargetEvent
+                    if (
+                      typeof ev.sessionId === "string" &&
+                      ev.targetInfo != null &&
+                      ev.targetInfo.type === "iframe" &&
+                      typeof ev.targetInfo.targetId === "string"
+                    ) {
+                      return attachOopifWithTargets(ev.targetInfo.targetId, undefined, {
+                        sessionId: ev.sessionId,
+                        parentSession: oopifCdp,
+                        waitingForDebugger: ev.waitingForDebugger
+                      }).pipe(Effect.forkIn(pageScope), Effect.asVoid)
+                    }
+                    return Effect.void
+                  }
+                  case Fetch.requestPaused.method: {
+                    const ev = raw.params as unknown as Fetch.RequestPausedEvent
+                    if (typeof ev.requestId === "string" && ev.request != null) {
+                      const fallback = cdpIntercept.onOopifPaused(oopifCdp, ev)
+                      return fallback !== undefined
+                        ? Effect.forkIn(fallback, oopifScope).pipe(Effect.asVoid)
+                        : Effect.void
+                    }
+                    return Effect.void
+                  }
+                  default:
+                    return Effect.void
                 }
               }).pipe(
                 Effect.onExit((exit) => {
@@ -1062,24 +1321,47 @@ export const makePage = Effect.fnUntraced(function*(options: {
               )
             }
 
-            const [pageEnabled, , , , oopifTree] = yield* restore(
+            let pageEnabled = false
+            let oopifTree: CdpPage.GetFrameTreeResult | undefined = undefined
+            yield* restore(
               Effect.all(
                 [
-                  oopifCdp.send(CdpPage.enable, {}).pipe(Effect.as(true), Effect.orElseSucceed(() => false)),
+                  oopifCdp.send(CdpPage.enable, {}).pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        pageEnabled = true
+                      })
+                    ),
+                    Effect.ignore
+                  ),
                   oopifCdp.send(CdpPage.setLifecycleEventsEnabled, { enabled: true }).pipe(Effect.ignore),
                   oopifCdp.send(Runtime.enable).pipe(Effect.ignore),
                   oopifCdp.send(Network.enable, {}).pipe(Effect.ignore),
-                  oopifCdp.send(CdpPage.getFrameTree).pipe(Effect.orElseSucceed(() => undefined))
+                  enableIframeAutoAttach(oopifCdp),
+                  ...buildSessionEmulationTasks(oopifCdp).map((task) => Effect.ignore(task)),
+                  oopifCdp.send(CdpPage.getFrameTree).pipe(
+                    Effect.tap((tree) =>
+                      Effect.sync(() => {
+                        oopifTree = tree
+                      })
+                    ),
+                    Effect.ignore
+                  )
                 ],
-                { concurrency: "unbounded" }
+                { concurrency: "unbounded", discard: true }
               )
             )
             if (!pageEnabled) {
+              if (preattached?.waitingForDebugger === true) {
+                yield* restore(
+                  oopifCdp.send(Runtime.runIfWaitingForDebugger).pipe(Effect.timeoutOption("1 second"), Effect.ignore)
+                )
+              }
               yield* Scope.close(oopifScope, Exit.void)
               return
             }
             if (oopifTree !== undefined) {
-              recordFrameTree(oopifTree.frameTree, frameParents.get(childFrameId))
+              recordFrameTree((oopifTree as CdpPage.GetFrameTreeResult).frameTree, frameParents.get(childFrameId))
             }
 
             // Replicate active init scripts and interception rules onto the newly attached OOPIF
@@ -1124,6 +1406,11 @@ export const makePage = Effect.fnUntraced(function*(options: {
               return
             }
             yield* restore(cdpIntercept.attachOopifSession(oopifCdp))
+            if (preattached?.waitingForDebugger === true) {
+              yield* restore(
+                oopifCdp.send(Runtime.runIfWaitingForDebugger).pipe(Effect.timeoutOption("1 second"), Effect.ignore)
+              )
+            }
             attached = true
             invalidateFrameSubtreeCache(childFrameId)
           }).pipe(
@@ -1394,6 +1681,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
       isDedicatedSession,
       ensureOpen: ensureFrameOpen,
       useLegacyLoadEvents: !lifecycleEventsEnabled && frameId === mainFrameId,
+      isNetworkIdle: () => {
+        const loader = frameLoaders.get(frameId)
+        return loader !== undefined && frameNetworkIdle.get(frameId) === loader
+      },
       parentFrame: Option.fromNullishOr(parent),
       getMainFrame: () => mainFrame,
       getExecutionContextId: () => execContexts.get(frameId),
@@ -1445,8 +1736,6 @@ export const makePage = Effect.fnUntraced(function*(options: {
     ensureOpen
   })
 
-  const addInitScriptSource = initScriptManager.addManagedSource
-  const removeInitScriptId = initScriptManager.removeManagedSource
   const addInitScript = initScriptManager.addInitScript
 
   const runMainFrameNavigation = (
@@ -1562,14 +1851,10 @@ export const makePage = Effect.fnUntraced(function*(options: {
               : raw.sessionId !== undefined
               ? oopifSessionsById.get(raw.sessionId)
               : undefined
-            if (session === undefined || raw.params === undefined || raw.params === null) {
+            if (session === undefined || raw.params == null) {
               return Result.failVoid
             }
-            try {
-              return decode(session, raw.params)
-            } catch {
-              return Result.failVoid
-            }
+            return decode(session, raw.params)
           }),
           Stream.mapError(CdpErrors.fromCdpError)
         ),
@@ -1581,7 +1866,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
     params: Readonly<Record<string, unknown>>
   ): Result.Result<Page.ConsoleMessage, void> => {
     const ev = params as unknown as Runtime.ConsoleAPICalledEvent
-    return Array.isArray(ev.args) ? Result.succeed(mapConsoleEvent(ev)) : Result.failVoid
+    return Array.isArray(ev.args) && ev.args.every((arg) => arg != null)
+      ? Result.succeed(mapConsoleEvent(ev))
+      : Result.failVoid
   }
 
   const decodeExceptionParams = (
@@ -1589,7 +1876,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     params: Readonly<Record<string, unknown>>
   ): Result.Result<Page.PageErrorEvent, void> => {
     const ev = params as unknown as Runtime.ExceptionThrownEvent
-    return ev.exceptionDetails !== undefined ? Result.succeed(mapExceptionEvent(ev)) : Result.failVoid
+    return ev.exceptionDetails != null ? Result.succeed(mapExceptionEvent(ev)) : Result.failVoid
   }
 
   const decodeRequestParams = (
@@ -1597,7 +1884,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     params: Readonly<Record<string, unknown>>
   ): Result.Result<Page.NetworkRequest, void> => {
     const ev = params as unknown as Network.RequestWillBeSentEvent
-    return ev.request !== undefined && typeof ev.requestId === "string"
+    return ev.request != null && typeof ev.requestId === "string"
       ? Result.succeed(mapRequestEvent(ev))
       : Result.failVoid
   }
@@ -1607,8 +1894,8 @@ export const makePage = Effect.fnUntraced(function*(options: {
     params: Readonly<Record<string, unknown>>
   ): Result.Result<Page.NetworkResponse, void> => {
     const ev = params as unknown as Network.ResponseReceivedEvent
-    return ev.response !== undefined && typeof ev.requestId === "string"
-      ? Result.succeed(mapResponseEvent(session, ev))
+    return ev.response != null && typeof ev.requestId === "string"
+      ? Result.succeed(mapResponseEvent(session, ev, trackPendingResponseBody))
       : Result.failVoid
   }
 
@@ -1717,8 +2004,9 @@ export const makePage = Effect.fnUntraced(function*(options: {
     page,
     isClosed: isPageClosed,
     syncInterceptors: interceptManager.syncExternal,
-    addInitScriptSource,
-    removeInitScriptId,
+    syncInitScripts: initScriptManager.syncExternal,
+    deleteCookie: (params) =>
+      ensureOpen.pipe(Effect.andThen(cdp.send(Network.deleteCookies, params).pipe(CdpErrors.mapCdpError))),
     ownsFrame,
     refreshFrameTree,
     mainFrameUrl: () => frameUrls.get(mainFrameId) ?? "",

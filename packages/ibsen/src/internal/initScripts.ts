@@ -5,20 +5,27 @@ import type * as BrowserError from "../BrowserError.ts"
 import * as InternalJs from "./js.ts"
 
 /** @internal */
+export interface ContextInitScript {
+  readonly id: number
+  readonly source: string
+}
+
+/** @internal */
 export interface PageInitScriptManager {
   readonly addInitScript: <Args extends ReadonlyArray<unknown>>(
     fn: (...args: Args) => void,
     ...args: Args
   ) => Effect.Effect<void, BrowserError.BrowserError, Scope.Scope>
-  readonly addManagedSource: (source: string) => Effect.Effect<string, BrowserError.BrowserError>
-  readonly removeManagedSource: (handleId: string) => Effect.Effect<void>
+  readonly syncExternal: (
+    scripts: ReadonlyArray<ContextInitScript>
+  ) => Effect.Effect<void, BrowserError.BrowserError>
+  readonly removeAll: Effect.Effect<void>
   readonly setPreambleScript: (
     source: string | undefined
   ) => Effect.Effect<void, BrowserError.BrowserError>
 }
 
 interface UserScriptEntry {
-  readonly key: number
   readonly guardedSource: string
   remoteId: string
 }
@@ -33,9 +40,24 @@ export const makePageInitScriptManager = (options: {
   readonly removeId: (id: string) => Effect.Effect<void>
 }): PageInitScriptManager => {
   const semaphore = Semaphore.makeUnsafe(1)
-  const userScripts: Array<UserScriptEntry> = []
+  const userScripts = new Map<string, UserScriptEntry>()
   let preambleId: string | undefined = undefined
   let nextKey = 1
+
+  const installEntry = (slotKey: string, rawSource: string): Effect.Effect<void, BrowserError.BrowserError> =>
+    Effect.gen(function*() {
+      yield* options.ensureOpen
+      const guardedSource = wrapIdempotentUserScript(nextKey++, rawSource)
+      const remoteId = yield* options.addSource(guardedSource)
+      userScripts.set(slotKey, { guardedSource, remoteId })
+    })
+
+  const removeEntry = (slotKey: string): Effect.Effect<void> => {
+    const entry = userScripts.get(slotKey)
+    if (entry === undefined) return Effect.void
+    userScripts.delete(slotKey)
+    return options.removeId(entry.remoteId)
+  }
 
   const addInitScript = <Args extends ReadonlyArray<unknown>>(
     fn: (...args: Args) => void,
@@ -45,33 +67,53 @@ export const makePageInitScriptManager = (options: {
       Effect.gen(function*() {
         yield* options.ensureOpen
         const rawSource = yield* InternalJs.formatInitScriptSource(fn, args)
-        return yield* semaphore.withPermits(1)(
+        return yield* semaphore.withPermit(
           Effect.gen(function*() {
-            const key = nextKey++
-            const guardedSource = wrapIdempotentUserScript(key, rawSource)
-            const remoteId = yield* options.addSource(guardedSource)
-            const entry: UserScriptEntry = { key, guardedSource, remoteId }
-            userScripts.push(entry)
-            return entry
+            const slotKey = `p:${nextKey}`
+            yield* installEntry(slotKey, rawSource)
+            return slotKey
           })
         )
       }),
-      (entry) =>
-        semaphore.withPermits(1)(
-          Effect.suspend(() => {
-            const idx = userScripts.indexOf(entry)
-            if (idx !== -1) {
-              userScripts.splice(idx, 1)
-            }
-            return options.removeId(entry.remoteId)
-          })
-        )
+      (slotKey) => semaphore.withPermit(Effect.suspend(() => removeEntry(slotKey)))
     ).pipe(Effect.asVoid)
+
+  const syncExternal = (
+    scripts: ReadonlyArray<ContextInitScript>
+  ): Effect.Effect<void, BrowserError.BrowserError> =>
+    semaphore.withPermit(
+      Effect.gen(function*() {
+        const desired = new Set(scripts.map((s) => `c:${s.id}`))
+        for (const slotKey of Array.from(userScripts.keys())) {
+          if (slotKey.startsWith("c:") && !desired.has(slotKey)) {
+            yield* removeEntry(slotKey)
+          }
+        }
+        for (const script of scripts) {
+          const slotKey = `c:${script.id}`
+          if (!userScripts.has(slotKey)) {
+            yield* installEntry(slotKey, script.source)
+          }
+        }
+      })
+    )
+
+  const removeAll: Effect.Effect<void> = semaphore.withPermit(
+    Effect.suspend(() => {
+      if (userScripts.size === 0) return Effect.void
+      const removed = Array.from(userScripts.values())
+      userScripts.clear()
+      return Effect.forEach(removed, (entry) => options.removeId(entry.remoteId), {
+        concurrency: "unbounded",
+        discard: true
+      })
+    })
+  )
 
   const setPreambleScript = (
     source: string | undefined
   ): Effect.Effect<void, BrowserError.BrowserError> =>
-    semaphore.withPermits(1)(
+    semaphore.withPermit(
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function*() {
           if (source === undefined) {
@@ -90,12 +132,12 @@ export const makePageInitScriptManager = (options: {
           const nextPreambleId = yield* restore(options.addSource(source))
           addedIds.push(nextPreambleId)
 
-          // Re-register any active page-level user init scripts AFTER the new preamble so
-          // reloads/navigations always execute the clock preamble before user init scripts.
+          // Re-register active user init scripts AFTER the new preamble so
+          // reloads/navigations always execute the clock preamble first.
           const newUserRemoteIds: Array<readonly [UserScriptEntry, string]> = []
-          if (userScripts.length > 0) {
+          if (userScripts.size > 0) {
             yield* Effect.forEach(
-              userScripts,
+              userScripts.values(),
               (entry) =>
                 restore(options.addSource(entry.guardedSource)).pipe(
                   Effect.map((newId) => {
@@ -107,7 +149,6 @@ export const makePageInitScriptManager = (options: {
             ).pipe(Effect.onError(() => cleanupAdded))
           }
 
-          // Commit atomically and remove previous remote IDs uninterruptibly.
           const oldPreamble = preambleId
           const oldUserIds: Array<string> = []
           preambleId = nextPreambleId
@@ -126,33 +167,96 @@ export const makePageInitScriptManager = (options: {
       )
     )
 
-  const addManagedSource = (rawSource: string): Effect.Effect<string, BrowserError.BrowserError> =>
-    semaphore.withPermits(1)(
-      Effect.gen(function*() {
-        const key = nextKey++
-        const guardedSource = wrapIdempotentUserScript(key, rawSource)
-        const remoteId = yield* options.addSource(guardedSource)
-        const entry: UserScriptEntry = { key, guardedSource, remoteId }
-        userScripts.push(entry)
-        return String(key)
-      })
+  return { addInitScript, syncExternal, removeAll, setPreambleScript }
+}
+
+/** @internal */
+export interface ContextInitScriptRegistry {
+  readonly snapshot: () => {
+    readonly version: number
+    readonly entries: ReadonlyArray<ContextInitScript>
+  }
+  readonly syncPage: (
+    initialVersion: number,
+    sync: (entries: ReadonlyArray<ContextInitScript>) => Effect.Effect<void, BrowserError.BrowserError>,
+    isActive: () => boolean
+  ) => Effect.Effect<void, BrowserError.BrowserError>
+  readonly addInitScript: <Args extends ReadonlyArray<unknown>>(
+    fn: (...args: Args) => void,
+    ...args: Args
+  ) => Effect.Effect<void, BrowserError.BrowserError, Scope.Scope>
+}
+
+/** @internal */
+export const makeContextInitScriptRegistry = (options: {
+  readonly ensureOpen: Effect.Effect<void, BrowserError.BrowserError>
+  readonly getPages: () => ReadonlyArray<{
+    readonly syncInitScripts: (
+      entries: ReadonlyArray<ContextInitScript>
+    ) => Effect.Effect<void, BrowserError.BrowserError>
+  }>
+  readonly isPageClosedError?: ((error: BrowserError.BrowserError) => boolean) | undefined
+}): ContextInitScriptRegistry => {
+  const semaphore = Semaphore.makeUnsafe(1)
+  const entries: Array<ContextInitScript> = []
+  let version = 0
+  let nextId = 1
+
+  const isPageGone = (error: BrowserError.BrowserError): boolean =>
+    (error.reason._tag === "ClosedError" && error.reason.target === "page") ||
+    options.isPageClosedError?.(error) === true
+
+  const syncPages = (desired: ReadonlyArray<ContextInitScript>): Effect.Effect<void, BrowserError.BrowserError> =>
+    Effect.forEach(
+      options.getPages(),
+      (page) =>
+        page.syncInitScripts(desired).pipe(
+          Effect.catch((error) => isPageGone(error) ? Effect.void : Effect.fail(error))
+        ),
+      { concurrency: "unbounded", discard: true }
     )
 
-  const removeManagedSource = (handleId: string): Effect.Effect<void> =>
-    semaphore.withPermits(1)(
-      Effect.suspend(() => {
-        const key = Number(handleId)
-        const idx = userScripts.findIndex((entry) => entry.key === key)
-        if (idx === -1) return Effect.void
-        const [entry] = userScripts.splice(idx, 1)
-        return options.removeId(entry.remoteId)
-      })
+  const addInitScript = <Args extends ReadonlyArray<unknown>>(
+    fn: (...args: Args) => void,
+    ...args: Args
+  ): Effect.Effect<void, BrowserError.BrowserError, Scope.Scope> =>
+    Effect.acquireRelease(
+      Effect.gen(function*() {
+        yield* options.ensureOpen
+        const source = yield* InternalJs.formatInitScriptSource(fn, args)
+        return yield* semaphore.withPermit(
+          Effect.gen(function*() {
+            const entry: ContextInitScript = { id: nextId++, source }
+            // Sync before publishing so concurrent page snapshots never see an uncommitted script.
+            yield* syncPages([...entries, entry]).pipe(
+              Effect.onError(() => syncPages([...entries]).pipe(Effect.ignore))
+            )
+            entries.push(entry)
+            version += 1
+            return entry
+          })
+        )
+      }),
+      (entry) =>
+        semaphore.withPermit(
+          Effect.suspend(() => {
+            const idx = entries.indexOf(entry)
+            if (idx === -1) return Effect.void
+            entries.splice(idx, 1)
+            version += 1
+            return syncPages([...entries]).pipe(Effect.ignore)
+          })
+        )
+    ).pipe(Effect.asVoid)
+
+  const syncPage: ContextInitScriptRegistry["syncPage"] = (initialVersion, sync, isActive) =>
+    semaphore.withPermit(
+      Effect.suspend(() => !isActive() || version === initialVersion ? Effect.void : sync([...entries]))
     )
 
   return {
-    addInitScript,
-    addManagedSource,
-    removeManagedSource,
-    setPreambleScript
+    snapshot: () => ({ version, entries: [...entries] }),
+    syncPage,
+    addInitScript
   }
 }

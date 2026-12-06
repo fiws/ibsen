@@ -98,36 +98,32 @@ export const prepareNetworkIdleWait = Effect.fnUntraced(function*(options: {
   }
 
   yield* Stream.runForEach(rawStream, (ev) => {
-    try {
-      const params = ev.params as Record<string, unknown> | undefined
-      if (params === undefined || params === null) return Effect.void
-      if (ev.method === BrowsingContext.contextDestroyed.method) {
-        if (params.context === contextId) {
-          return InternalErrors.failDeferredClosed(done, ensureOpen, "frame")
-        }
-        return Effect.void
+    const params = ev.params as Record<string, unknown> | undefined
+    if (params == null) return Effect.void
+    if (ev.method === BrowsingContext.contextDestroyed.method) {
+      if (params.context === contextId) {
+        return InternalErrors.failDeferredClosed(done, ensureOpen, "frame")
       }
-      if (
-        ev.method !== Network.beforeRequestSent.method &&
-        ev.method !== Network.responseCompleted.method &&
-        ev.method !== Network.fetchError.method
-      ) {
-        return Effect.void
-      }
-      if (params.context !== contextId) return Effect.void
-      const reqObj = params.request as { readonly request?: unknown } | undefined
-      const reqId = reqObj?.request
-      if (typeof reqId !== "string") return Effect.void
-
-      if (ev.method === Network.beforeRequestSent.method) {
-        inFlight.add(reqId)
-        return FiberHandle.clear(idleHandle)
-      }
-      inFlight.delete(reqId)
-      return started && inFlight.size === 0 ? scheduleIdle : Effect.void
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed BiDi event in waitForNetworkIdle", { method: ev.method, defect })
+      return Effect.void
     }
+    if (
+      ev.method !== Network.beforeRequestSent.method &&
+      ev.method !== Network.responseCompleted.method &&
+      ev.method !== Network.fetchError.method
+    ) {
+      return Effect.void
+    }
+    if (params.context !== contextId) return Effect.void
+    const reqObj = params.request as { readonly request?: unknown } | undefined
+    const reqId = reqObj?.request
+    if (typeof reqId !== "string") return Effect.void
+
+    if (ev.method === Network.beforeRequestSent.method) {
+      inFlight.add(reqId)
+      return FiberHandle.clear(idleHandle)
+    }
+    inFlight.delete(reqId)
+    return started && inFlight.size === 0 ? scheduleIdle : Effect.void
   }).pipe(
     Effect.andThen(InternalErrors.failDeferredClosed(done, ensureOpen, "browser")),
     Effect.catch((e) => Deferred.fail(done, BidiErrors.fromBidiError(e))),
@@ -182,32 +178,25 @@ export const waitForContextLoadState = (options: {
         }
 
         yield* Stream.runForEach(rawStream, (ev) => {
-          try {
-            const params = ev.params as Record<string, unknown> | undefined
-            if (params === undefined || params === null || params.context !== contextId) return Effect.void
-            if (ev.method === BrowsingContext.domContentLoaded.method && waitUntil === "domcontentloaded") {
-              return Deferred.succeed(done, undefined).pipe(Effect.asVoid)
-            }
-            if (ev.method === BrowsingContext.load.method) {
-              return Deferred.succeed(done, undefined).pipe(Effect.asVoid)
-            }
-            if (ev.method === BrowsingContext.contextDestroyed.method) {
-              return InternalErrors.failDeferredClosed(done, ensureOpen, "frame")
-            }
-            if (
-              ev.method === BrowsingContext.navigationFailed.method ||
-              ev.method === BrowsingContext.navigationAborted.method
-            ) {
-              const url = typeof params.url === "string" ? params.url : ""
-              return Deferred.fail(done, navigationEventError(ev.method, url)).pipe(Effect.asVoid)
-            }
-            return Effect.void
-          } catch (defect) {
-            return Effect.logDebug("Ignoring malformed BiDi event in waitForContextLoadState", {
-              method: ev.method,
-              defect
-            })
+          const params = ev.params as Record<string, unknown> | undefined
+          if (params == null || params.context !== contextId) return Effect.void
+          if (ev.method === BrowsingContext.domContentLoaded.method && waitUntil === "domcontentloaded") {
+            return Deferred.succeed(done, undefined).pipe(Effect.asVoid)
           }
+          if (ev.method === BrowsingContext.load.method) {
+            return Deferred.succeed(done, undefined).pipe(Effect.asVoid)
+          }
+          if (ev.method === BrowsingContext.contextDestroyed.method) {
+            return InternalErrors.failDeferredClosed(done, ensureOpen, "frame")
+          }
+          if (
+            ev.method === BrowsingContext.navigationFailed.method ||
+            ev.method === BrowsingContext.navigationAborted.method
+          ) {
+            const url = typeof params.url === "string" ? params.url : ""
+            return Deferred.fail(done, navigationEventError(ev.method, url)).pipe(Effect.asVoid)
+          }
+          return Effect.void
         }).pipe(
           Effect.andThen(InternalErrors.failDeferredClosed(done, ensureOpen, "browser")),
           Effect.catch((e) => Deferred.fail(done, BidiErrors.fromBidiError(e))),
@@ -269,8 +258,10 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
   }> = []
   let expectedNavigation: BrowsingContext.Navigation | null | undefined = undefined
   let expectedUrl: string | undefined = undefined
+  let expectedFullUrl: string | undefined = undefined
   const committedDone = yield* Deferred.make<void, BrowserError.BrowserError>()
   const bufferedCommitted: Array<BrowsingContext.Navigation | null> = []
+  const bufferedHistoryUrls: Array<string> = []
   const bufferedFailures: Array<{
     readonly navigation: BrowsingContext.Navigation | null
     readonly error: BrowserError.BrowserError
@@ -285,61 +276,73 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
   }
 
   yield* Stream.runForEach(rawStream, (raw) => {
-    try {
-      const params = raw.params as Record<string, unknown> | undefined
-      if (params === undefined || params === null || params.context !== contextId) return Effect.void
-      switch (raw.method) {
-        case Network.responseCompleted.method: {
-          const ev = params as unknown as Network.ResponseCompletedParameters
-          if (ev.navigation === null || ev.response === undefined) return Effect.void
-          const mapped = responseFromBidi(ev.response)
-          if (expectedNavigation === undefined) {
-            bufferedResponses.push({ navigation: ev.navigation, response: mapped })
-            return Effect.void
-          }
-          if (expectedNavigation !== null && ev.navigation === expectedNavigation) {
-            latestResponse = mapped
-          } else if (expectedUrl !== undefined && stripUrlFragment(mapped.url) === expectedUrl) {
-            fallbackResponse = mapped
-          }
+    const params = raw.params as Record<string, unknown> | undefined
+    if (params == null || params.context !== contextId) return Effect.void
+    switch (raw.method) {
+      case Network.responseCompleted.method: {
+        const ev = params as unknown as Network.ResponseCompletedParameters
+        if (ev.navigation === null || ev.response == null) return Effect.void
+        const mapped = responseFromBidi(ev.response)
+        if (expectedNavigation === undefined) {
+          bufferedResponses.push({ navigation: ev.navigation, response: mapped })
           return Effect.void
         }
-        case BrowsingContext.navigationCommitted.method: {
-          if (waitUntil !== "commit") return Effect.void
-          const ev = params as unknown as BrowsingContext.NavigationInfo
-          if (expectedNavigation === undefined) {
-            bufferedCommitted.push(ev.navigation)
-            return Effect.void
-          }
-          if (expectedNavigation === null || ev.navigation === expectedNavigation) {
-            return Deferred.succeed(committedDone, undefined).pipe(Effect.asVoid)
-          }
-          return Effect.void
+        if (expectedNavigation !== null && ev.navigation === expectedNavigation) {
+          latestResponse = mapped
+        } else if (expectedUrl !== undefined && stripUrlFragment(mapped.url) === expectedUrl) {
+          fallbackResponse = mapped
         }
-        case BrowsingContext.navigationFailed.method:
-        case BrowsingContext.navigationAborted.method: {
-          if (waitUntil !== "commit") return Effect.void
-          const ev = params as unknown as BrowsingContext.NavigationInfo
-          const err = navigationEventError(raw.method, typeof ev.url === "string" ? ev.url : "")
-          if (expectedNavigation === undefined) {
-            bufferedFailures.push({ navigation: ev.navigation, error: err })
-            return Effect.void
-          }
-          if (expectedNavigation === null || ev.navigation === expectedNavigation) {
-            return Deferred.fail(committedDone, err).pipe(Effect.asVoid)
-          }
-          return Effect.void
-        }
-        case BrowsingContext.contextDestroyed.method: {
-          contextWasDestroyed = true
-          if (waitUntil !== "commit") return Effect.void
-          return InternalErrors.failDeferredClosed(committedDone, ensureOpen, "frame")
-        }
-        default:
-          return Effect.void
+        return Effect.void
       }
-    } catch (defect) {
-      return Effect.logDebug("Ignoring malformed BiDi event during navigation", { method: raw.method, defect })
+      case BrowsingContext.navigationCommitted.method:
+      case BrowsingContext.fragmentNavigated.method:
+      case BrowsingContext.domContentLoaded.method:
+      case BrowsingContext.load.method: {
+        if (waitUntil !== "commit") return Effect.void
+        const ev = params as unknown as BrowsingContext.NavigationInfo
+        if (expectedNavigation === undefined) {
+          bufferedCommitted.push(ev.navigation)
+          return Effect.void
+        }
+        if (expectedNavigation === null || ev.navigation === expectedNavigation) {
+          return Deferred.succeed(committedDone, undefined).pipe(Effect.asVoid)
+        }
+        return Effect.void
+      }
+      case BrowsingContext.historyUpdated.method: {
+        if (waitUntil !== "commit") return Effect.void
+        const ev = params as unknown as BrowsingContext.HistoryUpdatedParameters
+        if (typeof ev.url !== "string") return Effect.void
+        if (expectedNavigation === undefined) {
+          bufferedHistoryUrls.push(ev.url)
+          return Effect.void
+        }
+        if (expectedFullUrl !== undefined && ev.url === expectedFullUrl) {
+          return Deferred.succeed(committedDone, undefined).pipe(Effect.asVoid)
+        }
+        return Effect.void
+      }
+      case BrowsingContext.navigationFailed.method:
+      case BrowsingContext.navigationAborted.method: {
+        if (waitUntil !== "commit") return Effect.void
+        const ev = params as unknown as BrowsingContext.NavigationInfo
+        const err = navigationEventError(raw.method, typeof ev.url === "string" ? ev.url : "")
+        if (expectedNavigation === undefined) {
+          bufferedFailures.push({ navigation: ev.navigation, error: err })
+          return Effect.void
+        }
+        if (expectedNavigation === null || ev.navigation === expectedNavigation) {
+          return Deferred.fail(committedDone, err).pipe(Effect.asVoid)
+        }
+        return Effect.void
+      }
+      case BrowsingContext.contextDestroyed.method: {
+        contextWasDestroyed = true
+        if (waitUntil !== "commit") return Effect.void
+        return InternalErrors.failDeferredClosed(committedDone, ensureOpen, "frame")
+      }
+      default:
+        return Effect.void
     }
   }).pipe(
     Effect.andThen(
@@ -353,7 +356,8 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
 
   const navResult = yield* trigger
   expectedNavigation = navResult.navigation
-  expectedUrl = navResult.url.length > 0 ? stripUrlFragment(navResult.url) : undefined
+  expectedFullUrl = navResult.url.length > 0 ? navResult.url : undefined
+  expectedUrl = expectedFullUrl !== undefined ? stripUrlFragment(expectedFullUrl) : undefined
   setUrl?.(navResult.url)
 
   // Replay pre-reply buffered responses first so any newer queued responses drained
@@ -374,7 +378,10 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
   yield* Effect.yieldNow
 
   if (waitUntil === "commit" && expectedNavigation !== null) {
-    if (bufferedCommitted.includes(expectedNavigation)) {
+    if (
+      bufferedCommitted.includes(expectedNavigation) ||
+      (expectedFullUrl !== undefined && bufferedHistoryUrls.includes(expectedFullUrl))
+    ) {
       yield* Deferred.succeed(committedDone, undefined)
     } else {
       const bufferedFailure = bufferedFailures.find((f) => f.navigation === expectedNavigation)

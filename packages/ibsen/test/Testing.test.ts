@@ -3202,18 +3202,27 @@ describe("ibsen/testing", () => {
           assert.notStrictEqual(dialogDecisions[0].sessionId, mainSession)
           assert.notStrictEqual(dialogDecisions[1].sessionId, mainSession)
 
-          // 3. Activating dialogs first inside a child tab also installs on initialPage
+          // 3. Dialog fallback set inside a child tab stays scoped to that tab and does not leak to main page
           dialogDecisions.length = 0
           yield* Effect.scoped(
             Effect.gen(function*() {
               const play = yield* Play.make()
-              yield* play.withTabs((tabs) => tabs.inTab("child-first", (tab) => tab.given({ dialogs: "accept" })))
+              yield* play.withTabs((tabs) =>
+                tabs.inTab("child-first", (tab) =>
+                  Effect.gen(function*() {
+                    yield* tab.given({ dialogs: "accept" })
+                    const tabId = yield* Page.id
+                    yield* tab.run(fireDialogOn(mock.sessionForTarget(tabId), "confirm", "on-child"), "fire on child")
+                  }))
+              )
               yield* play.run(fireDialogOn(mainSession, "confirm", "main-after-child"), "fire on main page")
             })
           )
-          assert.strictEqual(dialogDecisions.length, 1)
-          assert.strictEqual(dialogDecisions[0].sessionId, mainSession)
+          assert.strictEqual(dialogDecisions.length, 2)
+          assert.notStrictEqual(dialogDecisions[0].sessionId, mainSession)
           assert.strictEqual(dialogDecisions[0].accept, true)
+          assert.strictEqual(dialogDecisions[1].sessionId, mainSession)
+          assert.strictEqual(dialogDecisions[1].accept, false)
 
           // 4. Child-page scope attachment cleans up initScript & BrowserClock when inPopup / withTabs exits
           removedScripts.length = 0
@@ -4287,5 +4296,267 @@ layer(mockPageOnlyLayer)("Play.make with @effect/vitest Page-only layer", (it) =
       const play = yield* Play.make()
       yield* play.expect.title("Page Layer Play")
       yield* play.expect(Locator.css(".status")).toHaveText("Frame OK")
+    }))
+})
+
+describe("Play cursor isolation and fatal-error consumption", () => {
+  it.effect("isolates child timeout/failOnPageError/dialogs/onFailure, clears consumed fatal errors, and unholds requests during onFailure", () =>
+    Effect.gen(function*() {
+      const Save = Network.define("Save", { method: "POST", url: "https://app.test/api/save" })
+      const continued: Array<string> = []
+      const hookLog: Array<string> = []
+
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Fetch.continueRequest") {
+          continued.push(String(cmd.params?.requestId ?? ""))
+          return { result: {} }
+        }
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (decl.includes("point: { x, y }")) {
+            return { result: { result: { type: "object", value: { status: "ok", point: { x: 10, y: 10 } } } } }
+          }
+          if (decl.includes("el.checked")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
+          }
+          return { result: { result: { type: "object", value: { status: "ok" } } } }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const ctxId = yield* BrowserContext.id
+        const mainId = yield* Page.id
+        const mainSession = mock.sessionForTarget(mainId)
+
+        const err = yield* Effect.scoped(
+          Effect.gen(function*() {
+            const play = yield* Play.make({
+              timeout: "5 seconds",
+              failOnPageError: true,
+              hold: [Save]
+            })
+
+            // Exercise previously uncovered Play cursor helpers
+            const loc = Locator.css("#btn")
+            yield* play.dblclick(loc)
+            yield* play.blur(loc)
+            yield* play.uncheck(loc)
+            yield* play.scrollIntoViewIfNeeded(loc)
+
+            // 1. Consumed fatal pageError is NOT sticky when caught by caller
+            const caught = yield* play.run(
+              Effect.sync(() => {
+                mock.pushEvent(
+                  "Runtime.exceptionThrown",
+                  {
+                    timestamp: 1,
+                    exceptionDetails: { exceptionId: 1, text: "transient crash", lineNumber: 0, columnNumber: 0 }
+                  },
+                  mainSession
+                )
+              }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
+              "trigger crash"
+            ).pipe(Effect.flip)
+            assert.isTrue(Play.isPlayError(caught))
+            // Subsequent step succeeds without re-failing on the consumed pageError
+            yield* play.run(Effect.void, "after caught crash")
+
+            // 2. Child popup cursor isolates timeout, failOnPageError, dialog queue, and scoped onFailure hook
+            yield* play.dialogs.expect({ match: { type: "alert", message: "main-only" }, action: Dialogs.accept() })
+            yield* play.inPopup(
+              Effect.sync(() => {
+                mock.pushEvent("Target.targetCreated", {
+                  targetInfo: {
+                    targetId: "pop-iso",
+                    type: "page",
+                    title: "Pop",
+                    url: "https://app.test/pop",
+                    attached: false,
+                    openerId: mainId,
+                    browserContextId: ctxId
+                  }
+                })
+              }),
+              (popup) =>
+                Effect.gen(function*() {
+                  yield* popup.given({
+                    timeout: "250 millis",
+                    failOnPageError: false,
+                    onFailure: () =>
+                      Effect.sync(() => {
+                        hookLog.push("popup-hook")
+                      })
+                  })
+                  const popSession = mock.sessionForTarget(yield* Page.id)
+                  // Popup page error is ignored because popup disabled failOnPageError
+                  yield* popup.run(
+                    Effect.sync(() => {
+                      mock.pushEvent(
+                        "Runtime.exceptionThrown",
+                        {
+                          timestamp: 2,
+                          exceptionDetails: { exceptionId: 2, text: "popup-ignored", lineNumber: 0, columnNumber: 0 }
+                        },
+                        popSession
+                      )
+                      // Popup dialog does NOT steal main page's queued "main-only" expectation
+                      mock.pushEvent(
+                        "Page.javascriptDialogOpening",
+                        { url: "https://app.test/pop", message: "popup-unexpected", type: "alert", defaultPrompt: "" },
+                        popSession
+                      )
+                    }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
+                    "popup error and dialog"
+                  )
+                })
+            )
+
+            // Main timeout was NOT mutated to 250ms by popup.given
+            const rootTimeout = yield* play.run(Browser.DefaultTimeout, "read root timeout")
+            assert.strictEqual(Duration.toMillis(rootTimeout!), 5000)
+
+            // Main page's queued dialog is STILL unconsumed and now consumes cleanly on main page
+            yield* play.run(
+              Effect.sync(() => {
+                mock.pushEvent(
+                  "Page.javascriptDialogOpening",
+                  { url: "https://app.test", message: "main-only", type: "alert", defaultPrompt: "" },
+                  mainSession
+                )
+              }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow)),
+              "fire main dialog"
+            )
+            yield* play.dialogs.expectAllConsumed()
+
+            // 3. New requests triggered while onFailure runs bypass released hold routes instead of deadlocking
+            yield* play.onFailure(() =>
+              Effect.sync(() => {
+                hookLog.push("root-hook")
+                mock.pushEvent(
+                  "Fetch.requestPaused",
+                  {
+                    requestId: "req-during-hook",
+                    request: { url: "https://app.test/api/save", method: "POST", headers: {} }
+                  },
+                  mainSession
+                )
+              }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+            )
+
+            return yield* play.run(Effect.fail("final-boom"), "fail intentionally")
+          })
+        ).pipe(Effect.flip)
+
+        assert.isTrue(Play.isPlayError(err))
+        // Cleanly exited popup's onFailure hook must NOT run on unrelated later root failure
+        assert.deepStrictEqual(hookLog, ["root-hook"])
+        assert.include(continued, "req-during-hook")
+
+        // 4. Scoped onFailure hook inside a failing popup DOES run on a PlayError step failure,
+        //    whereas a caught popup failure with the same primitive error message does NOT leak.
+        const scopedHooks: Array<string> = []
+        const popupStepErr = yield* Effect.scoped(
+          Effect.gen(function*() {
+            const play = yield* Play.make()
+            const caughtPopup = yield* play.inPopup(
+              Effect.sync(() => {
+                mock.pushEvent("Target.targetCreated", {
+                  targetInfo: {
+                    targetId: "pop-caught",
+                    type: "page",
+                    title: "Caught",
+                    url: "https://app.test/caught",
+                    attached: false,
+                    openerId: mainId,
+                    browserContextId: ctxId
+                  }
+                })
+              }),
+              (popup) =>
+                Effect.gen(function*() {
+                  yield* popup.onFailure(() =>
+                    Effect.sync(() => {
+                      scopedHooks.push("caught-popup-hook")
+                    })
+                  )
+                  return yield* popup.run(Effect.fail("same-msg"), "caught failure")
+                })
+            ).pipe(Effect.flip)
+            assert.isTrue(Play.isPlayError(caughtPopup))
+
+            return yield* play.inPopup(
+              Effect.sync(() => {
+                mock.pushEvent("Target.targetCreated", {
+                  targetInfo: {
+                    targetId: "pop-fail",
+                    type: "page",
+                    title: "Fail",
+                    url: "https://app.test/fail",
+                    attached: false,
+                    openerId: mainId,
+                    browserContextId: ctxId
+                  }
+                })
+              }),
+              (popup) =>
+                Effect.gen(function*() {
+                  yield* popup.onFailure(() =>
+                    Effect.sync(() => {
+                      scopedHooks.push("active-popup-hook")
+                    })
+                  )
+                  return yield* popup.run(Effect.fail("same-msg"), "active failure")
+                })
+            )
+          })
+        ).pipe(Effect.flip)
+        assert.isTrue(Play.isPlayError(popupStepErr))
+        assert.deepStrictEqual(scopedHooks, ["active-popup-hook"])
+
+        // 5. Uncaught pageError occurring AFTER entering inPopup is NOT swallowed by outer raceFatalErrorBeforeEnter
+        const innerPageErrExit = yield* Effect.exit(
+          Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ failOnPageError: true })
+              yield* play.inPopup(
+                Effect.sync(() => {
+                  mock.pushEvent("Target.targetCreated", {
+                    targetInfo: {
+                      targetId: "pop-err",
+                      type: "page",
+                      title: "Err",
+                      url: "https://app.test/err",
+                      attached: false,
+                      openerId: mainId,
+                      browserContextId: ctxId
+                    }
+                  })
+                }),
+                (_popup) =>
+                  Effect.sync(() => {
+                    mock.pushEvent(
+                      "Runtime.exceptionThrown",
+                      {
+                        timestamp: 3,
+                        exceptionDetails: {
+                          exceptionId: 3,
+                          text: "must-not-be-swallowed",
+                          lineNumber: 0,
+                          columnNumber: 0
+                        }
+                      },
+                      mainSession
+                    )
+                  }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+              )
+            })
+          )
+        )
+        assert.isTrue(Exit.isFailure(innerPageErrExit))
+        if (Exit.isFailure(innerPageErrExit)) {
+          assert.include(String(Cause.squash(innerPageErrExit.cause)), "must-not-be-swallowed")
+        }
+      }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
     }))
 })

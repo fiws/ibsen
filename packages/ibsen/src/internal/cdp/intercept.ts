@@ -318,7 +318,8 @@ export const makeCdpInterceptDriver = (
           responseCode: response.status,
           responsePhrase: response.statusText,
           responseHeaders: entriesToCdp(response.headers),
-          body: response.bodyBase64
+          // At response stage, omitting `body` instructs CDP to reuse the original server body.
+          body: response.bodyBase64 ?? (response.responseStatusCode !== undefined ? "" : undefined)
         }).pipe(
           Effect.catch(
             catchOrContinue(

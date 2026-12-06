@@ -39,7 +39,7 @@ import * as InternalChannel from "./internal/channel.ts"
 import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalServices from "./internal/services.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import type * as Locator from "./Locator.ts"
 
 /**
@@ -678,7 +678,7 @@ export const goto = (
     readonly referer?: string | undefined
   }
 ): Effect.Effect<Option.Option<Frame.NavigationResponse>, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).goto(targetUrl, options)),
     () => `Page.goto ${JSON.stringify(targetUrl)}`
   )
@@ -697,7 +697,7 @@ export const setContent = (
     readonly waitUntil?: Frame.WaitUntil | undefined
   }
 ): Effect.Effect<void, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).setContent(html, options)),
     () => "Page.setContent"
   )
@@ -713,7 +713,7 @@ export const setContent = (
 export const waitForLoadState = (
   state?: Frame.WaitUntil | undefined
 ): Effect.Effect<void, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).waitForLoadState(state)),
     () => `Page.waitForLoadState(${state ?? "load"})`
   )
@@ -732,7 +732,7 @@ export const waitForUrl = (
     readonly waitUntil?: Frame.WaitUntil | undefined
   }
 ): Effect.Effect<string, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).waitForUrl(matcher, options)),
     () => `Page.waitForUrl(${InternalDrivers.formatUrlMatcher(matcher)})`
   )
@@ -783,7 +783,7 @@ export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   ...args: Args
   // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
 ): Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).waitForFunction(fn, ...args)),
     () => "Page.waitForFunction"
   )
@@ -801,7 +801,7 @@ export const reload = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
   readonly ignoreCache?: boolean | undefined
 }): Effect.Effect<Option.Option<Frame.NavigationResponse>, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).reload(options)),
     () => "Page.reload"
   )
@@ -817,7 +817,7 @@ export const reload = (options?: {
 export const goBack = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
 }): Effect.Effect<Option.Option<Frame.NavigationResponse>, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).goBack(options)),
     () => "Page.goBack"
   )
@@ -833,7 +833,7 @@ export const goBack = (options?: {
 export const goForward = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
 }): Effect.Effect<Option.Option<Frame.NavigationResponse>, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).goForward(options)),
     () => "Page.goForward"
   )
@@ -847,7 +847,7 @@ export const goForward = (options?: {
  * @since 4.1.6
  */
 export const setViewport = (viewport: Viewport): Effect.Effect<void, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).setViewport(viewport)),
     () => `Page.setViewport(${viewport.width}x${viewport.height})`
   )
@@ -861,7 +861,7 @@ export const setViewport = (viewport: Viewport): Effect.Effect<void, BrowserErro
  * @since 4.1.6
  */
 export const setExtraHeaders = (headers: HeadersInput): Effect.Effect<void, BrowserError.BrowserError, Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).setExtraHeaders(headers)),
     () => "Page.setExtraHeaders"
   )
@@ -975,7 +975,7 @@ export const pdf = (options?: {
  * @category accessors
  * @since 4.1.6
  */
-export const bringToFront: Effect.Effect<void, BrowserError.BrowserError, Page> = InternalStoryRecorder.withRecord(
+export const bringToFront: Effect.Effect<void, BrowserError.BrowserError, Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).bringToFront),
   () => "Page.bringToFront"
 )
@@ -1153,7 +1153,7 @@ export const expectEvent: {
     const options = predicateOrOptions !== undefined && typeof predicateOrOptions !== "function"
       ? predicateOrOptions
       : maybeOptions
-    return InternalStoryRecorder.withRecord(
+    return InternalStepRecorder.withRecord(
       Effect.flatMap(Page, (page) => {
         const pageDriver = InternalDrivers.getPageDriver(page)
         return InternalChannel.awaitTriggeredStream({

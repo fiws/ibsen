@@ -31,7 +31,7 @@ import * as Frame from "./Frame.ts"
 import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalFiles from "./internal/files.ts"
 import * as InternalLocator from "./internal/locator.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 
 /**
  * Runtime type identifier for {@link Locator} instances.
@@ -413,7 +413,7 @@ const withFrameDriver = <A, E, R = never>(
 const withRecordedFrameDriver = <A, E, R = never>(
   label: () => string,
   f: (driver: InternalDrivers.FrameDriver) => Effect.Effect<A, E, R>
-): Effect.Effect<A, E, Frame.Frame | R> => InternalStoryRecorder.withRecord(withFrameDriver(f), label)
+): Effect.Effect<A, E, Frame.Frame | R> => InternalStepRecorder.withRecord(withFrameDriver(f), label)
 
 // -----------------------------------------------------------------------------
 // Queries & waiting
@@ -434,7 +434,7 @@ export const waitFor: {
   (args) => isLocator(args[0]),
   (self: Locator, state?: WaitState | undefined): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.waitFor ${InternalStoryRecorder.formatLocator(self)} (${state ?? "visible"})`,
+      () => `Locator.waitFor ${InternalStepRecorder.formatLocator(self)} (${state ?? "visible"})`,
       (driver) => driver.waitFor(self, state)
     )
 )
@@ -664,7 +664,7 @@ export const click: {
     }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.click ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.click ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.click(self, options)
     )
 )
@@ -708,7 +708,7 @@ export const dblclick: {
     }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.dblclick ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.dblclick ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.dblclick(self, options)
     )
 )
@@ -746,7 +746,7 @@ export const hover: {
     }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.hover ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.hover ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.hover(self, options)
     )
 )
@@ -761,7 +761,7 @@ export const hover: {
  */
 export const focus = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
-    () => `Locator.focus ${InternalStoryRecorder.formatLocator(self)}`,
+    () => `Locator.focus ${InternalStepRecorder.formatLocator(self)}`,
     (driver) => driver.focus(self)
   )
 
@@ -775,7 +775,7 @@ export const focus = (self: Locator): Effect.Effect<void, BrowserError.BrowserEr
  */
 export const blur = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
-    () => `Locator.blur ${InternalStoryRecorder.formatLocator(self)}`,
+    () => `Locator.blur ${InternalStepRecorder.formatLocator(self)}`,
     (driver) => driver.blur(self)
   )
 
@@ -805,7 +805,7 @@ export const fill: {
     options?: { readonly force?: boolean | undefined }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.fill ${InternalStoryRecorder.formatLocator(self)} ${InternalStoryRecorder.formatTextValue(value)}`,
+      () => `Locator.fill ${InternalStepRecorder.formatLocator(self)} ${InternalStepRecorder.formatTextValue(value)}`,
       (driver) => driver.fill(self, value, options)
     )
 )
@@ -833,7 +833,7 @@ export const clear: {
     options?: { readonly force?: boolean | undefined }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.clear ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.clear ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.clear(self, options)
     )
 )
@@ -864,7 +864,7 @@ export const press: {
     options?: { readonly delay?: Duration.Input | undefined }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.press ${InternalStoryRecorder.formatLocator(self)} ${JSON.stringify(key)}`,
+      () => `Locator.press ${InternalStepRecorder.formatLocator(self)} ${JSON.stringify(key)}`,
       (driver) => driver.press(self, key, options)
     )
 )
@@ -896,8 +896,8 @@ export const pressSequentially: {
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
       () =>
-        `Locator.pressSequentially ${InternalStoryRecorder.formatLocator(self)} ${
-          InternalStoryRecorder.formatTextValue(textValue)
+        `Locator.pressSequentially ${InternalStepRecorder.formatLocator(self)} ${
+          InternalStepRecorder.formatTextValue(textValue)
         }`,
       (driver) => driver.pressSequentially(self, textValue, options)
     )
@@ -926,7 +926,7 @@ export const check: {
     options?: { readonly force?: boolean | undefined }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.check ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.check ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.check(self, options)
     )
 )
@@ -954,7 +954,7 @@ export const uncheck: {
     options?: { readonly force?: boolean | undefined }
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.uncheck ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.uncheck ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.uncheck(self, options)
     )
 )
@@ -1015,7 +1015,7 @@ export const selectOption: {
     values: SelectOption | ReadonlyArray<SelectOption>
   ): Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.selectOption ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.selectOption ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.selectOption(self, values)
     )
 )
@@ -1062,7 +1062,7 @@ export const setInputFiles: {
     files: FileInput
   ): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
     withRecordedFrameDriver(
-      () => `Locator.setInputFiles ${InternalStoryRecorder.formatLocator(self)}`,
+      () => `Locator.setInputFiles ${InternalStepRecorder.formatLocator(self)}`,
       (driver) => driver.setInputFiles(self, files)
     )
 )
@@ -1077,7 +1077,7 @@ export const setInputFiles: {
  */
 export const scrollIntoViewIfNeeded = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
-    () => `Locator.scrollIntoViewIfNeeded ${InternalStoryRecorder.formatLocator(self)}`,
+    () => `Locator.scrollIntoViewIfNeeded ${InternalStepRecorder.formatLocator(self)}`,
     (driver) => driver.scrollIntoViewIfNeeded(self)
   )
 

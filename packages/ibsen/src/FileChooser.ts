@@ -23,7 +23,7 @@ import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalFiles from "./internal/files.ts"
 import * as InternalServices from "./internal/services.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import type * as Locator from "./Locator.ts"
 import type * as Page from "./Page.ts"
 
@@ -98,7 +98,7 @@ export const setFiles: {
 } = Function.dual(
   2,
   (self: FileChooser, files: Locator.FileInput): Effect.Effect<void, BrowserError.BrowserError> =>
-    InternalStoryRecorder.withRecord(
+    InternalStepRecorder.withRecord(
       Effect.flatMap(
         InternalFiles.normalizeFileInput(files, "<fileChooser>", "setFiles"),
         (normalized) => {
@@ -200,7 +200,7 @@ export const withFileChooser: {
     filesOrHandler: Locator.FileInput | ((chooser: FileChooser) => Effect.Effect<B, E2, R2>),
     options?: { readonly timeout?: Duration.Input | undefined }
   ): Effect.Effect<B, E | E2 | BrowserError.BrowserError, Page.Page | R | R2> =>
-    InternalStoryRecorder.withRecord(
+    InternalStepRecorder.withRecord(
       Effect.scopedWith((localScope) =>
         Effect.gen(function*() {
           const page = yield* InternalServices.Page

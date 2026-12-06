@@ -7,11 +7,12 @@ import * as Pool from "effect/Pool"
 import * as Scope from "effect/Scope"
 import type * as Browser from "../Browser.ts"
 import type * as BrowserContext from "../BrowserContext.ts"
-import type * as BrowserError from "../BrowserError.ts"
+import * as BrowserError from "../BrowserError.ts"
 import type * as BrowserPool from "../BrowserPool.ts"
 import type * as Frame from "../Frame.ts"
 import type * as Page from "../Page.ts"
 import * as InternalDrivers from "./drivers.ts"
+import * as InternalLifecycle from "./lifecycle.ts"
 import * as InternalProtos from "./protos.ts"
 import * as InternalServices from "./services.ts"
 
@@ -27,10 +28,13 @@ const isUnhealthyBrowserError = (error: BrowserError.BrowserError): boolean => {
   return false
 }
 
-const isUnhealthyBrowserExit = <A>(exit: Exit.Exit<A, BrowserError.BrowserError>): boolean => {
+const isUnhealthyBrowserExit = (exit: Exit.Exit<unknown, unknown>): boolean => {
   const err = Exit.findErrorOption(exit)
-  return Option.isSome(err) && isUnhealthyBrowserError(err.value)
+  return Option.isSome(err) && BrowserError.isBrowserError(err.value) && isUnhealthyBrowserError(err.value)
 }
+
+const clampInt = (value: number | undefined, fallback: number, min: number): number =>
+  value !== undefined && Number.isFinite(value) ? Math.max(min, Math.trunc(value)) : Math.max(min, fallback)
 
 const splitNavigateOptions = (
   options?: InternalDrivers.NavigatePageOptions | undefined
@@ -59,8 +63,9 @@ const makeBrowserPoolFromRawPool = (options: {
   readonly contextSetups: ReadonlyArray<ContextSetup>
   readonly pageSetups: ReadonlyArray<PageSetup>
   readonly canRecycle: boolean
+  readonly maxRetries: number
 }): BrowserPool.BrowserPool => {
-  const { canRecycle, contextSetups, defaultContext, pageSetups, rawPool } = options
+  const { canRecycle, contextSetups, defaultContext, maxRetries, pageSetups, rawPool } = options
 
   const runContextSetups = (
     ctx: BrowserContext.BrowserContext
@@ -77,44 +82,35 @@ const makeBrowserPoolFromRawPool = (options: {
     open: (browser: Browser.Browser) => Effect.Effect<A, BrowserError.BrowserError, Scope.Scope>,
     afterOpen?: (browser: Browser.Browser, value: A) => Effect.Effect<void, BrowserError.BrowserError, Scope.Scope>
   ): Effect.Effect<A, BrowserError.BrowserError, Scope.Scope> =>
-    Effect.uninterruptibleMask(Effect.fnUntraced(function*(restore) {
-      const callerScope = yield* Scope.Scope
-
-      const attempt = (allowRetry: boolean): Effect.Effect<A, BrowserError.BrowserError> =>
+    Effect.suspend(() => {
+      let retryable = false
+      const once = InternalLifecycle.isolateScope(
         Effect.gen(function*() {
-          const childScope = yield* Scope.fork(callerScope)
-          let browser: Browser.Browser | undefined = undefined
-          let opened = false
-          const exit = yield* Effect.exit(
-            restore(
-              Effect.gen(function*() {
-                const acquired = yield* Pool.get(rawPool)
-                browser = acquired
-                const value = yield* open(acquired)
-                opened = true
-                if (afterOpen !== undefined) {
-                  yield* afterOpen(acquired, value)
-                }
-                return value
-              }).pipe(Effect.provideService(Scope.Scope, childScope))
+          retryable = false
+          const browser = yield* Pool.get(rawPool)
+          if (canRecycle) {
+            // Registered AFTER Pool.get so LIFO invalidates a crashed browser BEFORE returning it to the pool.
+            yield* Scope.addFinalizerExit(
+              yield* Scope.Scope,
+              (exit) => isUnhealthyBrowserExit(exit) ? Pool.invalidate(rawPool, browser) : Effect.void
             )
-          )
-          if (Exit.isSuccess(exit)) {
-            return exit.value
           }
-          const unhealthy = isUnhealthyBrowserExit(exit)
-          if (browser !== undefined && canRecycle && unhealthy) {
-            yield* Pool.invalidate(rawPool, browser)
+          retryable = canRecycle
+          const value = yield* open(browser)
+          retryable = false
+          if (afterOpen !== undefined) {
+            yield* afterOpen(browser, value)
           }
-          yield* Scope.close(childScope, exit)
-          if (browser !== undefined && !opened && allowRetry && canRecycle && !Exit.hasInterrupts(exit) && unhealthy) {
-            return yield* attempt(false)
-          }
-          return yield* exit
+          return value
         })
-
-      return yield* attempt(true)
-    }))
+      )
+      return canRecycle && maxRetries > 0
+        ? Effect.retry(once, {
+          times: maxRetries,
+          while: (error) => retryable && isUnhealthyBrowserError(error)
+        })
+        : once
+    })
 
   const acquireContext = (
     contextOptions?: BrowserContext.ContextOptions | undefined
@@ -211,7 +207,8 @@ const makeBrowserPoolFromRawPool = (options: {
         defaultContext: InternalDrivers.mergeContextOptions(defaultContext, nextDefaults),
         contextSetups,
         pageSetups,
-        canRecycle
+        canRecycle,
+        maxRetries
       }),
     withContextSetup: (setup) =>
       makeBrowserPoolFromRawPool({
@@ -219,7 +216,8 @@ const makeBrowserPoolFromRawPool = (options: {
         defaultContext,
         contextSetups: [...contextSetups, setup],
         pageSetups,
-        canRecycle
+        canRecycle,
+        maxRetries
       }),
     withPageSetup: (setup) =>
       makeBrowserPoolFromRawPool({
@@ -227,7 +225,8 @@ const makeBrowserPoolFromRawPool = (options: {
         defaultContext,
         contextSetups,
         pageSetups: [...pageSetups, setup],
-        canRecycle
+        canRecycle,
+        maxRetries
       })
   }
 
@@ -246,9 +245,9 @@ export const makeBrowserPool = <R>(options: {
   readonly defaultContext?: BrowserContext.ContextOptions | undefined
 }): Effect.Effect<BrowserPool.BrowserPool, never, Scope.Scope | R> =>
   Effect.gen(function*() {
-    const min = Math.max(0, options.min ?? 1)
-    const max = Math.max(min, options.max ?? 1, 1)
-    const concurrency = Math.max(1, options.maxPagesPerBrowser ?? 16)
+    const min = clampInt(options.min, 1, 0)
+    const max = Math.max(min, clampInt(options.max, 1, 1))
+    const concurrency = clampInt(options.maxPagesPerBrowser, 16, 1)
     const useTTL = options.timeToLive !== undefined || min < max
 
     const rawPool = useTTL
@@ -273,7 +272,8 @@ export const makeBrowserPool = <R>(options: {
       defaultContext: options.defaultContext,
       contextSetups: [],
       pageSetups: [],
-      canRecycle: true
+      canRecycle: true,
+      maxRetries: Math.min(max, 8)
     })
   })
 
@@ -289,7 +289,7 @@ export const fromBrowser = (
     Pool.make<Browser.Browser, BrowserError.BrowserError, never>({
       acquire: Effect.succeed(browser),
       size: 1,
-      concurrency: Math.max(1, options?.maxPages ?? 16)
+      concurrency: clampInt(options?.maxPages, 16, 1)
     }),
     (rawPool) =>
       makeBrowserPoolFromRawPool({
@@ -297,6 +297,7 @@ export const fromBrowser = (
         defaultContext: options?.defaultContext,
         contextSetups: [],
         pageSetups: [],
-        canRecycle: false
+        canRecycle: false,
+        maxRetries: 0
       })
   )

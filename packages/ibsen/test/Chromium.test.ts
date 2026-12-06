@@ -1,10 +1,11 @@
-import { Browser, Chromium, Frame, Locator, Page } from "ibsen"
+import { Browser, BrowserContext, Chromium, Dialog, Frame, Intercept, Locator, Page } from "ibsen"
 import * as CdpPage from "@ibsen/cdp-protocol/Page"
 import { assert, describe, it } from "@effect/vitest"
 import {
   ByteSize,
   type Cause,
   ConfigProvider,
+  Deferred,
   Effect,
   Fiber,
   FileSystem,
@@ -818,5 +819,309 @@ describe("Chromium.connect", () => {
         expectBrowserReason("LaunchError")
       )
       assert.include(nonExecErr.description, "not an executable file")
+    }))
+
+  it.effect("handles CDP networkidle cache, locale acceptLanguage, non-idempotent eval, exception objectId release, response-stage empty fulfill, response.body loadingFinished wait, auto-attached OOPIF emulation, and interrupt dialog dismiss", () =>
+    Effect.gen(function*() {
+      const releasedObjectIds: Array<string> = []
+      const fulfillBodies: Array<string | undefined> = []
+      const dialogResponses: Array<{ readonly accept: boolean }> = []
+      const oopifEmulationMethods: Array<string> = []
+      const detachedSessions: Array<string> = []
+      const oopifUaSeen = yield* Deferred.make<void>()
+      const oopifTreeSeen = yield* Deferred.make<void>()
+      const dupDetached = yield* Deferred.make<void>()
+      let evalCalls = 0
+      let bodyCalls = 0
+
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.sessionId === "oopif-auto-sess") {
+          oopifEmulationMethods.push(cmd.method)
+          if (cmd.method === "Emulation.setUserAgentOverride") {
+            Deferred.doneUnsafe(oopifUaSeen, Effect.void)
+          }
+          if (cmd.method === "Page.getFrameTree") {
+            Deferred.doneUnsafe(oopifTreeSeen, Effect.void)
+          }
+        }
+        if (cmd.method === "Target.detachFromTarget") {
+          const sid = String(cmd.params?.sessionId ?? "")
+          detachedSessions.push(sid)
+          if (sid === "oopif-dup-sess") {
+            Deferred.doneUnsafe(dupDetached, Effect.void)
+          }
+          return { result: {} }
+        }
+        if (cmd.method === "Runtime.releaseObject") {
+          releasedObjectIds.push(String(cmd.params?.objectId ?? ""))
+          return { result: {} }
+        }
+        if (cmd.method === "Fetch.fulfillRequest") {
+          fulfillBodies.push(cmd.params?.body as string | undefined)
+          return { result: {} }
+        }
+        if (cmd.method === "Page.handleJavaScriptDialog") {
+          dialogResponses.push({ accept: Boolean(cmd.params?.accept) })
+          return { result: {} }
+        }
+        if (cmd.method === "Network.getResponseBody") {
+          bodyCalls += 1
+          if (bodyCalls === 1) {
+            return { error: { code: -32000, message: "No data found for resource with given identifier" } }
+          }
+          return { result: { body: "chunked-ok", base64Encoded: false } }
+        }
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (decl.includes("mid-nav-side-effect")) {
+            evalCalls += 1
+            return { error: { code: -32000, message: "Execution context was destroyed." } }
+          }
+          if (decl.includes("throw-obj-id")) {
+            return {
+              result: {
+                result: { type: "object", subtype: "error" },
+                exceptionDetails: {
+                  exceptionId: 1,
+                  text: "Uncaught",
+                  lineNumber: 0,
+                  columnNumber: 0,
+                  exception: { type: "object", objectId: "err-obj-42", description: "Error: boom" }
+                }
+              }
+            }
+          }
+          return { result: { result: { type: "string", value: "ok" } } }
+        }
+        if (cmd.method === "Page.getFrameTree" && cmd.sessionId === "oopif-auto-sess") {
+          return {
+            result: makeCdpFrameTree({
+              id: "oopif-frame-1",
+              parentId: "target-1",
+              loaderId: "loader-oopif",
+              url: "https://sub.test/",
+              domainAndRegistry: "sub.test"
+            })
+          }
+        }
+        if (cmd.method === "Page.getFrameTree") {
+          return {
+            result: makeCdpFrameTree({
+              id: cmd.sessionId === "session-1" ? "target-1" : "target-2",
+              loaderId: "loader-idle",
+              url: "https://app.test/",
+              domainAndRegistry: "app.test"
+            })
+          }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const mainSession = mock.sessionForTarget(pageId)
+
+        // 1. locale without userAgent sets Emulation.setUserAgentOverride({ userAgent: "", acceptLanguage: "fr-FR" })
+        const cmds = yield* mock.sentCommands
+        const uaCmd = cmds.find((c) => c.method === "Emulation.setUserAgentOverride" && c.sessionId === mainSession)
+        assert.strictEqual(uaCmd?.params?.userAgent, "")
+        assert.strictEqual(uaCmd?.params?.acceptLanguage, "fr-FR")
+        assert.isTrue(cmds.some((c) => c.method === "Target.setAutoAttach" && c.sessionId === mainSession))
+
+        // 2. Auto-attached OOPIF received context emulation overrides & forwarded setExtraHeaders
+        mock.pushEvent(
+          "Target.attachedToTarget",
+          {
+            sessionId: "oopif-auto-sess",
+            targetInfo: { targetId: "oopif-frame-1", type: "iframe", title: "", url: "https://sub.test/" },
+            waitingForDebugger: false
+          },
+          mainSession
+        )
+        yield* Deferred.await(oopifUaSeen)
+        yield* Deferred.await(oopifTreeSeen)
+        // Sending a duplicate attach for the same targetId synchronizes behind oopifSemaphore,
+        // proving the first attach completed registration AND verifying the duplicate session is detached.
+        mock.pushEvent(
+          "Target.attachedToTarget",
+          {
+            sessionId: "oopif-dup-sess",
+            targetInfo: { targetId: "oopif-frame-1", type: "iframe", title: "", url: "https://sub.test/" },
+            waitingForDebugger: false
+          },
+          mainSession
+        )
+        yield* Deferred.await(dupDetached)
+        assert.include(detachedSessions, "oopif-dup-sess")
+        yield* Page.setExtraHeaders({ "x-custom": "v2" })
+        assert.include(oopifEmulationMethods, "Emulation.setUserAgentOverride")
+        assert.include(oopifEmulationMethods, "Network.setExtraHTTPHeaders")
+
+        // 3. waitForLoadState("networkidle") returns immediately when networkIdle already fired for loaderId
+        mock.pushEvent("Page.lifecycleEvent", {
+          frameId: pageId,
+          loaderId: "loader-idle",
+          name: "networkIdle",
+          timestamp: 1
+        }, mainSession)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        yield* Page.waitForLoadState("networkidle")
+
+        // 4. callFunction does NOT retry mid-execution "Execution context was destroyed." (avoids double side-effect)
+        mock.pushEvent("Runtime.executionContextCreated", {
+          context: { id: 77, origin: "https://app.test", name: "", auxData: { frameId: pageId, isDefault: true } }
+        }, mainSession)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        yield* Page.evaluate(() => "mid-nav-side-effect").pipe(expectBrowserReason("ProtocolError"))
+        assert.strictEqual(evalCalls, 1)
+
+        // 5. Thrown exception objectId is released via Runtime.releaseObject
+        yield* Page.evaluate(() => "throw-obj-id").pipe(expectBrowserReason("EvaluationError"))
+        assert.include(releasedObjectIds, "err-obj-42")
+
+        // 6. Intercept.empty() at response stage sends body: "" (not undefined, which would keep server body)
+        yield* Effect.gen(function*() {
+          mock.pushEvent(
+            "Fetch.requestPaused",
+            {
+              requestId: "resp-empty-1",
+              request: { url: "https://app.test/empty", method: "GET", headers: {} },
+              frameId: pageId,
+              resourceType: "Fetch",
+              responseStatusCode: 200,
+              responseHeaders: []
+            },
+            mainSession
+          )
+          yield* Effect.yieldNow
+          yield* Effect.yieldNow
+        }).pipe(
+          Intercept.withRoute(
+            Intercept.route({ urlPattern: "https://app.test/empty", stage: "response" }, () => Intercept.empty())
+          )
+        )
+        assert.strictEqual(fulfillBodies[0], "")
+
+        // 7. response.body waits for Network.loadingFinished when getResponseBody initially reports no data found
+        const resp = yield* Page.expectEvent(
+          Effect.sync(() => {
+            mock.pushEvent(
+              "Network.responseReceived",
+              {
+                requestId: "slow-body-1",
+                response: { url: "https://app.test/slow", status: 200, statusText: "OK", headers: {} }
+              },
+              mainSession
+            )
+          }),
+          "response"
+        )
+        const bodyFiber = yield* resp.body.pipe(Effect.forkChild)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        mock.pushEvent(
+          "Network.loadingFinished",
+          { requestId: "slow-body-1", timestamp: 2, encodedDataLength: 10 },
+          mainSession
+        )
+        const bytes = yield* Fiber.join(bodyFiber)
+        assert.strictEqual(new TextDecoder().decode(bytes), "chunked-ok")
+
+        // 8. Interrupting an in-flight JS dialog handler during page teardown auto-dismisses the prompt
+        const dlgStarted = yield* Deferred.make<void>()
+        yield* Effect.gen(function*() {
+          const subSession = mock.sessionForTarget(yield* Page.id)
+          mock.pushEvent(
+            "Page.javascriptDialogOpening",
+            { url: "https://app.test", message: "hang", type: "confirm", defaultPrompt: "" },
+            subSession
+          )
+          yield* Deferred.await(dlgStarted)
+        }).pipe(
+          Dialog.withHandler(() => Deferred.succeed(dlgStarted, undefined).pipe(Effect.andThen(Effect.never))),
+          Page.withNew
+        )
+        assert.isTrue(dialogResponses.some((r) => r.accept === false))
+      }).pipe(Page.withNew, BrowserContext.withNew({ locale: "fr-FR" }), Effect.provide(mock.layer))
+    }))
+
+  it.effect("surfaces TransportError/LaunchError on layerWebSocket, launchCdp, and layerLaunchCdp", () =>
+    Effect.gen(function*() {
+      const wsLayer = Layer.succeed(Socket.WebSocketConstructor, () => {
+        const fake = Object.assign(new EventTarget(), { close: () => {} }) as unknown as WebSocket
+        queueMicrotask(() => fake.dispatchEvent(new Event("error")))
+        return fake
+      })
+      yield* Effect.void.pipe(
+        Effect.provide(Chromium.layerWebSocket("ws://127.0.0.1:9999/devtools/browser/1")),
+        Effect.provide(wsLayer),
+        expectBrowserReason("TransportError")
+      )
+      const missingFs = FileSystem.makeNoop({ exists: () => Effect.succeed(false) })
+      const noopSpawner = Layer.succeed(
+        ChildProcessSpawner.ChildProcessSpawner,
+        ChildProcessSpawner.make(() => Effect.die("unused"))
+      )
+      yield* Chromium.launchCdp({ executablePath: "/no/chrome" }).pipe(
+        Effect.provideService(FileSystem.FileSystem, missingFs),
+        Effect.provide(noopSpawner),
+        expectBrowserReason("LaunchError")
+      )
+      yield* Effect.void.pipe(
+        Effect.provide(Chromium.layerLaunchCdp({ executablePath: "/no/chrome" })),
+        Effect.provideService(FileSystem.FileSystem, missingFs),
+        Effect.provide(noopSpawner),
+        expectBrowserReason("LaunchError")
+      )
+    }))
+
+  it.effect("does not leak CDP downloads across BrowserContexts when source tab closes", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser(undefined, { downloadsPath: "/tmp/cdp-dl" })
+      let receivedInB = false
+
+      yield* Effect.gen(function*() {
+        // Context A creates a target announced via targetCreated, then closes
+        mock.pushEvent("Target.targetCreated", {
+          targetInfo: {
+            targetId: "ctxA-tab",
+            type: "page",
+            title: "",
+            url: "https://a.test",
+            browserContextId: "ctx-a-closed"
+          }
+        })
+        yield* Effect.yieldNow
+
+        // Only Context B has an active page
+        yield* Effect.gen(function*() {
+          const dlFiber = yield* Page.expectEvent(
+            Effect.sync(() => {
+              mock.pushEvent("Browser.downloadWillBegin", {
+                frameId: "ctxA-tab",
+                guid: "dl-leak-1",
+                url: "https://a.test/secret.pdf",
+                suggestedFilename: "secret.pdf"
+              })
+            }),
+            "download"
+          ).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                receivedInB = true
+              })
+            ),
+            Browser.withDefaultTimeout("50 millis"),
+            expectBrowserReason("TimeoutError"),
+            Effect.forkChild
+          )
+          yield* TestClock.adjust("50 millis")
+          yield* Fiber.join(dlFiber)
+        }).pipe(Page.withNew, BrowserContext.withNew({ acceptDownloads: true }))
+      }).pipe(Effect.provide(mock.layer))
+
+      assert.isFalse(receivedInB)
     }))
 })

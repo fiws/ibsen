@@ -43,7 +43,7 @@ const program = Effect.gen(function*() {
 NodeRuntime.runMain(program)
 ```
 
-Executables are discovered automatically from standard OS paths. Override discovery with `executablePath`, `channel`, or environment variables (`CHROME_PATH`, `CHROMIUM_PATH`, `GOOGLE_CHROME_BIN` for Chromium; `FIREFOX_PATH`, `FIREFOX_BIN` for Firefox; `TINYBROWSER_PATH`, `TINYBROWSER_BINARY`, `TINYBROWSER_BIN` for TinyBrowser).
+Executables are discovered automatically from `PATH`, standard OS locations, and (for TinyBrowser) local `node_modules/.bin/tinybrowser`. Override discovery with `executablePath`, `channel`, or environment variables (`CHROME_PATH`, `CHROMIUM_PATH`, `GOOGLE_CHROME_BIN` for Chromium; `FIREFOX_PATH`, `FIREFOX_BIN` for Firefox; `TINYBROWSER_PATH`, `TINYBROWSER_BINARY`, `TINYBROWSER_BIN`, `TINYBROWSER_INSTALL_DIR` for TinyBrowser).
 
 ## How it works
 
@@ -61,7 +61,7 @@ import { Dialog, Intercept, Page } from "ibsen"
 import { Effect, Layer } from "effect"
 
 const routes = Intercept.all([
-  Intercept.mockJson("**/api/items", { items: ["alpha", "beta"] }),
+  Intercept.mockJson("http://localhost:3000/api/items", { items: ["alpha", "beta"] }),
   Intercept.block({ resourceType: "image" })
 ])
 
@@ -112,7 +112,7 @@ layer(poolLayer, { excludeTestServices: true, concurrent: true })("checkout", (i
 })
 ```
 
-Notes when running against real Chromium or Firefox:
+Notes when running against real Chromium, Firefox, or TinyBrowser:
 
 - Pass `excludeTestServices: true` on `layer(...)` (or use `it.live`) so polling, timeouts, and pool idle timers use the live Effect clock instead of Vitest's `TestClock`.
 - Pass `timeout` (for example `timeout: "30 seconds"`) on `layer(...)` if cold-starting the browser in CI can exceed Vitest's default hook timeout.
@@ -231,7 +231,7 @@ You can also pass `url` inline to omit `Workbench.layer`, pass a `"<Component>/<
 
 ## Browsers and raw protocol access
 
-- **Chromium**: Launches over `--remote-debugging-pipe` (no open TCP port or WebSocket needed) via `Chromium.layerLaunch` or `Chromium.layerPool`. Connect to remote instances with `Chromium.layerWebSocket` or `Chromium.layerConnect` (supports HTTP `/json/version` discovery).
+- **Chromium**: Launches over `--remote-debugging-pipe` (no open TCP port or WebSocket needed) via `Chromium.layerLaunch` or `Chromium.layerPool`. Connect directly to a WebSocket debugger URL with `Chromium.layerWebSocket` (requires `Socket.WebSocketConstructor`), or use `Chromium.layerConnect` for HTTP `/json/version` discovery (requires `HttpClient.HttpClient` and `Socket.WebSocketConstructor`).
 - **Firefox**: Launches with WebDriver BiDi over a loopback WebSocket via `Firefox.layerLaunch` or `Firefox.layerPool`, or connects remotely via `Firefox.layerConnect` / `Firefox.layerWebSocket`. Because BiDi uses WebSockets, provide `Socket.layerWebSocketConstructorGlobal` from `effect/socket` alongside your platform layer.
 - **TinyBrowser**: Launches a scoped `tinybrowser daemon serve` process over WebDriver BiDi via `TinyBrowser.layerLaunch` or `TinyBrowser.layerPool`, or connects to an existing daemon via `TinyBrowser.layerConnect` / `TinyBrowser.layerWebSocket`. Provide `Socket.layerWebSocketConstructorGlobal` alongside your platform layer. To connect to a running TinyBrowser daemon over CDP instead, use `Chromium.layerConnect`.
 
@@ -281,10 +281,10 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 
 ## Examples
 
-Runnable scripts live in [`examples/`](./examples):
+Runnable scripts live in [`examples/`](https://github.com/Effect-TS/effect/tree/main/packages/ibsen/examples) in the repository:
 
 - `01-locators-and-extraction.ts` — form interaction, `Schema`-validated extraction, and screenshots
 - `02-network-interception-and-events.ts` — route mocking with ambient services, dialog handling, and event expectations
 - `03-cdp-and-concurrent-pages.ts` — pooled concurrent pages, raw CDP commands, PDFs, and `BrowserError` recovery
 
-See [`examples/README.md`](./examples/README.md) for how to run them from the repository root.
+See [`examples/README.md`](https://github.com/Effect-TS/effect/blob/main/packages/ibsen/examples/README.md) for how to run them from the repository root.

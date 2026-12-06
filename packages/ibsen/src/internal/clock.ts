@@ -57,6 +57,7 @@ type BrowserClockCommand =
   | { readonly _tag: "SetTime"; readonly targetWallTime: number; readonly generation: number }
   | { readonly _tag: "SetSystemTime"; readonly targetWallTime: number; readonly generation: number }
   | { readonly _tag: "SetFixedTime"; readonly targetWallTime: number; readonly generation: number }
+  | { readonly _tag: "CancelAdvance" }
   | { readonly _tag: "Uninstall" }
 
 const MAX_DATE_EPOCH_MS = 8_640_000_000_000_000
@@ -247,6 +248,7 @@ function browserClockInstall(config: BrowserClockConfig): BrowserClockSnapshot {
   // Macrotask microtask-drainer without 4ms HTML timer clamping
   let uninstalled = false
   let advanceToken = 0
+  let cancelCount = 0
   let flushChannel: MessageChannel | undefined = undefined
   const flushQueue: Array<() => void> = []
   let flushMicrotasks: () => Promise<void>
@@ -856,8 +858,9 @@ function browserClockInstall(config: BrowserClockConfig): BrowserClockSnapshot {
       const currentWall = getWallTime()
       if (targetWallTime >= currentWall) {
         if (mode === "fixed") {
+          const startCancel = cancelCount
           await advanceOrdered(targetWallTime - currentWall, false)
-          if (!uninstalled && generation === nextGen) {
+          if (!uninstalled && generation === nextGen && cancelCount === startCancel) {
             baseWallTime = targetWallTime
             fixedWallTime = targetWallTime
             perfOrigin = baseWallTime - baseMonotonic
@@ -911,6 +914,18 @@ function browserClockInstall(config: BrowserClockConfig): BrowserClockSnapshot {
       perfOrigin = baseWallTime - baseMonotonic
       if (wasPaused || wasAdvancing) {
         armAllNative()
+      }
+      return getState()
+    },
+    cancelAdvance(): BrowserClockSnapshot {
+      advanceToken += 1
+      cancelCount += 1
+      if (advancing) {
+        advancing = false
+        baseRealPerf = nativePerfNow()
+        if (mode !== "paused") {
+          armAllNative()
+        }
       }
       return getState()
     },
@@ -1024,6 +1039,8 @@ function browserClockInvoke(
       return controller.setSystemTime(command.targetWallTime, command.generation)
     case "SetFixedTime":
       return controller.setFixedTime(command.targetWallTime, command.generation)
+    case "CancelAdvance":
+      return controller.cancelAdvance()
     case "Uninstall":
       controller.uninstall()
       return null
@@ -1302,7 +1319,6 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
   ) => {
     readonly command: BrowserClockCommand
     readonly projected: BrowserClockSnapshot
-    readonly preUpdateInitScript: boolean
   }
 
   /** Caller MUST hold `semaphore` permit! */
@@ -1315,30 +1331,46 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
     }
     const estimatedPrev = extrapolateSnapshot(top)
     const nextGen = ++generation
-    const { command, preUpdateInitScript, projected } = build(estimatedPrev, nextGen)
+    const { command, projected } = build(estimatedPrev, nextGen)
 
-    if (preUpdateInitScript) {
-      yield* replaceInitScript(toInitConfig(nextGen, projected, true))
-    }
+    yield* replaceInitScript(toInitConfig(nextGen, projected, true))
+
+    const isAdvancingCommand = command._tag === "Adjust" ||
+      command._tag === "FastForward" ||
+      command._tag === "SetTime" ||
+      command._tag === "PauseAt"
 
     const observed = yield* evaluateCommandOnAllFrames(
       command,
       toInitConfig(nextGen - 1, estimatedPrev, estimatedPrev.mode === "running")
     ).pipe(
-      Effect.onError((cause) => {
-        if (!preUpdateInitScript) return Effect.void
-        const error = Cause.findErrorOption(cause)
-        const isTransient = Option.isSome(error) && InternalErrors.isTransientEvaluationError(error.value)
-        if (isTransient) {
-          const rollbackGen = ++generation
-          return replaceInitScript(toInitConfig(rollbackGen, estimatedPrev, true)).pipe(Effect.ignore)
-        }
-        return Effect.flatMap(readLiveMainSnapshot, (live) => {
+      Effect.onError((cause) =>
+        Effect.gen(function*() {
+          const error = Cause.findErrorOption(cause)
+          const isTimeout = Option.isSome(error) && error.value.reason._tag === "TimeoutError"
+          const isInterrupted = Cause.hasInterruptsOnly(cause)
+          if (isAdvancingCommand && (isInterrupted || isTimeout)) {
+            yield* evaluateCommandOnAllFrames({ _tag: "CancelAdvance" }).pipe(
+              Effect.timeoutOption("2 seconds"),
+              Effect.ignore
+            )
+          }
+          const isTransient = Option.isSome(error) && InternalErrors.isTransientEvaluationError(error.value)
+          if (isTransient) {
+            const rollbackGen = ++generation
+            yield* replaceInitScript(toInitConfig(rollbackGen, estimatedPrev, true)).pipe(Effect.ignore)
+            return
+          }
+          const live = yield* readLiveMainSnapshot
+          if (live !== undefined) {
+            top.snapshot = live
+            top.capturedAtHostMs = Date.now()
+          }
           const recovered = live ?? estimatedPrev
           const rollbackGen = ++generation
-          return replaceInitScript(toInitConfig(rollbackGen, recovered, true)).pipe(Effect.ignore)
+          yield* replaceInitScript(toInitConfig(rollbackGen, recovered, true)).pipe(Effect.ignore)
         })
-      })
+      )
     )
 
     const finalSnapshot = observed ?? projected
@@ -1346,12 +1378,11 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
     top.capturedAtHostMs = Date.now()
 
     if (
-      !preUpdateInitScript ||
-      (observed !== undefined &&
-        (observed.mode !== projected.mode ||
-          Math.abs(observed.wallTime - projected.wallTime) > (observed.mode === "running" ? 10 : 1) ||
-          Math.abs(observed.monotonicTime - projected.monotonicTime) > (observed.mode === "paused" ? 1 : 10) ||
-          (observed.mode === "running" && Math.abs(observed.wallOffsetMs - projected.wallOffsetMs) > 10)))
+      observed !== undefined &&
+      (observed.mode !== projected.mode ||
+        Math.abs(observed.wallTime - projected.wallTime) > (observed.mode === "running" ? 10 : 1) ||
+        Math.abs(observed.monotonicTime - projected.monotonicTime) > (observed.mode === "paused" ? 1 : 10) ||
+        (observed.mode === "running" && Math.abs(observed.wallOffsetMs - projected.wallOffsetMs) > 10))
     ) {
       const syncGen = ++generation
       yield* replaceInitScript(toInitConfig(syncGen, finalSnapshot, true)).pipe(
@@ -1365,8 +1396,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
 
   const buildPause: MutationBuilder = (current, nextGen) => ({
     command: { _tag: "Pause", generation: nextGen },
-    projected: { ...current, mode: "paused" },
-    preUpdateInitScript: false
+    projected: { ...current, mode: "paused" }
   })
 
   const buildPauseAt = (targetWallTime: number): MutationBuilder => (current, nextGen) => {
@@ -1380,8 +1410,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
         wallOffsetMs: targetWallTime - nowHost,
         monotonicTime: current.monotonicTime + delta,
         pendingTimerCount: current.pendingTimerCount
-      },
-      preUpdateInitScript: true
+      }
     }
   }
 
@@ -1393,8 +1422,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
       wallOffsetMs: targetWallTime - Date.now(),
       monotonicTime: current.monotonicTime,
       pendingTimerCount: current.pendingTimerCount
-    },
-    preUpdateInitScript: false
+    }
   })
 
   const buildSetFixedTime = (targetWallTime: number): MutationBuilder => (current, nextGen) => ({
@@ -1405,8 +1433,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
       wallOffsetMs: targetWallTime - Date.now(),
       monotonicTime: current.monotonicTime,
       pendingTimerCount: current.pendingTimerCount
-    },
-    preUpdateInitScript: false
+    }
   })
 
   const pause: Effect.Effect<void, BrowserError.BrowserError> = runMutation(buildPause)
@@ -1416,8 +1443,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
 
   const resume: Effect.Effect<void, BrowserError.BrowserError> = runMutation((current, nextGen) => ({
     command: { _tag: "Resume", generation: nextGen },
-    projected: { ...current, mode: "running", wallOffsetMs: current.wallTime - Date.now() },
-    preUpdateInitScript: false
+    projected: { ...current, mode: "running", wallOffsetMs: current.wallTime - Date.now() }
   }))
 
   const adjust = (duration: Duration.Input): Effect.Effect<void, BrowserError.BrowserError> =>
@@ -1434,8 +1460,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
               wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
               monotonicTime: current.monotonicTime + deltaMs,
               pendingTimerCount: current.pendingTimerCount
-            },
-            preUpdateInitScript: true
+            }
           }
         })
     )
@@ -1454,8 +1479,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
               wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
               monotonicTime: current.monotonicTime + deltaMs,
               pendingTimerCount: current.pendingTimerCount
-            },
-            preUpdateInitScript: true
+            }
           }
         })
     )
@@ -1473,8 +1497,7 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
             wallOffsetMs: targetWallTime - nowHost,
             monotonicTime: current.monotonicTime + delta,
             pendingTimerCount: current.pendingTimerCount
-          },
-          preUpdateInitScript: true
+          }
         }
       }))
 

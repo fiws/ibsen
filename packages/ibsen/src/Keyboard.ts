@@ -11,7 +11,7 @@ import * as Function from "effect/Function"
 import type * as Redacted from "effect/Redacted"
 import type * as BrowserError from "./BrowserError.ts"
 import * as InternalDrivers from "./internal/drivers.ts"
-import * as InternalStoryRecorder from "./internal/storyRecorder.ts"
+import * as InternalStepRecorder from "./internal/stepRecorder.ts"
 import * as Page from "./Page.ts"
 
 /**
@@ -26,7 +26,7 @@ export const press = (
   key: string,
   options?: { readonly delay?: Duration.Input | undefined }
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).keyboard.press(key, options)),
     () => `Keyboard.press ${JSON.stringify(key)}`
   )
@@ -43,9 +43,9 @@ export const type = (
   text: string | Redacted.Redacted<string>,
   options?: { readonly delay?: Duration.Input | undefined }
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).keyboard.type(text, options)),
-    () => `Keyboard.type ${InternalStoryRecorder.formatTextValue(text)}`
+    () => `Keyboard.type ${InternalStepRecorder.formatTextValue(text)}`
   )
 
 /**
@@ -67,9 +67,9 @@ export const type = (
 export const insertText = (
   text: string | Redacted.Redacted<string>
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).keyboard.insertText(text)),
-    () => `Keyboard.insertText ${InternalStoryRecorder.formatTextValue(text)}`
+    () => `Keyboard.insertText ${InternalStepRecorder.formatTextValue(text)}`
   )
 
 /**
@@ -83,7 +83,7 @@ export const insertText = (
  * @since 4.1.6
  */
 export const down = (key: string): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).keyboard.down(key)),
     () => `Keyboard.down ${JSON.stringify(key)}`
   )
@@ -97,7 +97,7 @@ export const down = (key: string): Effect.Effect<void, BrowserError.BrowserError
  * @since 4.1.6
  */
 export const up = (key: string): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => InternalDrivers.getPageDriver(page).keyboard.up(key)),
     () => `Keyboard.up ${JSON.stringify(key)}`
   )
@@ -152,7 +152,7 @@ export const withHeld: {
 export const shortcut = (
   ...keys: readonly [string, ...ReadonlyArray<string>]
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
-  InternalStoryRecorder.withRecord(
+  InternalStepRecorder.withRecord(
     Effect.flatMap(Page.Page, (page) => {
       const kb = InternalDrivers.getPageDriver(page).keyboard
       if (keys.length === 1) {

@@ -2222,4 +2222,327 @@ describe("Locator & Evaluate", () => {
         assert.strictEqual(shotErr.operation, "screenshot")
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
+
+  it.effect("covers hardened AccName, Text script/style exclusion, Shadow DOM piercing, /v regex, non-fillable inputs, obscured click, and previously uncovered Locator helpers", () =>
+    Effect.gen(function*() {
+      const capturedDecls: Array<{ readonly decl: string; readonly args: ReadonlyArray<unknown> }> = []
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          const args = ((cmd.params?.arguments as Array<{ value?: unknown }>) ?? []).map((a) => a.value)
+          capturedDecls.push({ decl, args })
+          if (decl.includes("point: { x, y }")) {
+            return { result: { result: { type: "object", value: { status: "ok", point: { x: 12, y: 18 } } } } }
+          }
+          const body = decl.includes("const els =")
+            ? decl.slice(decl.lastIndexOf("const els ="))
+            : decl.includes("return resolve(document, spec)")
+            ? decl.slice(decl.lastIndexOf("return resolve(document, spec)"))
+            : decl
+          if (body.includes("el.blur")) {
+            return { result: { result: { type: "object", value: { status: "ok" } } } }
+          }
+          if (body.includes("scrollIntoView")) {
+            return { result: { result: { type: "object", value: { status: "ok" } } } }
+          }
+          if (body.includes("el.innerHTML")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: "<b>hi</b>" } } } }
+          }
+          if (body.includes("el.value")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: "typed" } } } }
+          }
+          if (body.includes("el.checked")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
+          }
+          if (body.includes("!isDisabled(el)")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: true } } } }
+          }
+          if (body.includes("isDisabled(el)")) {
+            return { result: { result: { type: "object", value: { status: "ok", value: false } } } }
+          }
+          if (body.includes("textContent")) {
+            return { result: { result: { type: "object", value: ["one", "two"] } } }
+          }
+          if (body.includes("isVisible(els[0])")) {
+            return { result: { result: { type: "boolean", value: true } } }
+          }
+          return { result: { result: { type: "number", value: 1 } } }
+        }
+        return undefined
+      })
+
+      // 1. Cover Locator.isFilePayload + previously untested query/action helpers
+      assert.isTrue(Locator.isFilePayload({ name: "a.txt", buffer: new Uint8Array([1]) }))
+      assert.isFalse(Locator.isFilePayload("a.txt"))
+
+      yield* Effect.gen(function*() {
+        const loc = Locator.css("#item")
+        assert.isTrue(yield* Locator.isVisible(loc))
+        assert.isFalse(yield* Locator.isHidden(loc))
+        assert.isTrue(yield* Locator.isEnabled(loc))
+        assert.isFalse(yield* Locator.isDisabled(loc))
+        assert.isTrue(yield* Locator.isChecked(loc))
+        assert.strictEqual(yield* Locator.innerHTML(loc), "<b>hi</b>")
+        assert.strictEqual(yield* Locator.inputValue(loc), "typed")
+        assert.deepStrictEqual(yield* Locator.allTextContents(loc), ["one", "two"])
+        yield* Locator.dblclick(loc)
+        yield* Locator.blur(loc)
+        yield* Locator.uncheck(loc)
+        yield* Locator.scrollIntoViewIfNeeded(loc)
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+
+      // 2. Execute the captured RESOLVE_HELPER_SOURCE behaviorally in-memory
+      const fullDecl = capturedDecls.find((c) => c.decl.includes("__installHelper"))?.decl
+      assert.isDefined(fullDecl)
+      const fakeGlobal: Record<symbol, any> = {}
+      const initFn = new Function("document", "globalThis", `return (${fullDecl})`)(
+        { querySelectorAll: () => [] },
+        fakeGlobal
+      ) as (spec: unknown) => unknown
+      initFn({ _tag: "Css", selector: "x" })
+      const helperSym = Object.getOwnPropertySymbols(fakeGlobal)[0]
+      const helper = helperSym !== undefined ? fakeGlobal[helperSym] : undefined
+      assert.isDefined(helper)
+
+      const makeEl = (
+        tag: string,
+        opts: {
+          readonly attrs?: Record<string, string>
+          readonly text?: string
+          readonly visible?: boolean
+          readonly children?: Array<any>
+          readonly shadowChildren?: Array<any>
+          readonly closestMatch?: ReadonlySet<string>
+          readonly matchesSet?: ReadonlySet<string>
+          readonly value?: string
+        } = {}
+      ) => {
+        const attrs = opts.attrs ?? {}
+        const visible = opts.visible ?? true
+        const el: any = {
+          nodeType: 1,
+          tagName: tag.toUpperCase(),
+          isConnected: true,
+          textContent: opts.text ?? "",
+          innerText: opts.text ?? "",
+          value: opts.value ?? "",
+          children: opts.children ?? [],
+          firstElementChild: (opts.children ?? [])[0] ?? null,
+          nextElementSibling: null,
+          parentNode: null,
+          getAttribute: (name: string) => (Object.hasOwn(attrs, name) ? attrs[name] : null),
+          hasAttribute: (name: string) => Object.hasOwn(attrs, name),
+          getBoundingClientRect: () =>
+            visible ? { left: 0, top: 0, width: 100, height: 30 } : { left: 0, top: 0, width: 0, height: 0 },
+          closest: (sel: string) => {
+            if (opts.closestMatch?.has(sel)) return el
+            for (const part of sel.split(",")) {
+              if (opts.closestMatch?.has(part.trim())) return el
+            }
+            return null
+          },
+          matches: (sel: string) => opts.matchesSet?.has(sel) ?? false,
+          getRootNode: () => el._rootNode ?? el.ownerDocument,
+          querySelectorAll: () => []
+        }
+        for (let i = 0; i < el.children.length; i++) {
+          el.children[i].parentNode = el
+          el.children[i].nextElementSibling = el.children[i + 1] ?? null
+        }
+        if (opts.shadowChildren !== undefined) {
+          const sr: any = {
+            nodeType: 11,
+            host: el,
+            children: opts.shadowChildren,
+            querySelectorAll: (sel: string) =>
+              opts.shadowChildren!.filter((c) => sel === "*" || c.tagName.toLowerCase() === sel || c.matches(sel))
+          }
+          for (const sc of opts.shadowChildren) sc._rootNode = sr
+          el.shadowRoot = sr
+        }
+        return el
+      }
+
+      const fakeWin = {
+        getComputedStyle: (el: any) => ({
+          display: el.getBoundingClientRect().width > 0 ? "block" : "none",
+          visibility: "visible"
+        })
+      }
+      const lblRef = makeEl("span", { text: "From LabelledBy" })
+      const labelledBtn = makeEl("button", {
+        attrs: { "aria-labelledby": "lbl-1", "aria-label": "From AriaLabel", title: "Tooltip" },
+        text: "Inner"
+      })
+      const titledBtn = makeEl("button", { attrs: { title: "Submit form" }, text: "Save" })
+      const blankAriaBtn = makeEl("button", { attrs: { "aria-label": "   " }, text: "Fallback" })
+      const hiddenAriaBtn = makeEl("button", { attrs: { "aria-hidden": "true" }, text: "Secret" })
+      const expandedFalseBtn = makeEl("button", { attrs: { "aria-expanded": "false" }, text: "Collapsed" })
+      const noExpandedBtn = makeEl("button", { text: "Plain" })
+      const plainTable = makeEl("table")
+      const gridTable = makeEl("table", { attrs: { role: "grid" } })
+      const plainTd = makeEl("td", { text: "cell-val" })
+      const nestedPlainTd = makeEl("td", { text: "nested-cell" })
+      nestedPlainTd.closest = (sel: string) => (sel.includes("table") ? plainTable : null)
+      const gridTd = makeEl("td", { text: "grid-val" })
+      gridTd.closest = (sel: string) => (sel.includes("grid") ? gridTable : null)
+      const decorativeImg = makeEl("img", { attrs: { alt: "" } })
+      const scriptEl = makeEl("script", { text: "const x = \"Submit\";", visible: false })
+      const hiddenKid = makeEl("span", { text: "Submit", visible: false })
+      const visibleParent = makeEl("div", { text: "Submit", children: [hiddenKid] })
+      const hiddenStandalone = makeEl("div", { text: "Hidden Banner", visible: false })
+      const shadowBtn = makeEl("button", { text: "Shadow Click", matchesSet: new Set(["button", "#sbtn"]) })
+      const shadowSlot = makeEl("slot")
+      const shadowSlotBtn = makeEl("button", { children: [shadowSlot] })
+      const slottedSpan = makeEl("span", { text: "Slotted" })
+      slottedSpan.assignedSlot = shadowSlot
+      const shadowHost = makeEl("div", { shadowChildren: [shadowBtn, shadowSlotBtn] })
+      const fieldsetDisabledInput = makeEl("input", { matchesSet: new Set([":disabled"]) })
+      const fileInput = makeEl("input", { attrs: { type: "file" } })
+      const checkboxInput = makeEl("input", { attrs: { type: "checkbox" } })
+      const checkboxLabel = makeEl("label", { closestMatch: new Set(["label"]) })
+      checkboxLabel.control = checkboxInput
+      const textInput = makeEl("input", { attrs: { type: "email" } })
+      const overlay = makeEl("div")
+      const allLight = [
+        labelledBtn,
+        titledBtn,
+        blankAriaBtn,
+        hiddenAriaBtn,
+        expandedFalseBtn,
+        noExpandedBtn,
+        plainTd,
+        nestedPlainTd,
+        gridTd,
+        decorativeImg,
+        scriptEl,
+        visibleParent,
+        hiddenStandalone,
+        shadowHost
+      ]
+      const docEl = makeEl("html", { children: allLight })
+      const rootDoc: any = {
+        nodeType: 9,
+        defaultView: fakeWin,
+        documentElement: docEl,
+        getElementById: (id: string) => (id === "lbl-1" ? lblRef : null),
+        getElementsByTagName: () => [],
+        elementFromPoint: (x: number) =>
+          x === 5
+            ? overlay
+            : x === 30
+            ? slottedSpan
+            : x === 40
+            ? checkboxLabel
+            : x === 50
+            ? null
+            : titledBtn,
+        querySelectorAll: (sel: string) => {
+          if (sel === "*") return [...allLight, hiddenKid]
+          if (sel.includes("button")) {
+            return [labelledBtn, titledBtn, blankAriaBtn, hiddenAriaBtn, expandedFalseBtn, noExpandedBtn]
+          }
+          if (sel.includes("td")) return [plainTd, nestedPlainTd, gridTd]
+          if (sel.includes("img")) return [decorativeImg]
+          if (sel.includes("aria-labelledby")) return [labelledBtn]
+          return []
+        }
+      }
+      for (
+        const el of [
+          docEl,
+          ...allLight,
+          hiddenKid,
+          lblRef,
+          shadowBtn,
+          shadowSlot,
+          shadowSlotBtn,
+          slottedSpan,
+          fieldsetDisabledInput,
+          fileInput,
+          checkboxInput,
+          checkboxLabel,
+          textInput,
+          overlay
+        ]
+      ) {
+        el.ownerDocument = rootDoc
+      }
+
+      // AccName precedence: aria-labelledby > aria-label > innerText > title; whitespace aria-label falls through
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, {
+          _tag: "Role",
+          role: "button",
+          options: { name: { kind: "string", value: "From LabelledBy", exact: true } }
+        }),
+        [labelledBtn]
+      )
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, {
+          _tag: "Role",
+          role: "button",
+          options: { name: { kind: "string", value: "Save", exact: true } }
+        }),
+        [titledBtn]
+      )
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, {
+          _tag: "Role",
+          role: "button",
+          options: { name: { kind: "string", value: "Fallback", exact: true } }
+        }),
+        [blankAriaBtn]
+      )
+      // aria-hidden excluded unless includeHidden: true
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, {
+          _tag: "Role",
+          role: "button",
+          options: { name: { kind: "string", value: "Secret", exact: true } }
+        }),
+        []
+      )
+      // expanded: false only matches elements with explicit aria-expanded="false"
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, { _tag: "Role", role: "button", options: { expanded: false } }),
+        [expandedFalseBtn]
+      )
+      // td -> cell (including plain table nested in grid) vs gridcell; img[alt=""] -> presentation
+      assert.deepStrictEqual(helper.resolve(rootDoc, { _tag: "Role", role: "cell" }), [plainTd, nestedPlainTd])
+      assert.deepStrictEqual(helper.resolve(rootDoc, { _tag: "Role", role: "gridcell" }), [gridTd])
+      assert.deepStrictEqual(helper.resolve(rootDoc, { _tag: "Role", role: "img" }), [])
+      // Label precedence: non-empty aria-labelledby supersedes aria-label (does not fall through)
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, { _tag: "Label", matcher: { kind: "string", value: "From AriaLabel", exact: true } }),
+        []
+      )
+      // Text skips <script>, avoids hidden child suppressing visible parent AND avoids strict-mode duplicate hidden child
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, { _tag: "Text", matcher: { kind: "string", value: "Submit", exact: true } }),
+        [visibleParent]
+      )
+      // Standalone hidden elements still resolve for Expect.hidden / Locator.count
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, { _tag: "Text", matcher: { kind: "string", value: "Hidden Banner", exact: true } }),
+        [hiddenStandalone]
+      )
+      // ES2024 /v nested character class regex matches without false-negative needle pruning
+      assert.deepStrictEqual(
+        helper.resolve(rootDoc, { _tag: "Text", matcher: { kind: "regex", value: "[[a-z]&&[sS]]ubmit", flags: "vi" } }),
+        [visibleParent]
+      )
+      // Open Shadow DOM piercing
+      assert.deepStrictEqual(helper.resolve(rootDoc, { _tag: "Css", selector: "#sbtn" }), [shadowBtn])
+      // isDisabled checks :disabled (<fieldset disabled>), isFillableControl rejects non-text inputs, hit test checks overlay/slot/label/null
+      assert.isTrue(helper.isDisabled(fieldsetDisabledInput))
+      assert.isFalse(helper.isFillableControl(fileInput))
+      assert.isFalse(helper.isFillableControl(checkboxInput))
+      assert.isTrue(helper.isFillableControl(textInput))
+      assert.isFalse(helper.isHitUnobscured(titledBtn, 5, 5))
+      assert.isTrue(helper.isHitUnobscured(titledBtn, 20, 5))
+      assert.isTrue(helper.isHitUnobscured(shadowSlotBtn, 30, 5))
+      assert.isTrue(helper.isHitUnobscured(checkboxInput, 40, 5))
+      assert.isFalse(helper.isHitUnobscured(titledBtn, 50, 5))
+    }))
 })

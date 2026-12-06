@@ -4,7 +4,13 @@ import { assert, describe, it } from "@effect/vitest"
 import { type Cause, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Scope, Stream } from "effect"
 import { CdpClient, type CdpError, CdpTransport } from "@ibsen/cdp"
 import * as vm from "node:vm"
-import { expectBrowserReason, makeCdpFrameTree, makeMockBidiBrowser, makeMockBrowser } from "./fixtures.ts"
+import {
+  expectBrowserReason,
+  makeCdpFrameTree,
+  makeControllableCdpBrowser,
+  makeMockBidiBrowser,
+  makeMockBrowser
+} from "./fixtures.ts"
 
 interface ClockTestGlobals {
   __log?: Array<string>
@@ -1221,5 +1227,115 @@ describe("ibsen BrowserClock & Play clock integration", () => {
           })
         )
       }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(vmMock.layer))
+    }))
+
+  it.effect("pre-updates init scripts for pause/resume/setSystemTime/setFixedTime and cancels in-flight advance on interrupt", () =>
+    Effect.gen(function*() {
+      const order: Array<string> = []
+      const advanceStarted = yield* Deferred.make<void>()
+      const sawCancel = yield* Deferred.make<void>()
+
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Page.addScriptToEvaluateOnNewDocument") {
+          order.push("initScript")
+          return { result: { identifier: `script-${cmd.id}` } }
+        }
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const arg0 = (cmd.params?.arguments as Array<{ value?: { readonly _tag?: string } }>)?.[0]?.value
+          if (arg0?._tag !== undefined) {
+            order.push(`cmd:${arg0._tag}`)
+            if (arg0._tag === "CancelAdvance") {
+              Deferred.doneUnsafe(sawCancel, Effect.void)
+              return {
+                result: {
+                  result: {
+                    type: "object",
+                    value: { mode: "paused", wallTime: 1000, wallOffsetMs: 0, monotonicTime: 0, pendingTimerCount: 0 }
+                  }
+                }
+              }
+            }
+            if (
+              arg0._tag === "Pause" || arg0._tag === "Resume" || arg0._tag === "SetSystemTime" ||
+              arg0._tag === "SetFixedTime"
+            ) {
+              return {
+                result: {
+                  result: {
+                    type: "object",
+                    value: {
+                      mode: arg0._tag === "Pause" ? "paused" : arg0._tag === "SetFixedTime" ? "fixed" : "running",
+                      wallTime: 1000,
+                      wallOffsetMs: 0,
+                      monotonicTime: 0,
+                      pendingTimerCount: 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+          return {
+            result: {
+              result: {
+                type: "object",
+                value: { mode: "running", wallTime: 1000, wallOffsetMs: 0, monotonicTime: 0, pendingTimerCount: 0 }
+              }
+            }
+          }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        yield* BrowserClock.install({ time: 1000, mode: "running" })
+        for (
+          const [op, tag] of [
+            [BrowserClock.pause, "Pause"],
+            [BrowserClock.resume, "Resume"],
+            [BrowserClock.setSystemTime(2000), "SetSystemTime"],
+            [BrowserClock.setFixedTime(3000), "SetFixedTime"]
+          ] as const
+        ) {
+          order.length = 0
+          yield* op
+          const initIdx = order.indexOf("initScript")
+          const cmdIdx = order.indexOf(`cmd:${tag}`)
+          assert.isAtLeast(initIdx, 0)
+          assert.isAtLeast(cmdIdx, 0)
+          assert.isBelow(initIdx, cmdIdx)
+        }
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+
+      // Verify interrupting an in-flight Adjust sends CancelAdvance to browser frames
+      const cancelMock = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const tag = (cmd.params?.arguments as Array<{ value?: { readonly _tag?: string } }> | undefined)?.[0]?.value
+            ?._tag
+          if (tag === "Adjust") {
+            hold()
+            Deferred.doneUnsafe(advanceStarted, Effect.void)
+            return true
+          }
+          if (tag === "CancelAdvance") {
+            Deferred.doneUnsafe(sawCancel, Effect.void)
+          }
+          reply({
+            result: {
+              type: "object",
+              value: { mode: "paused", wallTime: 1000, wallOffsetMs: 0, monotonicTime: 0, pendingTimerCount: 0 }
+            }
+          })
+          return true
+        }
+        return false
+      })
+      yield* Effect.gen(function*() {
+        yield* BrowserClock.install({ time: 1000, mode: "paused" })
+        const fiber = yield* BrowserClock.adjust("5 seconds").pipe(Effect.forkChild)
+        yield* Deferred.await(advanceStarted)
+        yield* Fiber.interrupt(fiber)
+        yield* Deferred.await(sawCancel)
+      }).pipe(Page.withIsolated(), Effect.provide(cancelMock.layer))
     }))
 })

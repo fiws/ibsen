@@ -173,6 +173,7 @@ export const waitForProcessEndpoint = Effect.fnUntraced(function*(options: {
   readonly timeoutMessage: string
 }): Effect.fn.Return<string, BrowserError.BrowserError, Scope.Scope> {
   const endpointDeferred = yield* Deferred.make<string, BrowserError.BrowserError>()
+  const streamsDone = yield* Deferred.make<void>()
   let endpointResolved = false
   const tails: Array<string> = []
   let tailLen = 0
@@ -202,6 +203,25 @@ export const waitForProcessEndpoint = Effect.fnUntraced(function*(options: {
       Stream.catch(() => Stream.empty)
     )
 
+  const failExited = (exitCode: number | undefined): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (endpointResolved) return Effect.void
+      endpointResolved = true
+      const tail = combinedTail()
+      const stderr = stderrTail()
+      return Deferred.fail(
+        endpointDeferred,
+        InternalErrors.fromReason(
+          new BrowserError.LaunchError({
+            executablePath: options.executablePath,
+            exitCode,
+            stderr: stderr.length > 0 ? stderr : undefined,
+            description: `${options.exitMessage}${tail.length > 0 ? `: ${tail}` : ""}`
+          })
+        )
+      ).pipe(Effect.asVoid)
+    })
+
   // Drain stdout and stderr concurrently with per-stream line splitting so chunk boundaries
   // and interleaving across streams cannot split or truncate the advertised endpoint line.
   yield* Stream.merge(linesFrom("stderr", options.handle.stderr), linesFrom("stdout", options.handle.stdout)).pipe(
@@ -225,6 +245,7 @@ export const waitForProcessEndpoint = Effect.fnUntraced(function*(options: {
         return Deferred.succeed(endpointDeferred, matched).pipe(Effect.asVoid)
       })
     ),
+    Effect.ensuring(Deferred.succeed(streamsDone, undefined)),
     Effect.andThen(
       Effect.gen(function*() {
         if (endpointResolved) return
@@ -233,21 +254,25 @@ export const waitForProcessEndpoint = Effect.fnUntraced(function*(options: {
           Effect.orElseSucceed(() => Option.none()),
           Effect.map(Option.getOrUndefined)
         )
-        const tail = combinedTail()
-        const stderr = stderrTail()
-        yield* Deferred.fail(
-          endpointDeferred,
-          InternalErrors.fromReason(
-            new BrowserError.LaunchError({
-              executablePath: options.executablePath,
-              exitCode: exitCode !== undefined ? Number(exitCode) : undefined,
-              stderr: stderr.length > 0 ? stderr : undefined,
-              description: `${options.exitMessage}${tail.length > 0 ? `: ${tail}` : ""}`
-            })
-          )
-        )
+        yield* failExited(exitCode !== undefined ? Number(exitCode) : undefined)
       })
     ),
+    Effect.forkScoped
+  )
+
+  // Also watch process exit directly so early crashes fail promptly even if a grandchild
+  // inherits stdout/stderr pipe descriptors and prevents EOF.
+  yield* options.handle.exitCode.pipe(
+    Effect.flatMap((code) =>
+      Effect.gen(function*() {
+        if (endpointResolved) return
+        const stillRunning = yield* options.handle.isRunning.pipe(Effect.orElseSucceed(() => false))
+        if (stillRunning || endpointResolved) return
+        yield* Deferred.await(streamsDone).pipe(Effect.timeoutOption("250 millis"))
+        yield* failExited(Number(code))
+      })
+    ),
+    Effect.ignore,
     Effect.forkScoped
   )
 
@@ -255,6 +280,7 @@ export const waitForProcessEndpoint = Effect.fnUntraced(function*(options: {
     Effect.timeoutOrElse({
       duration: options.launchTimeout ?? "15 seconds",
       orElse: () => {
+        endpointResolved = true
         const tail = combinedTail()
         const stderr = stderrTail()
         return Effect.fail(

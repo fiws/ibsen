@@ -1,5 +1,5 @@
 import { BrowserPool, Page } from "ibsen"
-import { Dialogs, Play, Workbench } from "ibsen/testing"
+import { Dialogs, Expect, Play, Workbench } from "ibsen/testing"
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -397,3 +397,45 @@ layer(sharedSuiteLayer, { excludeTestServices: true })(
       }))
   }
 )
+
+describe("Workbench readiness diagnostics", () => {
+  it.live("surfaces #root diagnostics on readiness timeout without mutating transcript", () =>
+    Effect.gen(function*() {
+      const rendered = "Case \"TodoItem/missing\" not found."
+      const mock = yield* makeMockBrowser((cmd, pushEvent) => {
+        if (cmd.method === "Page.navigate") {
+          const frameId = String(cmd.params?.frameId ?? "target-1")
+          const url = String(cmd.params?.url ?? "about:blank")
+          queueMicrotask(() => {
+            pushEvent("Page.frameNavigated", { frame: { id: frameId, url, name: "" } }, cmd.sessionId)
+            pushEvent("Page.lifecycleEvent", { frameId, loaderId: "l1", name: "load", timestamp: 1 }, cmd.sessionId)
+          })
+          return { result: { frameId, loaderId: "l1" } }
+        }
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (decl.includes("#root") && decl.includes("main > p")) {
+            return { result: { result: { type: "string", value: rendered } } }
+          }
+          return { result: { result: { type: "number", value: 0 } } }
+        }
+        return undefined
+      })
+
+      const err = yield* Workbench.make("TodoItem/missing", {
+        url: "http://127.0.0.1:5173",
+        timeout: "30 millis"
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer), Effect.flip)
+      assert.isTrue(Play.isPlayError(err))
+      if (Play.isPlayError(err)) {
+        assert.include(err.message, rendered)
+        // Diagnostic probe evaluates directly via FrameDriver and must not append an extra step to transcript.
+        assert.strictEqual(err.transcript.length, 2)
+        assert.isTrue(Expect.isAssertionError(err.cause))
+        if (Expect.isAssertionError(err.cause)) {
+          assert.strictEqual(err.cause.assertion, "Workbench.ready")
+          assert.strictEqual(err.cause.actual, rendered)
+        }
+      }
+    }))
+})

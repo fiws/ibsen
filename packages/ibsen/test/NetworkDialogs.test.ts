@@ -16,7 +16,7 @@ import {
   Scope
 } from "effect"
 import * as TestClock from "effect/testing/TestClock"
-import { makeMockBrowser } from "./fixtures.ts"
+import { type HeldCdpReply, makeControllableCdpBrowser, makeMockBrowser } from "./fixtures.ts"
 
 class ApiToken extends Context.Service<ApiToken, string>()("test/NetworkDialogsApiToken") {}
 class DecoderConfig extends Context.Service<DecoderConfig, { readonly prefix: string }>()(
@@ -2626,6 +2626,84 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
               assert.include(dlgErr2.message, "Dialog check callback must not return a Promise")
             })
           )
+        }).pipe(Page.withIsolated({ baseUrl: "https://app.test" }), Effect.provide(mock.layer))
+      }))
+
+    it.effect("awaits concurrent hold/record registration and guards single-def expectExact inspecting state", () =>
+      Effect.gen(function*() {
+        const Items = Network.define("Items", { method: "GET", url: "/api/items" })
+        const fetchEnableSeen = yield* Deferred.make<void>()
+        const slowCheckStarted = yield* Deferred.make<void>()
+        const releaseSlowCheck = yield* Deferred.make<void>()
+        let fetchEnableCount = 0
+        let heldFetchEnable: HeldCdpReply | undefined = undefined
+
+        const mock = yield* makeControllableCdpBrowser((cmd, { hold }) => {
+          if (cmd.method === "Fetch.enable") {
+            fetchEnableCount += 1
+            if (fetchEnableCount === 1 || fetchEnableCount === 2) {
+              heldFetchEnable = hold()
+              Deferred.doneUnsafe(fetchEnableSeen, Effect.void)
+              return true
+            }
+          }
+          return false
+        })
+
+        yield* Effect.gen(function*() {
+          const play = yield* Play.make()
+          // Concurrent hold calls for the same def overlap while Fetch.enable is in flight:
+          // only one Fetch.enable is sent and neither caller resolves until registration completes.
+          const holdA = yield* play.network.hold(Items).pipe(Effect.forkChild)
+          const holdB = yield* play.network.hold(Items).pipe(Effect.forkChild)
+          yield* Deferred.await(fetchEnableSeen)
+          yield* Effect.yieldNow
+          assert.strictEqual(fetchEnableCount, 1)
+          assert.isUndefined(holdA.pollUnsafe())
+          assert.isUndefined(holdB.pollUnsafe())
+          heldFetchEnable!.respond({})
+          yield* Fiber.join(holdA)
+          yield* Fiber.join(holdB)
+          assert.strictEqual(fetchEnableCount, 1)
+
+          // Interrupting the leading hold fiber lets a concurrent follower retry and complete cleanly.
+          const Items2 = Network.define("Items2", { method: "GET", url: "/api/items-2" })
+          const leader = yield* play.network.hold(Items2).pipe(Effect.forkChild)
+          const follower = yield* play.network.hold(Items2).pipe(Effect.forkChild)
+          yield* Effect.yieldNow
+          yield* Effect.yieldNow
+          assert.strictEqual(fetchEnableCount, 2)
+          assert.isUndefined(follower.pollUnsafe())
+          const interruptFiber = yield* Fiber.interrupt(leader).pipe(Effect.forkChild)
+          yield* Effect.yieldNow
+          heldFetchEnable!.respond({})
+          yield* Fiber.join(interruptFiber)
+          yield* Fiber.join(follower)
+          assert.isAtLeast(fetchEnableCount, 3)
+
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          mock.pushEvent(
+            "Fetch.requestPaused",
+            { requestId: "req-inspect-1", request: { url: "https://app.test/api/items", method: "GET", headers: {} } },
+            sessionId
+          )
+          yield* Effect.yieldNow
+
+          // Start a slow expect() that holds entry.inspecting = true
+          const firstFiber = yield* play.network.expect(
+            Items,
+            () => Deferred.succeed(slowCheckStarted, undefined).pipe(Effect.andThen(Deferred.await(releaseSlowCheck)))
+          ).pipe(Effect.forkChild)
+          yield* Deferred.await(slowCheckStarted)
+
+          // Concurrent expectExact with 0ms timeout must NOT clobber entry.inspecting while firstFiber runs
+          const exactErr = yield* play.network.expectExact(Items, { timeout: "0 millis" }).pipe(Effect.flip)
+          assert.include(exactErr.message, "already being inspected")
+
+          yield* Deferred.succeed(releaseSlowCheck, undefined)
+          const req = yield* Fiber.join(firstFiber)
+          yield* play.network.fulfillJson(req, { ok: true })
         }).pipe(Page.withIsolated({ baseUrl: "https://app.test" }), Effect.provide(mock.layer))
       }))
   })

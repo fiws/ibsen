@@ -525,11 +525,11 @@ export const nthLocator = (base: Locator.Locator, index: number): Locator.Locato
 
 const STRICT_MODE_ENVELOPE_TAG = "__ibsen_locator_envelope__" as const
 
-const HELPER_GLOBAL_KEY = "__ibsen_locator_v1"
+const HELPER_GLOBAL_KEY = "__effect_browser_locator_v2"
 
 /**
  * Self-contained browser-side helper factory installed on
- * `globalThis[Symbol.for("__ibsen_locator_v1")]` on first call per
+ * `globalThis[Symbol.for("__effect_browser_locator_v2")]` on first call per
  * execution context so subsequent locator invocations send only a tiny invoker.
  */
 const RESOLVE_HELPER_SOURCE = `
@@ -546,14 +546,149 @@ const isVisible = (el) => {
   const rect = el.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 };
+const closestComposed = (el, selector) => {
+  let cur = el;
+  while (cur) {
+    try {
+      if (cur.closest) {
+        const hit = cur.closest(selector);
+        if (hit) return hit;
+      } else if (cur.matches && cur.matches(selector)) {
+        return cur;
+      }
+    } catch {}
+    const root = cur.getRootNode ? cur.getRootNode() : null;
+    cur = root && root.host ? root.host : null;
+  }
+  return null;
+};
+const containsComposed = (ancestor, node) => {
+  if (!ancestor || !node) return false;
+  if (ancestor === node) return true;
+  if (ancestor.contains) {
+    try { if (ancestor.contains(node)) return true; } catch {}
+  }
+  let cur = node;
+  while (cur) {
+    if (cur === ancestor) return true;
+    cur = cur.assignedSlot || cur.parentNode || cur.host || null;
+  }
+  return false;
+};
 const isDisabled = (el) => {
   if (!el) return false;
   if (el.disabled === true) return true;
-  if (el.getAttribute && el.getAttribute("aria-disabled") === "true") return true;
+  if (el.matches) {
+    try { if (el.matches(":disabled")) return true; } catch {}
+  }
+  if (el.getAttribute && String(el.getAttribute("aria-disabled") || "").toLowerCase() === "true") return true;
+  if (closestComposed(el, '[inert],[aria-disabled="true" i]')) return true;
+  return false;
+};
+const isAriaHiddenOrInert = (el) => {
+  if (!el) return false;
+  if (el.getAttribute && String(el.getAttribute("aria-hidden") || "").toLowerCase() === "true") return true;
+  if (el.hasAttribute && el.hasAttribute("inert")) return true;
+  return Boolean(closestComposed(el, '[aria-hidden="true" i],[inert]'));
+};
+const NON_TEXT_TAGS = new Set(["script", "style", "noscript", "template", "head", "title", "meta", "link"]);
+const NON_FILLABLE_INPUT_TYPES = new Set([
+  "file",
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "image",
+  "hidden"
+]);
+const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
+const isNonTextElement = (el) => {
+  const tag = (el && el.tagName ? el.tagName : "").toLowerCase();
+  return NON_TEXT_TAGS.has(tag) || Boolean(el && el.closest && el.closest("script,style,noscript,template,head"));
+};
+const rootHasOpenShadow = (root) => {
+  if (root.shadowRoot) return true;
+  if (typeof root.getElementsByTagName === "function") {
+    const all = root.getElementsByTagName("*");
+    if (all && all.length > 0) {
+      for (let i = 0, n = all.length; i < n; i++) {
+        if (all[i].shadowRoot) return true;
+      }
+      return false;
+    }
+  }
+  const startChildren = root.nodeType === 9
+    ? (root.documentElement ? [root.documentElement] : null)
+    : root.children;
+  if (!startChildren) return false;
+  const scan = [];
+  for (let i = startChildren.length - 1; i >= 0; i--) scan.push(startChildren[i]);
+  while (scan.length > 0) {
+    const cur = scan.pop();
+    if (!cur) continue;
+    if (cur.shadowRoot) return true;
+    const kids = cur.children;
+    if (kids) {
+      for (let i = kids.length - 1; i >= 0; i--) scan.push(kids[i]);
+    }
+  }
+  return false;
+};
+const queryAll = (root, selector) => {
+  if (!root || !root.querySelectorAll) return [];
+  if (selector.indexOf(":scope") !== -1 || !rootHasOpenShadow(root)) {
+    return Array.from(root.querySelectorAll(selector));
+  }
+  const out = [];
+  const walk = (scopeRoot) => {
+    const matched = selector === "*" ? null : new Set(scopeRoot.querySelectorAll(selector));
+    const kids = scopeRoot.nodeType === 9
+      ? (scopeRoot.documentElement ? [scopeRoot.documentElement] : null)
+      : scopeRoot.children;
+    if (!kids) return;
+    const visitEl = (el) => {
+      if (matched === null || matched.has(el)) out.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+      const ch = el.children;
+      if (ch) {
+        for (let i = 0; i < ch.length; i++) visitEl(ch[i]);
+      }
+    };
+    for (let i = 0; i < kids.length; i++) visitEl(kids[i]);
+  };
+  if (root.shadowRoot) walk(root.shadowRoot);
+  walk(root);
+  return out;
+};
+const isFillableControl = (el) => {
+  const tag = (el && el.tagName ? el.tagName : "").toLowerCase();
+  if (tag === "textarea") return true;
+  if (tag !== "input") return false;
+  const inputType = ((el.getAttribute && el.getAttribute("type")) || "text").toLowerCase();
+  return !NON_FILLABLE_INPUT_TYPES.has(inputType);
+};
+const isHitUnobscured = (el, cx, cy) => {
+  const doc = el && el.ownerDocument;
+  if (!doc || typeof doc.elementFromPoint !== "function") return true;
+  let hit = doc.elementFromPoint(cx, cy);
+  if (hit === undefined) return true;
+  if (hit === null) return false;
+  while (hit && hit.shadowRoot && typeof hit.shadowRoot.elementFromPoint === "function") {
+    const inner = hit.shadowRoot.elementFromPoint(cx, cy);
+    if (!inner || inner === hit) break;
+    hit = inner;
+  }
+  if (containsComposed(el, hit)) return true;
+  const lbl = closestComposed(hit, "label");
+  if (lbl && (lbl.control === el || (el.labels && Array.prototype.indexOf.call(el.labels, lbl) !== -1))) {
+    return true;
+  }
   return false;
 };
 const normalizeText = (actual) => String(actual ?? "").replace(/\\s+/g, " ").trim();
-const extractRegexNeedle = (source) => {
+const extractRegexNeedle = (source, flags) => {
+  if (flags && flags.indexOf("v") !== -1) return null;
   let out = "";
   let i = 0;
   const len = source.length;
@@ -654,13 +789,11 @@ const compileMatcher = (matcher) => {
     const flags = (matcher.flags || "").replace(/g/g, "");
     const sticky = flags.includes("y");
     const re = new RegExp(matcher.value, flags);
-    const reI = flags.includes("i") ? re : new RegExp(matcher.value, flags + "i");
-    const needle = extractRegexNeedle(matcher.value);
+    const needle = extractRegexNeedle(matcher.value, flags);
     return {
       needle,
       testNorm: (norm) => { if (sticky) re.lastIndex = 0; return re.test(norm); },
-      test: (actual) => { if (sticky) re.lastIndex = 0; return re.test(normalizeText(actual)); },
-      testLoose: (actual) => { if (sticky) reI.lastIndex = 0; return reI.test(normalizeText(actual)); }
+      test: (actual) => { if (sticky) re.lastIndex = 0; return re.test(normalizeText(actual)); }
     };
   }
   if (matcher.exact) {
@@ -671,8 +804,7 @@ const compileMatcher = (matcher) => {
     return {
       needle,
       testNorm: (norm) => norm === val,
-      test: (actual) => normalizeText(actual) === val,
-      testLoose: (actual) => normalizeText(actual).toLowerCase() === valLower
+      test: (actual) => normalizeText(actual) === val
     };
   }
   const valLower = matcher.value.toLowerCase();
@@ -681,8 +813,7 @@ const compileMatcher = (matcher) => {
   return {
     needle,
     testNorm: (norm) => norm.toLowerCase().includes(valLower),
-    test: (actual) => normalizeText(actual).toLowerCase().includes(valLower),
-    testLoose: (actual) => normalizeText(actual).toLowerCase().includes(valLower)
+    test: (actual) => normalizeText(actual).toLowerCase().includes(valLower)
   };
 };
 const couldMatchText = (el, compiled) => {
@@ -711,6 +842,7 @@ const ROLE_SELECTORS = Object.assign(Object.create(null), {
   listitem: "li,[role]",
   table: "table,[role]",
   row: "tr,[role]",
+  cell: "td,[role]",
   gridcell: "td,[role]",
   dialog: "dialog,[role]",
   option: "option,[role]",
@@ -749,50 +881,83 @@ const implicitRole = (el) => {
     }
     case "textarea": return "textbox";
     case "select": return el.multiple || el.size > 1 ? "listbox" : "combobox";
-    case "img": return "img";
+    case "img": {
+      const alt = el.getAttribute && el.getAttribute("alt");
+      if (
+        alt === "" &&
+        !(el.getAttribute("aria-label") || "").trim() &&
+        !(el.getAttribute("aria-labelledby") || "").trim() &&
+        !(el.getAttribute("title") || "").trim()
+      ) return "presentation";
+      return "img";
+    }
     case "nav": return "navigation";
     case "main": return "main";
     case "ul": case "ol": return "list";
     case "li": return "listitem";
     case "table": return "table";
     case "tr": return "row";
-    case "td": return "gridcell";
+    case "td": {
+      const container = el.closest && el.closest('table,[role="table"],[role="grid"],[role="treegrid"]');
+      const cRole = container && container.getAttribute ? (container.getAttribute("role") || "").toLowerCase() : "";
+      return cRole === "grid" || cRole === "treegrid" ? "gridcell" : "cell";
+    }
     case "dialog": return "dialog";
     case "option": return "option";
     case "h1": case "h2": case "h3": case "h4": case "h5": case "h6": return "heading";
     default: return "";
   }
 };
-const matchesAccessibleName = (el, nameMatcher, hasLabels) => {
-  const ariaLabel = el.getAttribute && el.getAttribute("aria-label");
-  if (ariaLabel) return nameMatcher.test(ariaLabel);
+const resolveLabelledByText = (el, doc) => {
   const labelledBy = el.getAttribute && el.getAttribute("aria-labelledby");
-  if (labelledBy && el.ownerDocument) {
-    const parts = labelledBy.trim().split(/\\s+/).map((id) => {
-      const ref = el.ownerDocument.getElementById(id);
-      return ref ? (ref.textContent || "") : "";
-    });
-    const joined = parts.join(" ").trim();
-    if (joined) return nameMatcher.test(joined);
+  if (!labelledBy) return "";
+  const rootNode = el.getRootNode ? el.getRootNode() : doc;
+  const parts = labelledBy.trim().split(/\\s+/).map((id) => {
+    const ref = (rootNode && rootNode.getElementById && rootNode.getElementById(id)) || (doc && doc.getElementById && doc.getElementById(id));
+    return ref ? (ref.textContent || "") : "";
+  });
+  return parts.join(" ").trim();
+};
+const parseAriaTriBool = (raw) => {
+  if (raw === null || raw === undefined) return undefined;
+  const lower = String(raw).trim().toLowerCase();
+  if (lower === "true") return true;
+  if (lower === "false") return false;
+  return undefined;
+};
+const matchesAccessibleName = (el, nameMatcher, hasLabels) => {
+  const doc = el.ownerDocument;
+  const labelledByText = resolveLabelledByText(el, doc);
+  if (labelledByText) return nameMatcher.test(labelledByText);
+  const ariaLabel = el.getAttribute && el.getAttribute("aria-label");
+  if (ariaLabel && ariaLabel.trim()) return nameMatcher.test(ariaLabel);
+  if ((hasLabels || (el.getRootNode && el.getRootNode() !== doc)) && el.labels && el.labels.length > 0) {
+    const labelText = Array.from(el.labels).map((l) => l.textContent || "").join(" ").trim();
+    if (labelText) return nameMatcher.test(labelText);
   }
-  if (hasLabels && el.labels && el.labels.length > 0) {
-    return nameMatcher.test(Array.from(el.labels).map((l) => l.textContent || "").join(" ").trim());
+  const tag = (el.tagName || "").toLowerCase();
+  const inputType = tag === "input" ? (el.getAttribute && el.getAttribute("type") || "text").toLowerCase() : "";
+  if (tag === "img" || tag === "area" || (tag === "input" && inputType === "image")) {
+    const alt = el.getAttribute && el.getAttribute("alt");
+    if (alt && alt.trim()) return nameMatcher.test(alt);
   }
-  const alt = el.getAttribute && el.getAttribute("alt");
-  if (alt) return nameMatcher.test(alt);
+  if (tag === "input" && BUTTON_INPUT_TYPES.has(inputType)) {
+    const btnVal = el.value || (inputType === "submit" ? "Submit" : inputType === "reset" ? "Reset" : "");
+    if (btnVal && String(btnVal).trim()) return nameMatcher.test(btnVal);
+  }
   const title = el.getAttribute && el.getAttribute("title");
-  if (title) return nameMatcher.test(title);
-  if (
-    el.firstElementChild === null &&
-    !el.value &&
-    !el.shadowRoot &&
-    !(el.tagName && el.tagName.indexOf("-") !== -1)
-  ) {
-    const tc = el.textContent || "";
-    if (!nameMatcher.testLoose(tc) && isPureAscii(tc)) return false;
+  const hasTitle = Boolean(title && title.trim());
+  if (tag !== "input" && tag !== "textarea" && tag !== "select") {
+    if (!hasTitle && !couldMatchText(el, nameMatcher)) return false;
+    const text = el.innerText !== undefined ? el.innerText : (el.textContent || "");
+    if (text && text.trim()) return nameMatcher.test(text);
   }
-  const text = el.innerText !== undefined ? el.innerText : (el.textContent || "");
-  return nameMatcher.test(text || el.value || "");
+  if (tag === "input" || tag === "textarea") {
+    const placeholder = el.getAttribute && el.getAttribute("placeholder");
+    if (placeholder && placeholder.trim()) return nameMatcher.test(placeholder);
+  }
+  if (hasTitle) return nameMatcher.test(title);
+  return nameMatcher.test("");
 };
 const dedupe = (els) => {
   if (els.length <= 1) return els;
@@ -819,21 +984,21 @@ const resolve = (root, spec) => {
     const doc = r.nodeType === 9 ? r : r.ownerDocument;
     switch (s._tag) {
       case "Css":
-        return Array.from(r.querySelectorAll(s.selector));
+        return queryAll(r, s.selector);
       case "Role": {
         const opts = s.options || {};
         const nameMatcher = opts.name ? compileMatcher(opts.name) : null;
-        const hasLabels = nameMatcher ? (doc && doc.getElementsByTagName ? doc.getElementsByTagName("label").length > 0 : true) : false;
+        const hasLabels = nameMatcher ? (doc && doc.getElementsByTagName ? doc.getElementsByTagName("label").length > 0 || Boolean(r.shadowRoot) : true) : false;
         const sel = ROLE_SELECTORS[s.role] || (s.role ? "[role]" : "*");
-        const candidates = r.querySelectorAll(sel);
+        const candidates = queryAll(r, sel);
         const out = [];
         for (let i = 0; i < candidates.length; i++) {
           const el = candidates[i];
           if (implicitRole(el) !== s.role) continue;
           if (opts.disabled !== undefined && isDisabled(el) !== opts.disabled) continue;
           if (opts.checked !== undefined && Boolean(el.checked || el.getAttribute("aria-checked") === "true") !== opts.checked) continue;
-          if (opts.expanded !== undefined && (el.getAttribute("aria-expanded") === "true") !== opts.expanded) continue;
-          if (opts.pressed !== undefined && (el.getAttribute("aria-pressed") === "true") !== opts.pressed) continue;
+          if (opts.expanded !== undefined && parseAriaTriBool(el.getAttribute("aria-expanded")) !== opts.expanded) continue;
+          if (opts.pressed !== undefined && parseAriaTriBool(el.getAttribute("aria-pressed")) !== opts.pressed) continue;
           if (opts.selected !== undefined && Boolean(el.selected || el.getAttribute("aria-selected") === "true") !== opts.selected) continue;
           if (opts.level !== undefined) {
             const ariaLevel = el.getAttribute("aria-level");
@@ -842,45 +1007,62 @@ const resolve = (root, spec) => {
             if (level !== opts.level) continue;
           }
           if (nameMatcher && !matchesAccessibleName(el, nameMatcher, hasLabels)) continue;
-          if (!opts.includeHidden && !isVisible(el)) continue;
+          if (!opts.includeHidden && (!isVisible(el) || isAriaHiddenOrInert(el))) continue;
           out.push(el);
         }
         return out;
       }
       case "Text": {
         const m = compileMatcher(s.matcher);
-        const nodes = r.querySelectorAll("*");
+        const nodes = queryAll(r, "*");
         const out = [];
+        const matchedVisible = new Set();
         for (let i = 0; i < nodes.length; i++) {
           const el = nodes[i];
+          if (isNonTextElement(el)) continue;
           if (!couldMatchText(el, m) || !m.testNorm(getElementText(el))) continue;
+          const elVisible = isVisible(el);
+          if (!elVisible && matchedVisible.size > 0) {
+            let underVisible = false;
+            let anc = el.assignedSlot || el.parentNode || el.host || null;
+            while (anc) {
+              if (matchedVisible.has(anc)) { underVisible = true; break; }
+              anc = anc.assignedSlot || anc.parentNode || anc.host || null;
+            }
+            if (underVisible) continue;
+          }
           const kids = el.children;
           let childMatches = false;
           if (kids) {
             for (let j = 0; j < kids.length; j++) {
               const kid = kids[j];
+              if (isNonTextElement(kid)) continue;
+              if (elVisible && !isVisible(kid)) continue;
               if (couldMatchText(kid, m) && m.testNorm(getElementText(kid))) { childMatches = true; break; }
             }
           }
-          if (!childMatches) out.push(el);
+          if (!childMatches && el.shadowRoot && el.shadowRoot.children) {
+            const sKids = el.shadowRoot.children;
+            for (let j = 0; j < sKids.length; j++) {
+              const kid = sKids[j];
+              if (isNonTextElement(kid)) continue;
+              if (elVisible && !isVisible(kid)) continue;
+              if (couldMatchText(kid, m) && m.testNorm(getElementText(kid))) { childMatches = true; break; }
+            }
+          }
+          if (!childMatches) {
+            out.push(el);
+            if (elVisible) matchedVisible.add(el);
+          }
         }
         return out;
       }
       case "Label": {
         const m = compileMatcher(s.matcher);
         const isRootDoc = r.nodeType === 9;
-        const inScope = (el) => Boolean(el && (isRootDoc || (r.contains && r.contains(el))));
-        const resolveLabelledBy = (el) => {
-          const labelledBy = el.getAttribute && el.getAttribute("aria-labelledby");
-          if (!labelledBy) return "";
-          const rootNode = el.getRootNode ? el.getRootNode() : doc;
-          const parts = labelledBy.trim().split(/\\s+/).map((id) => {
-            const ref = (rootNode && rootNode.getElementById && rootNode.getElementById(id)) || (doc && doc.getElementById(id));
-            return ref ? (ref.textContent || "") : "";
-          });
-          return parts.join(" ").trim();
-        };
-        const nodes = r.querySelectorAll(
+        const inScope = (el) => Boolean(el && (isRootDoc || containsComposed(r, el)));
+        const nodes = queryAll(
+          r,
           isRootDoc
             ? "label,[aria-label],[aria-labelledby]"
             : "label,[aria-label],[aria-labelledby],input,textarea,select,button,meter,output,progress"
@@ -894,19 +1076,22 @@ const resolve = (root, spec) => {
               let target = el.control || null;
               if (!target) {
                 const forId = el.getAttribute("for");
-                target = forId && doc ? doc.getElementById(forId) : el.querySelector("input,textarea,select");
+                const rootNode = el.getRootNode ? el.getRootNode() : doc;
+                target = forId
+                  ? ((rootNode && rootNode.getElementById && rootNode.getElementById(forId)) || (doc && doc.getElementById && doc.getElementById(forId)))
+                  : el.querySelector("input,textarea,select");
               }
               if (inScope(target)) out.push(target);
             }
           } else {
-            const ariaLabel = el.getAttribute && el.getAttribute("aria-label");
-            if (ariaLabel && m.test(ariaLabel)) {
-              out.push(el);
+            const labelledByText = resolveLabelledByText(el, doc);
+            if (labelledByText) {
+              if (m.test(labelledByText)) out.push(el);
               continue;
             }
-            const labelledByText = resolveLabelledBy(el);
-            if (labelledByText && m.test(labelledByText)) {
-              out.push(el);
+            const ariaLabel = el.getAttribute && el.getAttribute("aria-label");
+            if (ariaLabel && ariaLabel.trim()) {
+              if (m.test(ariaLabel)) out.push(el);
               continue;
             }
             if (!isRootDoc && el.labels && el.labels.length > 0) {
@@ -920,7 +1105,7 @@ const resolve = (root, spec) => {
       }
       case "Placeholder": {
         const m = compileMatcher(s.matcher);
-        const nodes = r.querySelectorAll("[placeholder]");
+        const nodes = queryAll(r, "[placeholder]");
         const out = [];
         for (let i = 0; i < nodes.length; i++) {
           const el = nodes[i];
@@ -930,10 +1115,10 @@ const resolve = (root, spec) => {
       }
       case "TestId": {
         if (s.matcher.kind === "string" && s.matcher.exact) {
-          return Array.from(r.querySelectorAll("[data-testid=" + cssStr(s.matcher.value) + "]"));
+          return queryAll(r, "[data-testid=" + cssStr(s.matcher.value) + "]");
         }
         const m = compileMatcher(s.matcher);
-        const nodes = r.querySelectorAll("[data-testid]");
+        const nodes = queryAll(r, "[data-testid]");
         const out = [];
         for (let i = 0; i < nodes.length; i++) {
           const el = nodes[i];
@@ -1050,14 +1235,14 @@ const viewportOffset = (el, toTop) => {
   const scrollY = toTop && atTop && win ? (win.scrollY || 0) : undefined;
   return { x, y, atTop, hopsAboveWindow, scrollX, scrollY };
 };
-const __helper = { resolve, isVisible, isDisabled, waitUntil, viewportOffset, run, strictErr: __strictModeErr };
+const __helper = { resolve, isVisible, isDisabled, isFillableControl, isHitUnobscured, waitUntil, viewportOffset, run, strictErr: __strictModeErr };
 if (typeof globalThis !== "undefined") {
   try { globalThis[Symbol.for("${HELPER_GLOBAL_KEY}")] = __helper; } catch {}
 }
 return __helper;
 };
 const __h = (typeof globalThis !== "undefined" && globalThis[Symbol.for("${HELPER_GLOBAL_KEY}")]) || __installHelper();
-const { resolve, isVisible, isDisabled, waitUntil, viewportOffset, strictErr: __strictModeErr } = __h;
+const { resolve, isVisible, isDisabled, isFillableControl, isHitUnobscured, waitUntil, viewportOffset, strictErr: __strictModeErr } = __h;
 `
 
 /** @internal */
@@ -1372,7 +1557,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
     `function(spec, ...extra) { ${RESOLVE_HELPER_SOURCE}\nreturn __h.run(() => { ${body} }); }`
 
   const buildCachedHelperDecl = (body: string): string =>
-    `function(spec, ...extra) { const __h = typeof globalThis !== "undefined" ? globalThis[Symbol.for("${HELPER_GLOBAL_KEY}")] : undefined; if (!__h) return { ${STRICT_MODE_ENVELOPE_TAG}: true, miss: true }; const { resolve, isVisible, isDisabled, waitUntil, viewportOffset } = __h; return __h.run(() => { ${body} }); }`
+    `function(spec, ...extra) { const __h = typeof globalThis !== "undefined" ? globalThis[Symbol.for("${HELPER_GLOBAL_KEY}")] : undefined; if (!__h) return { ${STRICT_MODE_ENVELOPE_TAG}: true, miss: true }; const { resolve, isVisible, isDisabled, isFillableControl, isHitUnobscured, waitUntil, viewportOffset } = __h; return __h.run(() => { ${body} }); }`
 
   const resolveHandleFullDecl =
     `function(spec) { ${RESOLVE_HELPER_SOURCE}\ntry { const els = resolve(document, spec); return els.length === 1 ? els[0] : null; } catch (err) { if (err && err[__strictModeErr] === true) return null; throw err; } }`
@@ -1578,7 +1763,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
       Effect.gen(function*() {
         const res = yield* retryTransient(
           runHelper<{
-            readonly status: "none" | "multiple" | "not-visible" | "disabled" | "ok"
+            readonly status: "none" | "multiple" | "not-visible" | "disabled" | "obscured" | "ok"
             readonly count?: number
             readonly point?: Locator.Point
             readonly atTop?: boolean
@@ -1593,10 +1778,17 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
              if (!force && !isVisible(el)) return { status: "not-visible" };
              if (!force && requireEnabled && isDisabled(el)) return { status: "disabled" };
              if (el.scrollIntoView) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+             if (!force && !isVisible(el)) return { status: "not-visible" };
              const rect = el.getBoundingClientRect();
+             if (!force && !(rect.width > 0 && rect.height > 0)) return { status: "not-visible" };
+             const localX = pos ? rect.left + pos.x : rect.left + rect.width / 2;
+             const localY = pos ? rect.top + pos.y : rect.top + rect.height / 2;
+             if (!force && !isHitUnobscured(el, localX, localY)) {
+               return { status: "obscured" };
+             }
              const off = viewportOffset(el, toTop);
-             const x = off.x + (pos ? rect.left + pos.x : rect.left + rect.width / 2);
-             const y = off.y + (pos ? rect.top + pos.y : rect.top + rect.height / 2);
+             const x = off.x + localX;
+             const y = off.y + localY;
              return { status: "ok", point: { x, y }, atTop: off.atTop, hopsAboveWindow: off.hopsAboveWindow };`,
             [force, requireEnabled, pos ?? null, toTop]
           )
@@ -1831,7 +2023,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
              if (!force && !isVisible(el)) return { status: "not-visible" };
              if (!force && isDisabled(el)) return { status: "disabled" };
              const tag = (el.tagName || "").toLowerCase();
-             const isTextControl = tag === "input" || tag === "textarea";
+             const isTextControl = isFillableControl(el);
              if (!isTextControl && !el.isContentEditable) {
                return { status: "not-editable" };
              }
@@ -1868,7 +2060,7 @@ export const makeFrameLocatorOps = <Handle extends ElementHandle = ElementHandle
           return yield* makeActionabilityError(
             locator,
             action,
-            "element is not an input, textarea, or contenteditable element"
+            "element is not a fillable input, textarea, or contenteditable element"
           )
         }
         return res.status === "ok" ? Option.some(undefined) : Option.none<void>()

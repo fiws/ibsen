@@ -10,20 +10,35 @@ import type * as Play from "../Play.ts"
 import type { RunStep } from "./network.ts"
 import * as Runtime from "./runtime.ts"
 
+interface PageDialogState {
+  readonly queue: Array<Runtime.QueuedDialogExpectation>
+  readonly mismatches: Array<Runtime.DialogMismatch>
+  fallbackHandler:
+    | ((dialog: Dialog.Dialog) => Effect.Effect<Runtime.DialogActionResult>)
+    | undefined
+}
+
 /** @internal */
 export const makeDialogController = (
-  playScope: Scope.Scope,
   initialPage: Page.Page,
   getPageScope: (page: Page.Page) => Scope.Scope
 ): Runtime.DialogController => {
   const installedPages = new WeakSet<Page.Page>()
-  let active = false
-  let nextId = 1
-  const queue: Array<Runtime.QueuedDialogExpectation> = []
-  const mismatches: Array<Runtime.DialogMismatch> = []
-  let fallbackHandler:
+  const stateByPage = new Map<Page.Page, PageDialogState>()
+  let rootFallbackHandler:
     | ((dialog: Dialog.Dialog) => Effect.Effect<Runtime.DialogActionResult>)
     | undefined = undefined
+  let active = false
+  let nextId = 1
+
+  const getOrCreateState = (page: Page.Page): PageDialogState => {
+    let state = stateByPage.get(page)
+    if (state === undefined) {
+      state = { queue: [], mismatches: [], fallbackHandler: undefined }
+      stateByPage.set(page, state)
+    }
+    return state
+  }
 
   const ensureInstalledOn = (
     page: Page.Page,
@@ -31,31 +46,33 @@ export const makeDialogController = (
   ): Effect.Effect<void, BrowserError.BrowserError> =>
     Effect.suspend(() => {
       if (installedPages.has(page)) return Effect.void
+      const state = getOrCreateState(page)
       return InternalDrivers.getPageDriver(page).onDialog((dialog) =>
         Effect.gen(function*() {
-          const next = queue.shift()
+          const next = state.queue.shift()
           if (next !== undefined) {
             const matcherMismatch = Runtime.validateDialog(dialog, next.matcher)
             if (matcherMismatch !== undefined) {
-              mismatches.push(matcherMismatch)
+              state.mismatches.push(matcherMismatch)
             } else if (next.check !== undefined) {
               const checkMismatch = yield* next.check(dialog)
               if (checkMismatch !== undefined) {
-                mismatches.push(checkMismatch)
+                state.mismatches.push(checkMismatch)
               }
             }
 
             const result = yield* next.action(dialog)
             if (result.mismatch !== undefined) {
-              mismatches.push(result.mismatch)
+              state.mismatches.push(result.mismatch)
             }
             return result.action
           }
 
-          if (fallbackHandler !== undefined) {
-            const result = yield* fallbackHandler(dialog)
+          const effectiveFallback = state.fallbackHandler ?? rootFallbackHandler
+          if (effectiveFallback !== undefined) {
+            const result = yield* effectiveFallback(dialog)
             if (result.mismatch !== undefined) {
-              mismatches.push(result.mismatch)
+              state.mismatches.push(result.mismatch)
             }
             return result.action
           }
@@ -70,6 +87,7 @@ export const makeDialogController = (
               scope,
               Effect.sync(() => {
                 installedPages.delete(page)
+                stateByPage.delete(page)
               })
             )
           })
@@ -79,14 +97,7 @@ export const makeDialogController = (
 
   const ensureInstalled: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = Effect.flatMap(
     Page.Page,
-    (page) =>
-      ensureInstalledOn(page, getPageScope(page)).pipe(
-        Effect.andThen(
-          page !== initialPage && !installedPages.has(initialPage)
-            ? ensureInstalledOn(initialPage, playScope).pipe(Effect.ignore)
-            : Effect.void
-        )
-      )
+    (page) => ensureInstalledOn(page, getPageScope(page))
   )
 
   return {
@@ -94,11 +105,15 @@ export const makeDialogController = (
     ensureInstalled,
     ensureInstalledOn,
     setFallback: Effect.fnUntraced(function*<R>(handler: Dialog.Handler<R>) {
+      const page = yield* Page.Page
       const services = yield* Effect.context<R>()
       const nextFallback = (dialog: Dialog.Dialog) =>
         Effect.provideContext(Runtime.runDialogAction(dialog, handler), services)
-      yield* ensureInstalled
-      fallbackHandler = nextFallback
+      yield* ensureInstalledOn(page, getPageScope(page))
+      if (page === initialPage) {
+        rootFallbackHandler = nextFallback
+      }
+      getOrCreateState(page).fallbackHandler = nextFallback
       active = true
     }),
     enqueue: Effect.fnUntraced(function*<RAction = never, RCheck = never>(expectation: {
@@ -107,10 +122,11 @@ export const makeDialogController = (
       readonly action: Dialog.DialogAction | Dialog.Handler<RAction>
       readonly check?: ((dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, RCheck>) | undefined
     }) {
+      const page = yield* Page.Page
       const services = yield* Effect.context<RAction | RCheck>()
-      yield* ensureInstalled
+      yield* ensureInstalledOn(page, getPageScope(page))
       active = true
-      queue.push({
+      getOrCreateState(page).queue.push({
         id: nextId++,
         label: expectation.label,
         matcher: expectation.matcher,
@@ -120,10 +136,25 @@ export const makeDialogController = (
           : (dialog) => Effect.provideContext(Runtime.runDialogCheck(dialog, expectation.check!), services)
       })
     }),
-    getRemaining: () => queue.slice(),
-    getMismatches: () => mismatches.slice(),
-    clearMismatches: () => {
-      mismatches.length = 0
+    getRemaining: (page) => {
+      if (page !== undefined) return stateByPage.get(page)?.queue.slice() ?? []
+      const out: Array<Runtime.QueuedDialogExpectation> = []
+      for (const state of stateByPage.values()) out.push(...state.queue)
+      return out
+    },
+    getMismatches: (page) => {
+      if (page !== undefined) return stateByPage.get(page)?.mismatches.slice() ?? []
+      const out: Array<Runtime.DialogMismatch> = []
+      for (const state of stateByPage.values()) out.push(...state.mismatches)
+      return out
+    },
+    clearMismatches: (page) => {
+      if (page !== undefined) {
+        const state = stateByPage.get(page)
+        if (state !== undefined) state.mismatches.length = 0
+        return
+      }
+      for (const state of stateByPage.values()) state.mismatches.length = 0
     }
   }
 }
@@ -145,7 +176,8 @@ const parseDialogExpectation = (
 /** @internal */
 export const makePlayDialogs = (
   runStep: RunStep,
-  rt: Runtime.PlayRuntime
+  rt: Runtime.PlayRuntime,
+  page: Page.Page
 ): Play.PlayDialogs => {
   const dialogs: Play.PlayDialogs = {
     expect(actionOrOptions: any): any {
@@ -174,9 +206,9 @@ export const makePlayDialogs = (
       const site = Runtime.callSite(dialogs.expectAllConsumed)
       return runStep(
         Effect.suspend(() => {
-          const mismatches = rt.dialogs.getMismatches()
+          const mismatches = rt.dialogs.getMismatches(page)
           if (mismatches.length > 0) {
-            rt.dialogs.clearMismatches()
+            rt.dialogs.clearMismatches(page)
             const formatted = Runtime.formatDialogMismatches(mismatches)
             return Effect.fail(
               new Expect.AssertionError({
@@ -187,7 +219,7 @@ export const makePlayDialogs = (
               })
             )
           }
-          const remaining = rt.dialogs.getRemaining()
+          const remaining = rt.dialogs.getRemaining(page)
           if (remaining.length > 0) {
             return Effect.fail(
               new Expect.AssertionError({

@@ -1,6 +1,5 @@
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
-import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -8,6 +7,7 @@ import * as Option from "effect/Option"
 import * as Pipeable from "effect/Pipeable"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
+import * as TxRef from "effect/TxRef"
 import * as Browser from "../../Browser.ts"
 import * as BrowserClock from "../../BrowserClock.ts"
 import * as BrowserContext from "../../BrowserContext.ts"
@@ -19,7 +19,7 @@ import * as Intercept from "../../Intercept.ts"
 import * as InternalClock from "../../internal/clock.ts"
 import * as InternalDrivers from "../../internal/drivers.ts"
 import * as InternalErrors from "../../internal/errors.ts"
-import * as InternalStoryRecorder from "../../internal/storyRecorder.ts"
+import * as InternalStepRecorder from "../../internal/stepRecorder.ts"
 import * as Locator from "../../Locator.ts"
 import * as Page from "../../Page.ts"
 import * as Expect from "../Expect.ts"
@@ -92,6 +92,127 @@ const toFailureHookContext = (playError: Play.PlayError): Runtime.FailureHookCon
   error: playError.cause
 })
 
+const makeFatalErrorChannel = <E>(
+  initialPage: Page.Page,
+  toError: (event: E) => BrowserError.BrowserError
+) => {
+  let rootEnabled = false
+  const overrides = new WeakMap<Page.Page, boolean>()
+  const pending = new Map<Page.Page, E>()
+  const revision = TxRef.makeUnsafe(0)
+  const bump = TxRef.update(revision, (n) => n + 1)
+
+  const isEnabled = (page?: Page.Page | undefined): boolean =>
+    page !== undefined && overrides.has(page)
+      ? overrides.get(page)!
+      : rootEnabled
+
+  const find = (page?: Page.Page | undefined): readonly [Page.Page, E] | undefined => {
+    if (page !== undefined) {
+      if (isEnabled(page)) {
+        const own = pending.get(page)
+        if (own !== undefined) return [page, own]
+      }
+      if (overrides.get(page) === false) return undefined
+    }
+    if (page === undefined || isEnabled(page)) {
+      for (const [src, ev] of pending) {
+        if (isEnabled(src)) return [src, ev]
+      }
+    }
+    return undefined
+  }
+
+  const record = (sourcePage: Page.Page, event: E): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (!isEnabled(sourcePage) || pending.has(sourcePage)) return Effect.void
+      pending.set(sourcePage, event)
+      return bump
+    })
+
+  const setEnabled = (enabled: boolean, page?: Page.Page | undefined): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (page === undefined || page === initialPage) {
+        rootEnabled = enabled
+        if (!enabled) {
+          for (const src of Array.from(pending.keys())) {
+            if (!isEnabled(src)) pending.delete(src)
+          }
+        }
+      } else {
+        overrides.set(page, enabled)
+        if (!enabled) {
+          pending.delete(page)
+        }
+      }
+      return bump
+    })
+
+  const peek = (page?: Page.Page | undefined): E | undefined => find(page)?.[1]
+
+  const consume = (page?: Page.Page | undefined): E | undefined => {
+    const found = find(page)
+    if (found === undefined) return undefined
+    pending.delete(found[0])
+    return found[1]
+  }
+
+  // Non-destructive waiter: notifies without clearing the slot so callers only consume when committing to fail.
+  const awaitSignal = (page?: Page.Page | undefined): Effect.Effect<BrowserError.BrowserError> =>
+    Effect.tx(
+      Effect.flatMap(TxRef.get(revision), () => {
+        if (!isEnabled(page)) return Effect.never
+        const existing = peek(page)
+        return existing !== undefined ? Effect.succeed(toError(existing)) : Effect.txRetry
+      })
+    )
+
+  return { isEnabled, record, setEnabled, peek, consume, awaitSignal }
+}
+
+const consumePendingFatal = (
+  rt: Runtime.PlayRuntime,
+  page: Page.Page
+): BrowserError.BrowserError | undefined => {
+  const pe = rt.consumeFatalPageError(page)
+  if (pe !== undefined) return toPageError(pe)
+  const ce = rt.consumeFatalConsoleError(page)
+  if (ce !== undefined) return toConsoleError(ce)
+  return undefined
+}
+
+const raceFatalErrorBeforeEnter = <A, E, R>(
+  rt: Runtime.PlayRuntime,
+  page: Page.Page,
+  run: (enter: Effect.Effect<void, BrowserError.BrowserError>) => Effect.Effect<A, E, R>
+): Effect.Effect<A, E | BrowserError.BrowserError, R> =>
+  Effect.suspend(() => {
+    let entered = false
+    const enter: Effect.Effect<void, BrowserError.BrowserError> = Effect.suspend(() => {
+      const pending = consumePendingFatal(rt, page)
+      if (pending !== undefined) return Effect.fail(pending)
+      entered = true
+      return Effect.void
+    })
+    const eff = run(enter)
+    if (!rt.getFailOnPageError(page) && !rt.getFailOnConsoleError(page)) {
+      return eff
+    }
+    const existing = consumePendingFatal(rt, page)
+    if (existing !== undefined) return Effect.fail(existing)
+    return Effect.flatMap(
+      Effect.raceFirst(
+        Effect.map(eff, (value) => ({ _tag: "Effect" as const, value })),
+        Effect.flatMap(rt.awaitFatalErrorFor(page), (peeked) =>
+          entered ? Effect.never : Effect.succeed({ _tag: "Fatal" as const, peeked }))
+      ),
+      (winner) =>
+        winner._tag === "Effect"
+          ? Effect.succeed(winner.value)
+          : Effect.fail(consumePendingFatal(rt, page) ?? winner.peeked)
+    )
+  })
+
 const makePlayRuntime = Effect.fnUntraced(function*(
   resourceScope: Scope.Scope,
   initialPage: Page.Page
@@ -101,45 +222,38 @@ const makePlayRuntime = Effect.fnUntraced(function*(
   const getPageScope = (page: Page.Page): Scope.Scope => pageScopes.get(page) ?? resourceScope
 
   const network = makeNetworkController(getPageScope, InternalDrivers.getPageDriver(initialPage).defaultTimeout)
-  const dialogs = makeDialogController(resourceScope, initialPage, getPageScope)
+  const dialogs = makeDialogController(initialPage, getPageScope)
   const trackedPages = new WeakSet<Page.Page>()
+  const closedPages = new WeakSet<Page.Page>()
   const pageErrors: Array<Page.PageErrorEvent> = []
   const consoleErrors: Array<Page.ConsoleMessage> = []
   const transcript: Array<Runtime.StepRecord> = []
-  const failureHooks: Array<
-    (
+  interface FailureHookEntry {
+    readonly hook: (
       ctx: Runtime.FailureHookContext,
       activeTimeout: Duration.Duration | undefined
     ) => Effect.Effect<void, unknown, Page.Page>
-  > = []
-  let pageErrorSignal = yield* Deferred.make<Page.PageErrorEvent>()
-  let consoleErrorSignal = yield* Deferred.make<Page.ConsoleMessage>()
-  let failOnPageError = false
-  let failOnConsoleError = false
-  let fatalPageError: Page.PageErrorEvent | undefined = undefined
-  let fatalConsoleError: Page.ConsoleMessage | undefined = undefined
+    onlyForError?: unknown
+    hasOnlyForError?: boolean
+  }
+
+  const failureHooks: Array<FailureHookEntry> = []
+  const pageErrorChannel = makeFatalErrorChannel(initialPage, toPageError)
+  const consoleErrorChannel = makeFatalErrorChannel(initialPage, toConsoleError)
   let stepCounter = 0
   let lastFailure: Runtime.LastFailure | undefined = undefined
 
-  const recordPageError = (event: Page.PageErrorEvent): void => {
-    pageErrors.push(event)
-    if (failOnPageError) {
-      if (fatalPageError === undefined) {
-        fatalPageError = event
-      }
-      Deferred.doneUnsafe(pageErrorSignal, Exit.succeed(event))
-    }
-  }
+  const recordPageError = (sourcePage: Page.Page, event: Page.PageErrorEvent): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      pageErrors.push(event)
+      return pageErrorChannel.record(sourcePage, event)
+    })
 
-  const recordConsoleError = (msg: Page.ConsoleMessage): void => {
-    consoleErrors.push(msg)
-    if (failOnConsoleError) {
-      if (fatalConsoleError === undefined) {
-        fatalConsoleError = msg
-      }
-      Deferred.doneUnsafe(consoleErrorSignal, Exit.succeed(msg))
-    }
-  }
+  const recordConsoleError = (sourcePage: Page.Page, msg: Page.ConsoleMessage): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      consoleErrors.push(msg)
+      return consoleErrorChannel.record(sourcePage, msg)
+    })
 
   const trackPage = (
     page: Page.Page,
@@ -148,6 +262,7 @@ const makePlayRuntime = Effect.fnUntraced(function*(
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function*() {
         if (trackedPages.has(page)) return
+        closedPages.delete(page)
         trackedPages.add(page)
         pageScopes.set(page, scope)
         const pageDriver = InternalDrivers.getPageDriver(page)
@@ -160,27 +275,23 @@ const makePlayRuntime = Effect.fnUntraced(function*(
                 Effect.sync(() => {
                   trackedPages.delete(page)
                   pageScopes.delete(page)
+                  closedPages.add(page)
                 })
               )
               const pageErrorStream = yield* pageDriver.subscribe("pageError").pipe(Scope.provide(pageSubScope))
-              yield* Stream.runForEach(pageErrorStream, (event) =>
-                Effect.sync(() => {
-                  recordPageError(event)
-                })).pipe(
-                  Effect.ignore,
-                  Effect.forkIn(pageSubScope, { startImmediately: true })
-                )
+              yield* Stream.runForEach(pageErrorStream, (event) => recordPageError(page, event)).pipe(
+                Effect.ignore,
+                Effect.forkIn(pageSubScope, { startImmediately: true })
+              )
 
               const consoleStream = yield* pageDriver.subscribe("console").pipe(Scope.provide(pageSubScope))
-              yield* Stream.runForEach(consoleStream, (msg) =>
-                Effect.sync(() => {
-                  if (msg.type === "error") {
-                    recordConsoleError(msg)
-                  }
-                })).pipe(
-                  Effect.ignore,
-                  Effect.forkIn(pageSubScope, { startImmediately: true })
-                )
+              yield* Stream.runForEach(
+                consoleStream,
+                (msg) => msg.type === "error" ? recordConsoleError(page, msg) : Effect.void
+              ).pipe(
+                Effect.ignore,
+                Effect.forkIn(pageSubScope, { startImmediately: true })
+              )
             })
           )
         )
@@ -195,32 +306,50 @@ const makePlayRuntime = Effect.fnUntraced(function*(
 
   yield* trackPage(initialPage, resourceScope)
 
-  const awaitFatalError: Effect.Effect<BrowserError.BrowserError> = Effect.suspend(() => {
-    if (!failOnPageError && !failOnConsoleError) return Effect.never
-    if (failOnPageError && fatalPageError !== undefined) return Effect.succeed(toPageError(fatalPageError))
-    if (failOnConsoleError && fatalConsoleError !== undefined) return Effect.succeed(toConsoleError(fatalConsoleError))
-    if (failOnPageError && failOnConsoleError) {
-      return Effect.raceFirst(
-        Effect.map(Deferred.await(pageErrorSignal), toPageError),
-        Effect.map(Deferred.await(consoleErrorSignal), toConsoleError)
-      )
-    }
-    if (failOnPageError) {
-      return Effect.map(Deferred.await(pageErrorSignal), toPageError)
-    }
-    return Effect.map(Deferred.await(consoleErrorSignal), toConsoleError)
-  })
+  const consumeAnyFatalError = (page?: Page.Page | undefined): BrowserError.BrowserError | undefined => {
+    const pe = pageErrorChannel.consume(page)
+    if (pe !== undefined) return toPageError(pe)
+    const ce = consoleErrorChannel.consume(page)
+    if (ce !== undefined) return toConsoleError(ce)
+    return undefined
+  }
+
+  const awaitFatalErrorFor = (page?: Page.Page | undefined): Effect.Effect<BrowserError.BrowserError> =>
+    Effect.suspend(() => {
+      const watchPage = pageErrorChannel.isEnabled(page)
+      const watchConsole = consoleErrorChannel.isEnabled(page)
+      if (!watchPage && !watchConsole) return Effect.never
+      if (watchPage) {
+        const existing = pageErrorChannel.peek(page)
+        if (existing !== undefined) return Effect.succeed(toPageError(existing))
+      }
+      if (watchConsole) {
+        const existing = consoleErrorChannel.peek(page)
+        if (existing !== undefined) return Effect.succeed(toConsoleError(existing))
+      }
+      if (watchPage && watchConsole) {
+        return Effect.raceFirst(pageErrorChannel.awaitSignal(page), consoleErrorChannel.awaitSignal(page))
+      }
+      return watchPage ? pageErrorChannel.awaitSignal(page) : consoleErrorChannel.awaitSignal(page)
+    })
 
   const raceFatalError = <A, E, R>(
-    effect: Effect.Effect<A, E, R>
+    effect: Effect.Effect<A, E, R>,
+    page?: Page.Page | undefined
   ): Effect.Effect<A, E | BrowserError.BrowserError, R> =>
     Effect.suspend(() => {
-      if (!failOnPageError && !failOnConsoleError) return effect
-      if (failOnPageError && fatalPageError !== undefined) return Effect.fail(toPageError(fatalPageError))
-      if (failOnConsoleError && fatalConsoleError !== undefined) return Effect.fail(toConsoleError(fatalConsoleError))
-      return Effect.raceFirst(
-        effect,
-        Effect.flatMap(awaitFatalError, Effect.fail)
+      if (!pageErrorChannel.isEnabled(page) && !consoleErrorChannel.isEnabled(page)) return effect
+      const existing = consumeAnyFatalError(page)
+      if (existing !== undefined) return Effect.fail(existing)
+      return Effect.flatMap(
+        Effect.raceFirst(
+          Effect.map(effect, (value) => ({ _tag: "Effect" as const, value })),
+          Effect.map(awaitFatalErrorFor(page), (peeked) => ({ _tag: "Fatal" as const, peeked }))
+        ),
+        (winner) =>
+          winner._tag === "Effect"
+            ? Effect.succeed(winner.value)
+            : Effect.fail(consumeAnyFatalError(page) ?? winner.peeked)
       )
     })
 
@@ -228,30 +357,17 @@ const makePlayRuntime = Effect.fnUntraced(function*(
     scope: resourceScope,
     network,
     dialogs,
-    getFailOnPageError: () => failOnPageError,
-    setFailOnPageError: (enabled) => {
-      failOnPageError = enabled
-      if (!enabled) {
-        fatalPageError = undefined
-        if (Deferred.isDoneUnsafe(pageErrorSignal)) {
-          pageErrorSignal = Deferred.makeUnsafe<Page.PageErrorEvent>()
-        }
-      }
-    },
-    getFailOnConsoleError: () => failOnConsoleError,
-    setFailOnConsoleError: (enabled) => {
-      failOnConsoleError = enabled
-      if (!enabled) {
-        fatalConsoleError = undefined
-        if (Deferred.isDoneUnsafe(consoleErrorSignal)) {
-          consoleErrorSignal = Deferred.makeUnsafe<Page.ConsoleMessage>()
-        }
-      }
-    },
-    getFatalPageError: () => failOnPageError ? fatalPageError : undefined,
-    getFatalConsoleError: () => failOnConsoleError ? fatalConsoleError : undefined,
+    getFailOnPageError: pageErrorChannel.isEnabled,
+    setFailOnPageError: pageErrorChannel.setEnabled,
+    getFailOnConsoleError: consoleErrorChannel.isEnabled,
+    setFailOnConsoleError: consoleErrorChannel.setEnabled,
+    getFatalPageError: pageErrorChannel.peek,
+    consumeFatalPageError: pageErrorChannel.consume,
+    getFatalConsoleError: consoleErrorChannel.peek,
+    consumeFatalConsoleError: consoleErrorChannel.consume,
     getPageErrors: () => pageErrors.slice(),
     getConsoleErrors: () => consoleErrors.slice(),
+    isPageClosed: (page) => closedPages.has(page),
     enterPage: Effect.fnUntraced(function*(
       page: Page.Page,
       scope?: Scope.Scope | undefined
@@ -266,20 +382,38 @@ const makePlayRuntime = Effect.fnUntraced(function*(
       }
       return effectiveScope === resourceScope ? runtime : { ...runtime, scope: effectiveScope }
     }),
-    awaitFatalError,
+    awaitFatalErrorFor,
     raceFatalError,
-    addFailureHook: (hook) => {
-      failureHooks.push(hook)
-    },
-    runFailureHooks: (ctx, activeTimeout) =>
+    addFailureHook: (hook, hookScope) =>
+      Effect.suspend(() => {
+        const entry: FailureHookEntry = { hook }
+        failureHooks.push(entry)
+        if (hookScope === undefined || hookScope === resourceScope) {
+          return Effect.void
+        }
+        return Scope.addFinalizerExit(
+          hookScope,
+          (exit) =>
+            Effect.sync(() => {
+              if (Exit.isSuccess(exit)) {
+                const idx = failureHooks.indexOf(entry)
+                if (idx !== -1) failureHooks.splice(idx, 1)
+              } else {
+                entry.hasOnlyForError = true
+                entry.onlyForError = Cause.squash(exit.cause)
+              }
+            })
+        )
+      }),
+    runFailureHooks: (ctx, activeTimeout, matchError = ctx.error) =>
       Effect.forEach(
-        failureHooks,
-        (hook) =>
-          Effect.suspend(() => hook(ctx, activeTimeout)).pipe(
+        failureHooks.filter((entry) => !entry.hasOnlyForError || entry.onlyForError === matchError),
+        (entry) =>
+          Effect.suspend(() => entry.hook(ctx, activeTimeout)).pipe(
             Effect.catchCause((cause) =>
               Cause.hasInterruptsOnly(cause)
                 ? Effect.failCause(cause as Cause.Cause<never>)
-                : Effect.void
+                : Effect.logWarning("Play onFailure hook failed", cause)
             )
           ),
         { discard: true }
@@ -302,26 +436,29 @@ const registerFailureHook = <R>(
   rt: Runtime.PlayRuntime,
   boundPage: Page.Page,
   boundFrame: Frame.Frame,
-  handler: (context: Play.FailureContext) => Effect.Effect<void, unknown, R>
+  handler: (context: Play.FailureContext) => Effect.Effect<void, unknown, R>,
+  hookScope?: Scope.Scope | undefined
 ): Effect.Effect<void, never, Exclude<R, Page.Page | Frame.Frame>> =>
-  Effect.map(Effect.context<Exclude<R, Page.Page | Frame.Frame>>(), (services) => {
-    rt.addFailureHook((ctx, activeTimeout) =>
-      Effect.flatMap(Effect.context<Page.Page>(), (currentCtx) => {
-        const currentPage = Context.get(currentCtx, Page.Page)
-        const pageFrame = currentPage === boundPage
-          ? Context.make(Page.Page, currentPage).pipe(Context.add(Frame.Frame, boundFrame))
-          : InternalDrivers.makePageAndFrameContext(currentPage)
-        const baseContext = Context.merge(services, pageFrame)
-        const hookContext = activeTimeout !== undefined
-          ? Context.add(baseContext, InternalErrors.DefaultTimeout, activeTimeout)
-          : baseContext
-        return Effect.provideContext(
-          handler(ctx) as Effect.Effect<void, unknown, any>,
-          hookContext
-        )
-      })
-    )
-  })
+  Effect.flatMap(Effect.context<Exclude<R, Page.Page | Frame.Frame>>(), (services) =>
+    rt.addFailureHook(
+      (ctx, activeTimeout) =>
+        Effect.flatMap(Effect.context<Page.Page>(), (currentCtx) => {
+          const currentPage = Context.get(currentCtx, Page.Page)
+          const useBound = boundPage === currentPage || !rt.isPageClosed(boundPage)
+          const pageFrame = useBound
+            ? Context.make(Page.Page, boundPage).pipe(Context.add(Frame.Frame, boundFrame))
+            : InternalDrivers.makePageAndFrameContext(currentPage)
+          const baseContext = Context.merge(services, pageFrame)
+          const hookContext = activeTimeout !== undefined
+            ? Context.add(baseContext, InternalErrors.DefaultTimeout, activeTimeout)
+            : baseContext
+          return Effect.provideContext(
+            handler(ctx) as Effect.Effect<void, unknown, any>,
+            hookContext
+          )
+        }),
+      hookScope ?? rt.scope
+    ))
 
 const applySetupAndNavigate = Effect.fnUntraced(function*<RRoutes, RDialogs, RFailure>(
   rt: Runtime.PlayRuntime,
@@ -420,11 +557,11 @@ const applySetupAndNavigate = Effect.fnUntraced(function*<RRoutes, RDialogs, RFa
     }
 
     if (options.failOnPageError !== undefined) {
-      rt.setFailOnPageError(options.failOnPageError)
+      yield* rt.setFailOnPageError(options.failOnPageError, page)
     }
 
     if (options.failOnConsoleError !== undefined) {
-      rt.setFailOnConsoleError(options.failOnConsoleError)
+      yield* rt.setFailOnConsoleError(options.failOnConsoleError, page)
     }
 
     if (options.url !== undefined) {
@@ -432,12 +569,12 @@ const applySetupAndNavigate = Effect.fnUntraced(function*<RRoutes, RDialogs, RFa
         waitUntil: options.waitUntil,
         referer: options.referer
       })
-      yield* rt.raceFatalError(nav)
+      yield* rt.raceFatalError(nav, page)
     } else if (options.html !== undefined) {
       const load = pageDriver.setContent(options.html, {
         waitUntil: options.waitUntil
       })
-      yield* rt.raceFatalError(load)
+      yield* rt.raceFatalError(load, page)
     }
   })
 
@@ -511,12 +648,12 @@ const checkEndOfPlay = (
     )
   }
 
-  const fatalPageError = rt.getFatalPageError()
+  const fatalPageError = rt.consumeFatalPageError()
   if (fatalPageError !== undefined) {
     return buildEndFailure("play end-check (pageError)", toPageError(fatalPageError))
   }
 
-  const fatalConsoleError = rt.getFatalConsoleError()
+  const fatalConsoleError = rt.consumeFatalConsoleError()
   if (fatalConsoleError !== undefined) {
     return buildEndFailure("play end-check (consoleError)", toConsoleError(fatalConsoleError))
   }
@@ -631,9 +768,9 @@ const makeCursor = (
     site: Error
   ): Effect.Effect<void, Play.PlayError> =>
     Effect.suspend(() => {
-      const mismatches = rt.dialogs.getMismatches()
+      const mismatches = rt.dialogs.getMismatches(page)
       if (mismatches.length > 0) {
-        rt.dialogs.clearMismatches()
+        rt.dialogs.clearMismatches(page)
         const formatted = Runtime.formatDialogMismatches(mismatches)
         const err = new Expect.AssertionError({
           assertion: "Dialogs.expect",
@@ -644,12 +781,12 @@ const makeCursor = (
         return failStep(stepIndex, stepLabel, durationMs, err, site)
       }
 
-      const fatalPageError = rt.getFatalPageError()
+      const fatalPageError = rt.consumeFatalPageError(page)
       if (fatalPageError !== undefined) {
         return failStep(stepIndex, stepLabel, durationMs, toPageError(fatalPageError), site)
       }
 
-      const fatalConsoleError = rt.getFatalConsoleError()
+      const fatalConsoleError = rt.consumeFatalConsoleError(page)
       if (fatalConsoleError !== undefined) {
         return failStep(stepIndex, stepLabel, durationMs, toConsoleError(fatalConsoleError), site)
       }
@@ -683,8 +820,8 @@ const makeCursor = (
       const recordedLabels: Array<string> = []
 
       const withRecorder = knownLabel !== undefined
-        ? Effect.provideService(effect, InternalStoryRecorder.StepRecorder, undefined)
-        : Effect.provideService(effect, InternalStoryRecorder.StepRecorder, {
+        ? Effect.provideService(effect, InternalStepRecorder.StepRecorder, undefined)
+        : Effect.provideService(effect, InternalStepRecorder.StepRecorder, {
           record: (label) => {
             if (
               recordedLabels[recordedLabels.length - 1] !== label &&
@@ -696,7 +833,7 @@ const makeCursor = (
         })
 
       const [duration, exit] = yield* Effect.timed(
-        Effect.exit(applyTimeout(rt.raceFatalError(provideCursorServices(withRecorder))))
+        Effect.exit(applyTimeout(rt.raceFatalError(provideCursorServices(withRecorder), page)))
       )
       const durationMs = Duration.toMillis(duration)
       const baseLabel = knownLabel ?? (recordedLabels.length > 0 ? recordedLabels.join(" -> ") : "<effect>")
@@ -719,29 +856,12 @@ const makeCursor = (
       return exit.value
     })
 
-  const raceFatalErrorBeforeEnter = <A, E, R>(
-    run: (markEntered: () => void) => Effect.Effect<A, E, R>
-  ): Effect.Effect<A, E | BrowserError.BrowserError, R> =>
-    Effect.suspend(() => {
-      let entered = false
-      const eff = run(() => {
-        entered = true
-      })
-      if (!rt.getFailOnPageError() && !rt.getFailOnConsoleError()) {
-        return eff
-      }
-      return Effect.raceFirst(
-        eff,
-        Effect.flatMap(rt.awaitFatalError, (err) => entered ? Effect.never : Effect.fail(err))
-      )
-    })
-
   const runScopedBlock = <A, E, R>(
     blockLabel: string,
     site: Error,
     enter: (
       nestedPrefix: string,
-      markEntered: () => void
+      markEntered: Effect.Effect<void, BrowserError.BrowserError>
     ) => Effect.Effect<A, E, R>
   ): Effect.Effect<A, E | Play.PlayError, Exclude<R, Page.Page | Frame.Frame>> =>
     Effect.gen(function*() {
@@ -751,12 +871,14 @@ const makeCursor = (
         Effect.exit(
           applyTimeout(
             provideCursorServices(
-              raceFatalErrorBeforeEnter((markRaceEntered) =>
-                enter(nestedPrefix, () => {
-                  entered = true
-                  markRaceEntered()
-                })
-              )
+              raceFatalErrorBeforeEnter(rt, page, (markRaceEntered) =>
+                enter(
+                  nestedPrefix,
+                  Effect.tap(markRaceEntered, () =>
+                    Effect.sync(() => {
+                      entered = true
+                    }))
+                ))
             )
           )
         )
@@ -776,9 +898,9 @@ const makeCursor = (
         return yield* Effect.failCause(exit.cause as Cause.Cause<E>)
       }
       if (
-        rt.dialogs.getMismatches().length > 0 ||
-        rt.getFatalPageError() !== undefined ||
-        rt.getFatalConsoleError() !== undefined
+        rt.dialogs.getMismatches(page).length > 0 ||
+        rt.getFatalPageError(page) !== undefined ||
+        rt.getFatalConsoleError(page) !== undefined
       ) {
         yield* checkPostStepInvariants(rt.nextStepIndex(), nestedPrefix, durationMs, site)
       }
@@ -786,7 +908,7 @@ const makeCursor = (
     })
 
   const network = makePlayNetwork(runStep, rt, page)
-  const dialogs = makePlayDialogs(runStep, rt)
+  const dialogs = makePlayDialogs(runStep, rt, page)
   const expect = makePlayExpect(runStep, bindAssertion, rt)
   const clock = makePlayClock(runStep, rt)
 
@@ -795,6 +917,50 @@ const makeCursor = (
   ) => {
     const wrapped = (...args: Args) => runStep(fn(...args), undefined, Runtime.callSite(wrapped))
     return wrapped
+  }
+
+  const checkScopedDialogs = (
+    nestedPrefix: string,
+    site: Error,
+    scopeLabel: string,
+    pages: Iterable<Page.Page>
+  ): Effect.Effect<void, Play.PlayError> => {
+    const mismatches: Array<Runtime.DialogMismatch> = []
+    const unconsumed: Array<Runtime.QueuedDialogExpectation> = []
+    for (const p of pages) {
+      mismatches.push(...rt.dialogs.getMismatches(p))
+      rt.dialogs.clearMismatches(p)
+      unconsumed.push(...rt.dialogs.getRemaining(p))
+    }
+    if (mismatches.length > 0) {
+      const formatted = Runtime.formatDialogMismatches(mismatches)
+      return failStep(
+        rt.nextStepIndex(),
+        `${nestedPrefix} end-check (dialogs)`,
+        0,
+        new Expect.AssertionError({
+          assertion: "Dialogs.expect",
+          expected: `all expected dialogs on ${scopeLabel} to match`,
+          actual: formatted.actual,
+          ...(formatted.cause !== undefined ? { cause: formatted.cause } : {})
+        }),
+        site
+      )
+    }
+    if (unconsumed.length > 0) {
+      return failStep(
+        rt.nextStepIndex(),
+        `${nestedPrefix} end-check (dialogs)`,
+        0,
+        new Expect.AssertionError({
+          assertion: "Dialogs.expect",
+          expected: `all expected dialogs on ${scopeLabel} to be triggered before exit`,
+          actual: `${unconsumed.length} unconsumed: ${unconsumed.map((d) => d.label).join(", ")}`
+        }),
+        site
+      )
+    }
+    return Effect.void
   }
 
   const checkScopedPending = (
@@ -853,14 +1019,14 @@ const makeCursor = (
       if (options === undefined) {
         return runStep(Effect.void, "given.page", site)
       }
-      return Effect.suspend(() => {
+      return Effect.gen(function*() {
         if (options.failOnPageError === false) {
-          rt.setFailOnPageError(false)
+          yield* rt.setFailOnPageError(false, page)
         }
         if (options.failOnConsoleError === false) {
-          rt.setFailOnConsoleError(false)
+          yield* rt.setFailOnConsoleError(false, page)
         }
-        return runStep(
+        return yield* runStep(
           applySetupAndNavigate(rt, page, frame, timeoutCell, options),
           setupLabel(options),
           site
@@ -925,14 +1091,27 @@ const makeCursor = (
       const locators = Array.isArray(iframe)
         ? (iframe as readonly [Locator.Locator, ...ReadonlyArray<Locator.Locator>])
         : ([iframe] as readonly [Locator.Locator])
-      const label = `withinFrame(${locators.map(InternalStoryRecorder.formatLocator).join(" >> ")})`
+      const label = `withinFrame(${locators.map(InternalStepRecorder.formatLocator).join(" >> ")})`
       return runScopedBlock(label, site, (nestedPrefix, markEntered) =>
         Frame.within(
-          Effect.flatMap(Frame.Frame, (childFrame) => {
-            markEntered()
-            const child = makeCursor(rt, page, childFrame, timeoutCell, nestedPrefix, errorFactory)
-            return Effect.provideService(f(child), Page.Page, page)
-          }),
+          Effect.scopedWith((frameScope) =>
+            Effect.flatMap(Frame.Frame, (childFrame) =>
+              Effect.andThen(
+                markEntered,
+                Effect.suspend(() => {
+                  const scopedRt: Runtime.PlayRuntime = { ...rt, scope: frameScope }
+                  const child = makeCursor(
+                    scopedRt,
+                    page,
+                    childFrame,
+                    { value: timeoutCell.value },
+                    nestedPrefix,
+                    errorFactory
+                  )
+                  return Effect.provideService(f(child), Page.Page, page)
+                })
+              ))
+          ),
           ...locators
         ) as any)
     },
@@ -947,16 +1126,17 @@ const makeCursor = (
               const popupPage = yield* Page.Page
               const popupFrame = yield* Frame.Frame
               const scopedRt = yield* rt.enterPage(popupPage, popupScope)
-              markEntered()
+              yield* markEntered
               const child = makeCursor(
                 scopedRt,
                 popupPage,
                 popupFrame,
-                timeoutCell,
+                { value: timeoutCell.value },
                 nestedPrefix,
                 errorFactory
               )
               const result = yield* f(child)
+              yield* checkScopedDialogs(nestedPrefix, site, "popup page", [popupPage])
               yield* checkScopedPending(nestedPrefix, site, "popup page", (entry) => entry.page === popupPage)
               return result
             })
@@ -973,17 +1153,18 @@ const makeCursor = (
               Effect.gen(function*() {
                 const tabs = yield* Page.Tabs
                 const openedTabPages = new Set<Page.Page>()
-                markEntered()
+                yield* markEntered
                 const tabbed = makeTabbedCursor(
-                  rt,
+                  { ...rt, scope: tabsScope },
                   page,
                   frame,
-                  timeoutCell,
+                  { value: timeoutCell.value },
                   nestedPrefix,
                   errorFactory,
                   { tabs, scope: tabsScope, openedTabPages }
                 )
                 const result = yield* f(tabbed)
+                yield* checkScopedDialogs(nestedPrefix, site, "tabs", openedTabPages)
                 yield* checkScopedPending(nestedPrefix, site, "tabs", (entry) => openedTabPages.has(entry.page))
                 return result
               })
@@ -1004,11 +1185,22 @@ const makeCursor = (
         : "withClock"
       return runScopedBlock(label, site, (nestedPrefix, markEntered) =>
         BrowserClock.withClock(
-          Effect.suspend(() => {
-            markEntered()
-            const child = makeCursor(rt, page, frame, timeoutCell, nestedPrefix, errorFactory)
-            return f(child)
-          }),
+          Effect.scopedWith((clockScope) =>
+            Effect.andThen(
+              markEntered,
+              Effect.suspend(() => {
+                const child = makeCursor(
+                  { ...rt, scope: clockScope },
+                  page,
+                  frame,
+                  { value: timeoutCell.value },
+                  nestedPrefix,
+                  errorFactory
+                )
+                return f(child)
+              })
+            )
+          ),
           clockOptions
         ) as any)
     },
@@ -1020,9 +1212,13 @@ const makeCursor = (
         Effect.suspend(() => {
           const parsed = Duration.fromInputUnsafe(duration)
           const childTimeoutCell: Runtime.TimeoutCell = { value: parsed }
-          markEntered()
-          const child = makeCursor(rt, page, frame, childTimeoutCell, nestedPrefix, errorFactory)
-          return Effect.provideService(f(child), InternalErrors.DefaultTimeout, parsed)
+          return Effect.andThen(
+            markEntered,
+            Effect.suspend(() => {
+              const child = makeCursor(rt, page, frame, childTimeoutCell, nestedPrefix, errorFactory)
+              return Effect.provideService(f(child), InternalErrors.DefaultTimeout, parsed)
+            })
+          )
         }) as any)
     },
 
@@ -1035,12 +1231,12 @@ const makeCursor = (
             const personaPage = yield* Page.Page
             const personaFrame = yield* Frame.Frame
             const scopedRt = yield* rt.enterPage(personaPage, undefined)
-            markEntered()
+            yield* markEntered
             const child = makeCursor(
               scopedRt,
               personaPage,
               personaFrame,
-              timeoutCell,
+              { value: timeoutCell.value },
               nestedPrefix,
               errorFactory
             )
@@ -1102,40 +1298,35 @@ const makeTabbedCursor = (
           const nestedPrefix = prefix !== undefined ? `${prefix} > ${label}` : label
           return Effect.gen(function*() {
             let entered = false
-            const runInTab = Page.inTab(
-              Effect.gen(function*() {
-                const tabPage = yield* Page.Page
-                const tabFrame = yield* Frame.Frame
-                if (tabPage !== page) {
-                  tabsContext.openedTabPages.add(tabPage)
-                }
-                const scopedRt = yield* rt.enterPage(tabPage, tabsContext.scope)
-                entered = true
-                const child = makeCursor(
-                  scopedRt,
-                  tabPage,
-                  tabFrame,
-                  timeoutCell,
-                  nestedPrefix,
-                  errorFactory
-                )
-                return yield* f(child)
-              }),
-              name
-            ).pipe(
-              Effect.provideService(Page.Tabs, tabsContext.tabs),
-              (eff) =>
-                timeoutCell.value !== undefined
-                  ? Effect.provideService(eff, InternalErrors.DefaultTimeout, timeoutCell.value)
-                  : eff
-            )
-
-            const raced = !rt.getFailOnPageError() && !rt.getFailOnConsoleError()
-              ? runInTab
-              : Effect.raceFirst(
-                runInTab,
-                Effect.flatMap(rt.awaitFatalError, (err) => entered ? Effect.never : Effect.fail(err))
-              )
+            const raced = raceFatalErrorBeforeEnter(rt, page, (markEntered) =>
+              Page.inTab(
+                Effect.gen(function*() {
+                  const tabPage = yield* Page.Page
+                  const tabFrame = yield* Frame.Frame
+                  if (tabPage !== page) {
+                    tabsContext.openedTabPages.add(tabPage)
+                  }
+                  const scopedRt = yield* rt.enterPage(tabPage, tabsContext.scope)
+                  yield* markEntered
+                  entered = true
+                  const child = makeCursor(
+                    scopedRt,
+                    tabPage,
+                    tabFrame,
+                    { value: timeoutCell.value },
+                    nestedPrefix,
+                    errorFactory
+                  )
+                  return yield* f(child)
+                }),
+                name
+              ).pipe(
+                Effect.provideService(Page.Tabs, tabsContext.tabs),
+                (eff) =>
+                  timeoutCell.value !== undefined
+                    ? Effect.provideService(eff, InternalErrors.DefaultTimeout, timeoutCell.value)
+                    : eff
+              ))
 
             const [duration, exit] = yield* Effect.timed(Effect.exit(raced))
             const durationMs = Duration.toMillis(duration)
@@ -1153,9 +1344,9 @@ const makeTabbedCursor = (
               return yield* Effect.failCause(exit.cause as Cause.Cause<E>)
             }
 
-            if (rt.dialogs.getMismatches().length > 0) {
-              const mismatches = rt.dialogs.getMismatches()
-              rt.dialogs.clearMismatches()
+            if (rt.dialogs.getMismatches(page).length > 0) {
+              const mismatches = rt.dialogs.getMismatches(page)
+              rt.dialogs.clearMismatches(page)
               const formatted = Runtime.formatDialogMismatches(mismatches)
               return yield* failEntry(
                 nestedPrefix,
@@ -1169,11 +1360,11 @@ const makeTabbedCursor = (
                 site
               )
             }
-            const fatalPageError = rt.getFatalPageError()
+            const fatalPageError = rt.consumeFatalPageError(page)
             if (fatalPageError !== undefined) {
               return yield* failEntry(nestedPrefix, durationMs, toPageError(fatalPageError), site)
             }
-            const fatalConsoleError = rt.getFatalConsoleError()
+            const fatalConsoleError = rt.consumeFatalConsoleError(page)
             if (fatalConsoleError !== undefined) {
               return yield* failEntry(nestedPrefix, durationMs, toConsoleError(fatalConsoleError), site)
             }
@@ -1226,7 +1417,7 @@ const initPlayOnPage = <RRoutes, RDialogs, RFailure>(
           const endFailure = checkEndOfPlay(errorFactory, rt, site)
           if (endFailure !== undefined) {
             yield* rt.network.releaseAll
-            yield* rt.runFailureHooks(endFailure.hookContext, rootTimeoutCell.value).pipe(
+            yield* rt.runFailureHooks(endFailure.hookContext, rootTimeoutCell.value, endFailure.playError).pipe(
               Effect.provideService(Page.Page, page)
             )
             return yield* Effect.die(endFailure.playError)
@@ -1255,7 +1446,7 @@ const initPlayOnPage = <RRoutes, RDialogs, RFailure>(
         const hookTimeout = isLastFailure ? last.activeTimeout : rootTimeoutCell.value
 
         yield* rt.network.releaseAll
-        yield* rt.runFailureHooks(hookContext, hookTimeout).pipe(
+        yield* rt.runFailureHooks(hookContext, hookTimeout, squashed).pipe(
           Effect.provideService(Page.Page, page)
         )
       }))

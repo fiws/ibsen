@@ -46,7 +46,7 @@ const appRoutes = Intercept.all([
   // Synthetically serve the HTML document so same-origin `/api/tasks` works offline.
   Intercept.mockHtml("https://app.test/", appHtml),
   // Route handlers can yield ambient Effect services (`ApiToken` here) and pipe response modifiers.
-  Intercept.route("**/api/tasks", () =>
+  Intercept.route("https://app.test/api/tasks", () =>
     Effect.gen(function*() {
       const token = yield* ApiToken
       return Intercept.jsonUnsafe({

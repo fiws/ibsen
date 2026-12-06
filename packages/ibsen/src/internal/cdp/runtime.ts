@@ -6,6 +6,22 @@ import * as InternalErrors from "../errors.ts"
 import * as InternalJs from "../js.ts"
 import * as CdpErrors from "./errors.ts"
 
+const isMissingExecutionContextError = (error: BrowserError.BrowserError): boolean => {
+  if (error.reason._tag !== "ProtocolError") return false
+  const text = (error.reason.description ?? error.reason.message).toLowerCase()
+  return text.includes("cannot find context") ||
+    text.includes("no execution context") ||
+    text.includes("uniquecontextid")
+}
+
+const failWithException = (
+  cdp: CdpClient.CdpSession,
+  details: Runtime.ExceptionDetails
+): Effect.Effect<never, BrowserError.BrowserError> =>
+  releaseObject(cdp, details.exception?.objectId).pipe(
+    Effect.andThen(CdpErrors.formatExceptionDetails(details))
+  )
+
 const wrappedFunctionCache = new WeakMap<(...args: ReadonlyArray<any>) => unknown, string>()
 
 const getWrappedFunctionDeclaration = (fn: (...args: ReadonlyArray<any>) => unknown): string => {
@@ -82,34 +98,35 @@ export const callFunction = Effect.fnUntraced(function*(options: {
   readonly awaitPromise?: boolean | undefined
 }): Effect.fn.Return<Runtime.RemoteObject, BrowserError.BrowserError> {
   const invokeOnGlobal = (): Effect.Effect<Runtime.RemoteObject, BrowserError.BrowserError> =>
-    Effect.acquireUseRelease(
-      options.cdp.send(Runtime.evaluate, {
-        expression: "globalThis",
-        returnByValue: false
-      }).pipe(
-        CdpErrors.mapCdpError,
-        Effect.flatMap((globalResult) =>
-          globalResult.exceptionDetails !== undefined
-            ? CdpErrors.formatExceptionDetails(globalResult.exceptionDetails)
-            : Effect.succeed(globalResult.result.objectId)
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function*() {
+        const globalResult = yield* restore(
+          options.cdp.send(Runtime.evaluate, {
+            expression: "globalThis",
+            returnByValue: false
+          }).pipe(CdpErrors.mapCdpError)
         )
-      ),
-      (targetObjectId) =>
-        options.cdp.send(Runtime.callFunctionOn, {
-          functionDeclaration: options.functionDeclaration,
-          arguments: options.args,
-          objectId: targetObjectId,
-          returnByValue: options.returnByValue ?? true,
-          awaitPromise: options.awaitPromise ?? true
-        }).pipe(
-          CdpErrors.mapCdpError,
+        if (globalResult.exceptionDetails !== undefined) {
+          return yield* failWithException(options.cdp, globalResult.exceptionDetails)
+        }
+        const targetObjectId = globalResult.result.objectId
+        return yield* restore(
+          options.cdp.send(Runtime.callFunctionOn, {
+            functionDeclaration: options.functionDeclaration,
+            arguments: options.args,
+            objectId: targetObjectId,
+            returnByValue: options.returnByValue ?? true,
+            awaitPromise: options.awaitPromise ?? true
+          }).pipe(CdpErrors.mapCdpError)
+        ).pipe(
           Effect.flatMap((response) =>
             response.exceptionDetails !== undefined
-              ? CdpErrors.formatExceptionDetails(response.exceptionDetails)
+              ? failWithException(options.cdp, response.exceptionDetails)
               : Effect.succeed(response.result)
-          )
-        ),
-      (targetObjectId) => releaseObject(options.cdp, targetObjectId)
+          ),
+          Effect.ensuring(releaseObject(options.cdp, targetObjectId))
+        )
+      })
     )
 
   if (options.objectId === undefined && options.executionContextId === undefined) {
@@ -142,7 +159,9 @@ export const callFunction = Effect.fnUntraced(function*(options: {
         InternalErrors.isTransientEvaluationError(error)
       ) {
         options.onStaleExecutionContext?.(options.executionContextId)
-        if (options.allowGlobalFallback !== false) {
+        // Only fall back to globalThis when the execution context ID was already gone before `fn` ran;
+        // do not re-execute potentially side-effecting functions destroyed mid-execution by navigation.
+        if (options.allowGlobalFallback !== false && isMissingExecutionContextError(error)) {
           return invokeOnGlobal().pipe(Effect.map((result) => ({ result }) as Runtime.CallFunctionOnResult))
         }
       }
@@ -151,7 +170,7 @@ export const callFunction = Effect.fnUntraced(function*(options: {
   )
 
   if (response.exceptionDetails !== undefined) {
-    return yield* CdpErrors.formatExceptionDetails(response.exceptionDetails)
+    return yield* failWithException(options.cdp, response.exceptionDetails)
   }
 
   return response.result

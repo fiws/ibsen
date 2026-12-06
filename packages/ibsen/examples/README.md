@@ -5,7 +5,7 @@ Runnable examples demonstrating `ibsen` against a locally launched headless Chro
 ## Prerequisites
 
 - Chromium or Google Chrome installed (or set `CHROME_PATH=/path/to/chrome`).
-- Run from the repository root with `tsx` (using `tsconfig.tests.json` path mappings):
+- Run from the repository root with [`tsx`](https://tsx.is/) (using `tsconfig.tests.json` path mappings; if `tsx` is not installed globally/in the workspace, use `pnpm dlx tsx`):
 
 ```bash
 pnpm exec tsx --tsconfig tsconfig.tests.json packages/ibsen/examples/01-locators-and-extraction.ts

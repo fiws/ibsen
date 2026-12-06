@@ -607,4 +607,75 @@ describe("BrowserPool", () => {
         "https://staging.example.com/settings"
       ])
     }))
+
+  it.effect("auto-invalidates post-checkout crashed browsers, drains multiple dead entries, clamps NaN sizing, and supports fromBrowser", () =>
+    Effect.gen(function*() {
+      let launchCount = 0
+      let lastPageBrowserId = 0
+      const deadBrowsers = new Set<number>()
+      const acquire = Effect.gen(function*() {
+        const id = ++launchCount
+        const mock = yield* makeControllableCdpBrowser((cmd, { fail }) => {
+          if (deadBrowsers.has(id)) {
+            fail(
+              new CdpError.CdpError({ reason: new CdpError.TransportError({ description: `browser-${id} crashed` }) })
+            )
+            return true
+          }
+          if (cmd.method === "Target.createTarget") {
+            lastPageBrowserId = id
+          }
+          return false
+        })
+        const cdp = yield* CdpClient.make().pipe(Effect.provideService(CdpTransport.CdpTransport, mock.transport))
+        return yield* Chromium.fromCdp().pipe(Effect.provideService(CdpClient.CdpClient, cdp))
+      })
+
+      // 1. Post-checkout browser crash auto-invalidates on exit; checkout retries past 2 dead pooled entries
+      const pool = yield* BrowserPool.make({ acquire, min: 2, max: 2, maxPagesPerBrowser: Number.NaN })
+      // Warm up both pooled browsers concurrently
+      yield* Effect.all(
+        [
+          BrowserPool.withPage(Effect.void),
+          BrowserPool.withPage(Effect.void)
+        ],
+        { concurrency: 2 }
+      ).pipe(Effect.provideService(BrowserPool.BrowserPool, pool))
+      assert.strictEqual(launchCount, 2)
+
+      // Kill both warm browsers while idle -> checkout must drain both and acquire #3
+      deadBrowsers.add(1)
+      deadBrowsers.add(2)
+      yield* BrowserPool.withPage(Effect.void).pipe(Effect.provideService(BrowserPool.BrowserPool, pool))
+      assert.isAtLeast(launchCount, 3)
+
+      // Crash the checked-out browser mid-body -> auto-invalidated so next checkout launches fresh browser
+      let crashedId = 0
+      const beforeCrashLaunchCount = launchCount
+      const crashErr = yield* BrowserPool.withPage(
+        Effect.gen(function*() {
+          crashedId = lastPageBrowserId
+          deadBrowsers.add(crashedId)
+          return yield* Page.evaluate(() => 1)
+        })
+      ).pipe(Effect.provideService(BrowserPool.BrowserPool, pool), expectBrowserReason("TransportError"))
+      assert.include(crashErr.description ?? "", `browser-${crashedId} crashed`)
+
+      // Next checkout must never hand back the crashed browser (and triggers replacement launch)
+      yield* BrowserPool.withPage(Effect.void).pipe(Effect.provideService(BrowserPool.BrowserPool, pool))
+      assert.notStrictEqual(lastPageBrowserId, crashedId)
+      assert.isAtLeast(launchCount, beforeCrashLaunchCount + 1)
+
+      // 2. BrowserPool.fromBrowser wraps an existing Browser with NaN maxPages clamped safely
+      const singleMock = yield* makeMockBrowser()
+      const singleCdp = yield* CdpClient.make().pipe(
+        Effect.provideService(CdpTransport.CdpTransport, singleMock.transport)
+      )
+      const singleBrowser = yield* Chromium.fromCdp().pipe(Effect.provideService(CdpClient.CdpClient, singleCdp))
+      const wrapped = yield* BrowserPool.fromBrowser(singleBrowser, { maxPages: Number.NaN })
+      const pageCount = yield* BrowserPool.withPage(Effect.succeed(42)).pipe(
+        Effect.provideService(BrowserPool.BrowserPool, wrapped)
+      )
+      assert.strictEqual(pageCount, 42)
+    }))
 })

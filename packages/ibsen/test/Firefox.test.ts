@@ -2,6 +2,7 @@ import * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import * as Session from "@ibsen/bidi-protocol/Session"
 import {
   Browser,
+  BrowserClock,
   BrowserContext,
   BrowserPool,
   Chromium,
@@ -1358,7 +1359,8 @@ describe("Firefox / BiDi backend", () => {
         assert.isUndefined(setCookies[0]?.expiry)
         // Fractional Unix timestamps must be floored to integer js-uint for WebDriver BiDi
         assert.strictEqual(setCookies[1]?.expiry, 1900000000)
-        assert.strictEqual(addedPreloads.length, 1)
+        // Context init scripts attach per page (so BrowserClock preamble ordering matches CDP)
+        assert.strictEqual(addedPreloads.length, 0)
 
         const snapBefore = yield* BrowserContext.storageState
         assert.strictEqual(snapBefore.cookies.length, 2)
@@ -1367,6 +1369,7 @@ describe("Firefox / BiDi backend", () => {
         assert.deepStrictEqual(snapBefore.origins, state.origins)
 
         yield* Effect.gen(function*() {
+          assert.strictEqual(addedPreloads.length, 1)
           yield* Page.goto("https://app.test/alerts")
           assert.strictEqual(yield* Deferred.await(removedPreload), "preload-1")
         }).pipe(Page.withNew)
@@ -2267,5 +2270,245 @@ describe("Firefox / BiDi backend", () => {
       )
       assert.strictEqual(seenUrl, "ws://127.0.0.1:9222/session")
       assert.strictEqual(seenHeaders?.["x-bidi-token"], "bidi-secret")
+    }))
+
+  it.effect("handles BiDi #hash commit, unsupported setDownloadBehavior, exception handle disown, context initScript ordering after BrowserClock, uncached iframe dialog + interrupt dismiss, and grandchild-pipe early launch exit", () =>
+    Effect.gen(function*() {
+      const disowned: Array<string> = []
+      const preloadOrder: Array<string> = []
+      const addedPreloads: Array<string> = []
+      const removedPreloads: Array<string> = []
+      const promptReplies: Array<{ readonly context: string; readonly accept: boolean }> = []
+      let preloadSeq = 1
+
+      const mock = yield* makeMockBidiBrowser((cmd, pushEvent) => {
+        if (cmd.method === "browser.setDownloadBehavior") {
+          return { error: "unsupported operation", message: "not implemented" }
+        }
+        if (cmd.method === "browsingContext.navigate") {
+          const context = String(cmd.params.context)
+          const url = String(cmd.params.url)
+          const navigation = `nav-${cmd.id}`
+          if (url.includes("#section")) {
+            queueMicrotask(() => {
+              pushEvent("browsingContext.fragmentNavigated", { context, navigation, timestamp: 1, url })
+            })
+          }
+          return { result: { navigation, url } }
+        }
+        if (cmd.method === "script.addPreloadScript") {
+          const id = `pl-${preloadSeq++}`
+          addedPreloads.push(id)
+          const decl = String(cmd.params.functionDeclaration ?? "")
+          preloadOrder.push(decl.includes("clock/controller") ? "clock" : "user")
+          return { result: { script: id } }
+        }
+        if (cmd.method === "script.removePreloadScript") {
+          removedPreloads.push(String(cmd.params.script ?? ""))
+          return { result: {} }
+        }
+        if (cmd.method === "script.disown") {
+          disowned.push(...((cmd.params.handles as Array<string>) ?? []))
+          return { result: {} }
+        }
+        if (cmd.method === "script.callFunction") {
+          const decl = String(cmd.params.functionDeclaration ?? "")
+          if (decl.includes("disown-exc")) {
+            return {
+              result: {
+                type: "exception",
+                realm: "r1",
+                exceptionDetails: {
+                  columnNumber: 0,
+                  lineNumber: 0,
+                  text: "Error: exc",
+                  stackTrace: { callFrames: [] },
+                  exception: { type: "error", handle: "exc-handle-9" }
+                }
+              }
+            }
+          }
+          if (decl.includes("clock/controller")) {
+            return {
+              result: {
+                type: "success",
+                realm: "r1",
+                result: {
+                  type: "object",
+                  value: [
+                    ["mode", { type: "string", value: "paused" }],
+                    ["wallTime", { type: "number", value: 1000 }],
+                    ["wallOffsetMs", { type: "number", value: 0 }],
+                    ["monotonicTime", { type: "number", value: 0 }],
+                    ["pendingTimerCount", { type: "number", value: 0 }]
+                  ]
+                }
+              }
+            }
+          }
+        }
+        if (cmd.method === "browsingContext.getTree") {
+          const root = String(cmd.params.root ?? "ctx-1")
+          return {
+            result: {
+              contexts: [{
+                context: root,
+                url: "https://app.test/",
+                userContext: "default",
+                parent: null,
+                children: [{
+                  context: "uncached-iframe",
+                  url: "https://app.test/frame",
+                  userContext: "default",
+                  parent: root,
+                  children: []
+                }]
+              }]
+            }
+          }
+        }
+        if (cmd.method === "browsingContext.handleUserPrompt") {
+          promptReplies.push({ context: String(cmd.params.context), accept: Boolean(cmd.params.accept) })
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        // 1. Same-document #hash navigation with waitUntil: "commit" resolves on fragmentNavigated
+        yield* Page.goto("https://app.test/#section", { waitUntil: "commit" })
+
+        // 1b. Unrelated historyUpdated URL does NOT prematurely resolve waitUntil: "commit"
+        const mainCtxId = yield* Page.id
+        const navFiber = yield* Page.goto("https://app.test/target", { waitUntil: "commit" }).pipe(Effect.forkChild)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        mock.pushEvent("browsingContext.historyUpdated", {
+          context: mainCtxId,
+          timestamp: 2,
+          url: "https://app.test/unrelated-pushstate"
+        })
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        assert.isUndefined(navFiber.pollUnsafe())
+        mock.pushEvent("browsingContext.historyUpdated", {
+          context: mainCtxId,
+          timestamp: 3,
+          url: "https://app.test/target"
+        })
+        yield* Fiber.join(navFiber)
+
+        // 2. Context init scripts re-register AFTER BrowserClock preamble rotation
+        yield* BrowserClock.install({ time: 1000, mode: "paused" })
+        const lastTwo = preloadOrder.slice(-2)
+        assert.deepStrictEqual(lastTwo, ["clock", "user"])
+
+        // 3. Exception handle returned by script.callFunction is disowned
+        yield* Page.evaluate(() => "disown-exc").pipe(expectBrowserReason("EvaluationError"))
+        assert.include(disowned, "exc-handle-9")
+
+        // 4. userPromptOpened from an uncached iframe resolves via getTree & handles dialog
+        mock.pushEvent("browsingContext.userPromptOpened", {
+          context: "uncached-iframe",
+          type: "alert",
+          message: "from-iframe",
+          handler: "ignore"
+        })
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+        assert.isTrue(promptReplies.some((r) => r.context === "uncached-iframe"))
+
+        // 5. Interrupting an in-flight BiDi dialog handler during teardown auto-dismisses it
+        promptReplies.length = 0
+        const started = yield* Deferred.make<void>()
+        let subId = ""
+        const preloadsBeforeSub = addedPreloads.length
+        yield* Effect.gen(function*() {
+          subId = yield* Page.id
+          mock.pushEvent("browsingContext.userPromptOpened", {
+            context: subId,
+            type: "confirm",
+            message: "hang-bidi",
+            handler: "ignore"
+          })
+          yield* Deferred.await(started)
+        }).pipe(
+          Dialog.withHandler(() => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never))),
+          Page.withNew
+        )
+        assert.isTrue(promptReplies.some((r) => r.context === subId && r.accept === false))
+        // Per-page BiDi context preload scripts are removed when the page closes (no leak).
+        const subPreloads = addedPreloads.slice(preloadsBeforeSub)
+        assert.isAbove(subPreloads.length, 0)
+        for (const id of subPreloads) {
+          assert.include(removedPreloads, id)
+        }
+      }).pipe(
+        Page.withNew,
+        BrowserContext.withInitScript(() => {}),
+        BrowserContext.withNew(),
+        Effect.provide(mock.layer)
+      )
+    }))
+
+  it.effect("fails fast on early Firefox exit with open grandchild pipes and exercises fromBidi/layerWebSocket/layerLaunchBidi", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBidiBrowser()
+      // Early process exit fails fast with exitCode even if grandchild keeps stdout/stderr open
+      const fs = FileSystem.makeNoop({
+        exists: () => Effect.succeed(true),
+        stat: () => Effect.succeed({ type: "File", mode: 0o755 } as unknown as FileSystem.File.Info),
+        access: () => Effect.void,
+        makeTempDirectoryScoped: () => Effect.succeed("/tmp/ff-early-exit"),
+        writeFileString: () => Effect.void
+      })
+      const spawner = Layer.succeed(
+        ChildProcessSpawner.ChildProcessSpawner,
+        ChildProcessSpawner.make(() =>
+          Effect.succeed(
+            makeMockChildProcessHandle({
+              exitCode: 42,
+              isRunning: false,
+              stdout: Stream.never,
+              stderr: Stream.never
+            })
+          )
+        )
+      )
+      const exitFiber = yield* Firefox.launchBidi({
+        executablePath: "/usr/bin/firefox",
+        launchTimeout: "15 seconds"
+      }).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provide(spawner),
+        Effect.provide(makeMockWebSocketLayer(() => {})),
+        expectBrowserReason("LaunchError"),
+        Effect.forkChild
+      )
+      // Must fail after the 250ms flush window, far before the 15s launchTimeout
+      yield* Effect.yieldNow
+      yield* TestClock.adjust("250 millis")
+      const launchErr = yield* Fiber.join(exitFiber)
+      assert.strictEqual(launchErr.exitCode, 42)
+
+      // 7. Cover Firefox.fromBidi, layerWebSocket, and layerLaunchBidi
+      const bidiClient = yield* BidiClient.make().pipe(
+        Effect.provideService(BidiTransport.BidiTransport, mock.transport)
+      )
+      const browser = yield* Firefox.fromBidi().pipe(Effect.provideService(BidiClient.BidiClient, bidiClient))
+      assert.isTrue(Browser.isBrowser(browser))
+      yield* Effect.void.pipe(
+        Effect.provide(Firefox.layerWebSocket("ws://127.0.0.1:9999/session")),
+        Effect.provide(makeMockWebSocketLayer((_data, { close }) => close())),
+        expectBrowserReason("TransportError")
+      )
+      const missingFs = FileSystem.makeNoop({ exists: () => Effect.succeed(false) })
+      yield* Effect.void.pipe(
+        Effect.provide(Firefox.layerLaunchBidi({ executablePath: "/no/firefox" })),
+        Effect.provideService(FileSystem.FileSystem, missingFs),
+        Effect.provide(spawner),
+        Effect.provide(makeMockWebSocketLayer(() => {})),
+        expectBrowserReason("LaunchError")
+      )
     }))
 })

@@ -49,8 +49,10 @@ import type { Case } from "effect/ui/testing"
 import type * as BrowserContext from "../BrowserContext.ts"
 import type * as BrowserPool from "../BrowserPool.ts"
 import type * as Frame from "../Frame.ts"
+import * as InternalDrivers from "../internal/drivers.ts"
 import * as Locator from "../Locator.ts"
 import type * as Page from "../Page.ts"
+import * as Expect from "./Expect.ts"
 import * as InternalPlay from "./internal/play.ts"
 import * as Runtime from "./internal/runtime.ts"
 import * as Play from "./Play.ts"
@@ -295,18 +297,56 @@ const resolveCaseLaunch = <
     }
     const bare = options?.bare ?? ambient?.bare ?? true
     const waitForReady = options?.waitForReady ?? ambient?.waitForReady ?? true
-    let caseUrl: string
-    try {
-      caseUrl = url(target, baseUrl, { bare })
-    } catch (cause) {
-      return yield* Effect.fail(buildInitError(site, cause))
-    }
+    const caseUrl = yield* Effect.try({
+      try: () => url(target, baseUrl, { bare }),
+      catch: (cause) => buildInitError(site, cause)
+    })
     const { bare: _bare, url: _url, waitForReady: _waitForReady, ...rest } = options ?? {}
     return {
       playOptions: { ...rest, url: caseUrl },
       waitForReady
     }
   })
+
+const readWorkbenchRootDiagnostic = (page: Page.Page): Effect.Effect<string | undefined> =>
+  InternalDrivers.getFrameDriver(InternalDrivers.getPageDriver(page).mainFrame).evaluate(() => {
+    const root = document.querySelector("#root")
+    if (!root) return null
+    const missing = root.querySelector("main > p")
+    if (missing && typeof missing.textContent === "string" && missing.textContent.trim().length > 0) {
+      return missing.textContent.trim()
+    }
+    const pre = root.querySelector(":scope > pre, main > pre")
+    if (pre && typeof pre.textContent === "string" && pre.textContent.trim().length > 0) {
+      return pre.textContent.trim()
+    }
+    return null
+  }).pipe(
+    Effect.timeoutOption("2 seconds"),
+    Effect.map((opt) =>
+      Option.isSome(opt) && typeof opt.value === "string" && opt.value.length > 0 ? opt.value : undefined
+    ),
+    Effect.orElseSucceed(() => undefined)
+  )
+
+const enrichReadyError = (err: Play.PlayError, diagnostic: string | undefined): Play.PlayError => {
+  if (diagnostic === undefined) return err
+  const cause = new Expect.AssertionError({
+    assertion: "Workbench.ready",
+    expected: "#root[data-workbench-ready] to be attached",
+    actual: diagnostic,
+    cause: err.cause
+  })
+  return new Play.PlayError({
+    stepIndex: err.stepIndex,
+    stepLabel: err.stepLabel,
+    transcript: err.transcript,
+    pendingRequests: err.pendingRequests,
+    pageErrors: err.pageErrors,
+    consoleErrors: err.consoleErrors,
+    cause
+  })
+}
 
 const launchInScopedPlay = <R>(
   site: Error,
@@ -329,7 +369,10 @@ const launchInScopedPlay = <R>(
             const play = yield* create(playOptions).pipe(Scope.provide(childScope))
             if (waitForReady) {
               yield* play.expect(readyLocator).toBeAttached().pipe(
-                Effect.mapError((err) => Runtime.pinStack(err, site))
+                Effect.catch((err) =>
+                  Effect.flatMap(readWorkbenchRootDiagnostic(play.page), (diagnostic) =>
+                    Effect.fail(Runtime.pinStack(enrichReadyError(err, diagnostic), site)))
+                )
               )
             }
             return play
