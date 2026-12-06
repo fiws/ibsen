@@ -1,11 +1,11 @@
 import * as BidiSession from "@ibsen/bidi-protocol/Session"
 import {
   Browser,
+  BrowserClock,
   BrowserContext,
   BrowserError,
   BrowserPool,
   Chromium,
-  Clock,
   Dialog,
   Download,
   FileChooser,
@@ -15,7 +15,8 @@ import {
   Keyboard,
   Locator,
   Mouse,
-  Page
+  Page,
+  TinyBrowser
 } from "ibsen"
 import * as CdpPage from "@ibsen/cdp-protocol/Page"
 import {
@@ -31,7 +32,9 @@ import {
   type Stream
 } from "effect"
 import type * as HttpBody from "effect/http/HttpBody"
+import type * as HttpClient from "effect/http/HttpClient"
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+import type * as Socket from "effect/socket/Socket"
 import type { Html } from "effect/ui/html"
 import { describe, expect, it } from "tstyche"
 
@@ -141,7 +144,11 @@ describe("ibsen types", () => {
       })
       const a = yield* pageAndFrameWorkflow.pipe(sessions.withPage("admin"))
       const c = yield* BrowserContext.cookies().pipe(sessions.withContext("guest"))
-      expect(sessions.page("admin")).type.toBe<Layer.Layer<Page.Page | Frame.Frame, BrowserError.BrowserError>>()
+      const ac = yield* BrowserContext.cookies().pipe(sessions.withPage("admin"))
+      expect(ac).type.toBe<ReadonlyArray<BrowserContext.Cookie>>()
+      expect(sessions.page("admin")).type.toBe<
+        Layer.Layer<BrowserContext.BrowserContext | Page.Page | Frame.Frame, BrowserError.BrowserError>
+      >()
       expect(sessions.context("guest")).type.toBe<
         Layer.Layer<BrowserContext.BrowserContext, BrowserError.BrowserError>
       >()
@@ -421,22 +428,22 @@ describe("ibsen types", () => {
     expect(Intercept.json({ ok: true })).type.toBe<Effect.Effect<Intercept.FulfillAction, HttpBody.HttpBodyError>>()
 
     const proceeded = Intercept.proceed().pipe(
-      Intercept.withUrl("https://api.example/v2"),
-      Intercept.withMethod("POST"),
-      Intercept.withPostData("{}"),
+      Intercept.setUrl("https://api.example/v2"),
+      Intercept.setMethod("POST"),
+      Intercept.setPostData("{}"),
       Intercept.setHeader("x-api", "1")
     )
     expect(proceeded).type.toBe<Intercept.ProceedAction>()
 
     const fallen = Intercept.fallback().pipe(
-      Intercept.withUrl("https://api.example/v3"),
+      Intercept.setUrl("https://api.example/v3"),
       Intercept.setHeader("x-trace", "abc")
     )
     expect(fallen).type.toBe<Intercept.FallbackAction>()
 
     // Modifier type safety
     expect(Intercept.setStatus).type.not.toBeCallableWith(proceeded, 200)
-    expect(Intercept.withUrl).type.not.toBeCallableWith(fulfilled, "https://example.com")
+    expect(Intercept.setUrl).type.not.toBeCallableWith(fulfilled, "https://example.com")
     expect(Intercept.abort).type.not.toBeCallableWith("BlockedByClient")
 
     // Composable Route<R> unioning R across tuple in Intercept.all
@@ -455,10 +462,10 @@ describe("ibsen types", () => {
     >()
 
     const scopedInner: Effect.Effect<string, never, Scope.Scope> = Effect.succeed("ok")
-    expect(scopedInner.pipe(Intercept.withRoutes(combined))).type.toBe<
+    expect(scopedInner.pipe(Intercept.withRoute(combined))).type.toBe<
       Effect.Effect<string, BrowserError.BrowserError, Page.Page | Scope.Scope | LoggerTag | AuthTag>
     >()
-    expect(scopedInner.pipe(Intercept.withContextRoutes(combined))).type.toBe<
+    expect(scopedInner.pipe(Intercept.withContextRoute(combined))).type.toBe<
       Effect.Effect<
         string,
         BrowserError.BrowserError,
@@ -656,49 +663,49 @@ describe("ibsen types", () => {
     expect(handled).type.toBe<Effect.Effect<void, BrowserError.BrowserError>>()
   })
 
-  it("types dual Clock.withClock, Scope preservation, pool composition, and input rejections", () => {
+  it("types dual BrowserClock.withClock, Scope preservation, pool composition, and input rejections", () => {
     const dt = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
     const body: Effect.Effect<number, "custom-err", LoggerTag> = Effect.succeed(1)
-    expect(Clock.withClock(body)).type.toBe<
+    expect(BrowserClock.withClock(body)).type.toBe<
       Effect.Effect<number, "custom-err" | BrowserError.BrowserError, Page.Page | LoggerTag>
     >()
-    expect(Clock.withClock(body, { time: dt, mode: "paused" })).type.toBe<
+    expect(BrowserClock.withClock(body, { time: dt, mode: "paused" })).type.toBe<
       Effect.Effect<number, "custom-err" | BrowserError.BrowserError, Page.Page | LoggerTag>
     >()
-    expect(body.pipe(Clock.withClock())).type.toBe<
+    expect(body.pipe(BrowserClock.withClock())).type.toBe<
       Effect.Effect<number, "custom-err" | BrowserError.BrowserError, Page.Page | LoggerTag>
     >()
-    expect(body.pipe(Clock.withClock({ time: new Date(), mode: "fixed" }))).type.toBe<
+    expect(body.pipe(BrowserClock.withClock({ time: new Date(), mode: "fixed" }))).type.toBe<
       Effect.Effect<number, "custom-err" | BrowserError.BrowserError, Page.Page | LoggerTag>
     >()
 
     // Preserves outer Scope.Scope on inner effect
     const outerScoped: Effect.Effect<void, never, Scope.Scope | LoggerTag> = Effect.void
-    expect(outerScoped.pipe(Clock.withClock())).type.toBe<
+    expect(outerScoped.pipe(BrowserClock.withClock())).type.toBe<
       Effect.Effect<void, BrowserError.BrowserError, Scope.Scope | Page.Page | LoggerTag>
     >()
 
     // Composes with BrowserPool.withPageSetup
-    expect(BrowserPool.layerFromBrowser().pipe(BrowserPool.withPageSetup(Clock.layer()))).type.toBe<
+    expect(BrowserPool.layerFromBrowser().pipe(BrowserPool.withPageSetup(BrowserClock.layer()))).type.toBe<
       Layer.Layer<BrowserPool.BrowserPool, never, Browser.Browser>
     >()
 
-    // Clock.TimeInput reuses DateTime.DateTime.Input
-    expect<Clock.TimeInput>().type.toBe<DateTime.DateTime.Input>()
-    expect(Clock.setTime({ year: 2026, month: 1, day: 15 })).type.toBe<
+    // BrowserClock.TimeInput reuses DateTime.DateTime.Input
+    expect<BrowserClock.TimeInput>().type.toBe<DateTime.DateTime.Input>()
+    expect(BrowserClock.setTime({ year: 2026, month: 1, day: 15 })).type.toBe<
       Effect.Effect<void, BrowserError.BrowserError, Page.Page>
     >()
-    expect(Clock.setTime({ epochMilliseconds: 1_700_000_000_000 })).type.toBe<
+    expect(BrowserClock.setTime({ epochMilliseconds: 1_700_000_000_000 })).type.toBe<
       Effect.Effect<void, BrowserError.BrowserError, Page.Page>
     >()
 
     // Rejections
-    expect(Clock.install).type.not.toBeCallableWith({ mode: "invalid" })
-    expect(Clock.withClock).type.not.toBeCallableWith(body, { mode: "invalid" })
-    expect(Clock.setTime).type.not.toBeCallableWith(true)
-    expect(Clock.setTime).type.not.toBeCallableWith({ bad: true })
-    expect(Clock.adjust).type.not.toBeCallableWith({ bad: true })
-    expect(Clock.fastForward).type.not.toBeCallableWith({ bad: true })
+    expect(BrowserClock.install).type.not.toBeCallableWith({ mode: "invalid" })
+    expect(BrowserClock.withClock).type.not.toBeCallableWith(body, { mode: "invalid" })
+    expect(BrowserClock.setTime).type.not.toBeCallableWith(true)
+    expect(BrowserClock.setTime).type.not.toBeCallableWith({ bad: true })
+    expect(BrowserClock.adjust).type.not.toBeCallableWith({ bad: true })
+    expect(BrowserClock.fastForward).type.not.toBeCallableWith({ bad: true })
   })
 
   it("types Downloads, FileChoosers, FileInput/FilePayload, and pure vs FileSystem-requiring operations", () => {
@@ -820,5 +827,148 @@ describe("ibsen types", () => {
     if (BrowserError.isReason("DownloadError")(unknownValue)) {
       expect(unknownValue.reason).type.toBe<BrowserError.DownloadError>()
     }
+  })
+
+  it("types TinyBrowser, Firefox, and Chromium symmetry and API contract refinements", () => {
+    expect(TinyBrowser.layerLaunch({ env: { SECRET: Redacted.make("value") } })).type.toBe<
+      Layer.Layer<
+        Browser.Browser,
+        BrowserError.BrowserError,
+        ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Socket.WebSocketConstructor
+      >
+    >()
+    expect(TinyBrowser.layerConnect("http://127.0.0.1:41234", { headers: [["x-key", Redacted.make("k")]] })).type.toBe<
+      Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor>
+    >()
+    expect(TinyBrowser.layerWebSocket("ws://127.0.0.1:41234/session")).type.toBe<
+      Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor>
+    >()
+    expect(TinyBrowser.layerPool({ max: 2 })).type.toBe<
+      Layer.Layer<
+        BrowserPool.BrowserPool,
+        never,
+        ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Socket.WebSocketConstructor
+      >
+    >()
+    expect(TinyBrowser.bidi).type.toBe<typeof Firefox.bidi>()
+    expect(TinyBrowser.bidiContext).type.toBe<typeof Firefox.bidiContext>()
+    expect(TinyBrowser.send).type.toBe<typeof Firefox.send>()
+
+    const ffConnectOpts: Firefox.ConnectOptions = { headers: [["authorization", Redacted.make("Bearer t")]] }
+    expect(Firefox.layerConnect(Effect.succeed("http://127.0.0.1:9222"), ffConnectOpts)).type.toBe<
+      Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor>
+    >()
+    const chrConnectOpts: Chromium.ConnectOptions = {
+      headers: [["authorization", Redacted.make("Bearer t")]],
+      protocols: ["cdp"]
+    }
+    expect(Chromium.connect(Effect.succeed("http://127.0.0.1:9222"), chrConnectOpts)).type.toBe<
+      Effect.Effect<
+        Browser.Browser,
+        BrowserError.BrowserError,
+        Scope.Scope | HttpClient.HttpClient | Socket.WebSocketConstructor
+      >
+    >()
+    expect(Chromium.launch({ env: { SECRET: Redacted.make("s") } })).type.toBe<
+      Effect.Effect<
+        Browser.Browser,
+        BrowserError.BrowserError,
+        Scope.Scope | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+      >
+    >()
+    expect(Firefox.launch({ env: { SECRET: Redacted.make("s") } })).type.toBe<
+      Effect.Effect<
+        Browser.Browser,
+        BrowserError.BrowserError,
+        Scope.Scope | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Socket.WebSocketConstructor
+      >
+    >()
+
+    // Page.Tabs lifecycle helpers & guards
+    expect(Page.makeTabs).type.toBe<Effect.Effect<Page.Tabs, never, BrowserContext.BrowserContext | Scope.Scope>>()
+    expect(Page.layerTabs).type.toBe<Layer.Layer<Page.Tabs, never, BrowserContext.BrowserContext>>()
+    expect(Page.invalidateTab("main")).type.toBe<Effect.Effect<void, never, Page.Tabs>>()
+
+    const unknownVal: unknown = null
+    if (Page.isTabs(unknownVal)) {
+      expect(unknownVal).type.toBe<Page.Tabs>()
+    }
+    if (Browser.isSessions(unknownVal)) {
+      expect(unknownVal).type.toBe<Browser.Sessions<any>>()
+    }
+
+    // Locator.selectOption accepts arrays of objects/strings and rejects empty {}
+    const select = Locator.css("select")
+    expect(Locator.selectOption(select, [{ label: "One" }, { index: 1 }, "two"])).type.toBe<
+      Effect.Effect<ReadonlyArray<string>, BrowserError.BrowserError, Frame.Frame>
+    >()
+    expect(Locator.selectOption).type.not.toBeCallableWith(select, {})
+    expect(Locator.selectOption).type.not.toBeCallableWith(select, [{}])
+
+    // Locator.evaluate preserves Element inference when DOM lib is present
+    expect(
+      Locator.evaluate(select, (el) => {
+        expect(el).type.toBe<Element>()
+        return el.tagName
+      })
+    ).type.toBe<Effect.Effect<string, BrowserError.BrowserError, Frame.Frame>>()
+
+    // waitForFunction narrows out falsy primitives
+    expect(Page.waitForFunction(() => Math.random() > 0.5)).type.toBe<
+      Effect.Effect<true, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(Frame.waitForFunction((): "" | "ready" | false | 0 | 0n | null | undefined => "ready")).type.toBe<
+      Effect.Effect<"ready", BrowserError.BrowserError, Frame.Frame>
+    >()
+    expect(Page.waitForFunction((): string | false => "ok")).type.toBe<
+      Effect.Effect<string, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(Page.waitForFunction((): unknown => 1)).type.toBe<
+      Effect.Effect<{}, BrowserError.BrowserError, Page.Page>
+    >()
+
+    // ignoreHttpsErrors casing
+    const ctxOpts: BrowserContext.ContextOptions = { ignoreHttpsErrors: true }
+    void ctxOpts
+    expect(BrowserContext.layer).type.not.toBeCallableWith({ ignoreHTTPSErrors: true })
+
+    // Page.expectEvent supports { timeout }, optional options variable, and refinements
+    const maybeTimeoutOpts: { readonly timeout?: "1 second" | undefined } | undefined = undefined
+    expect(Effect.void.pipe(Page.expectEvent("console", { timeout: "2 seconds" }))).type.toBe<
+      Effect.Effect<Page.ConsoleMessage, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(Effect.void.pipe(Page.expectEvent("console", maybeTimeoutOpts))).type.toBe<
+      Effect.Effect<Page.ConsoleMessage, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(Page.expectEvent(Effect.void, "console", maybeTimeoutOpts)).type.toBe<
+      Effect.Effect<Page.ConsoleMessage, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(Page.expectEvent(Effect.void, "console", undefined, { timeout: "2 seconds" })).type.toBe<
+      Effect.Effect<Page.ConsoleMessage, BrowserError.BrowserError, Page.Page>
+    >()
+    expect(
+      Page.expectEvent(
+        Effect.void,
+        "console",
+        (m): m is Page.ConsoleMessage & { readonly type: "error" } => m.type === "error",
+        { timeout: "2 seconds" }
+      )
+    ).type.toBe<
+      Effect.Effect<Page.ConsoleMessage & { readonly type: "error" }, BrowserError.BrowserError, Page.Page>
+    >()
+
+    // Reordered Function.dual combinators preserve 1-arg data-first invocation alongside data-last
+    expect(BrowserContext.withNew(BrowserContext.id)).type.toBe<
+      Effect.Effect<BrowserContext.ContextId | undefined, BrowserError.BrowserError, Browser.Browser>
+    >()
+    expect(Page.withIsolated(Page.id)).type.toBe<
+      Effect.Effect<Frame.FrameId, BrowserError.BrowserError, Browser.Browser>
+    >()
+    expect(BrowserPool.withContext(BrowserContext.id)).type.toBe<
+      Effect.Effect<BrowserContext.ContextId | undefined, BrowserError.BrowserError, BrowserPool.BrowserPool>
+    >()
+    expect(BrowserPool.withPage(Page.id)).type.toBe<
+      Effect.Effect<Frame.FrameId, BrowserError.BrowserError, BrowserPool.BrowserPool>
+    >()
   })
 })

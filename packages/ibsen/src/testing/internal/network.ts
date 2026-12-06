@@ -16,11 +16,55 @@ import * as InternalErrors from "../../internal/errors.ts"
 import * as InternalJs from "../../internal/js.ts"
 import * as Page from "../../Page.ts"
 import * as Expect from "../Expect.ts"
-import type * as Network from "../Network.ts"
+import * as Network from "../Network.ts"
 import type * as Play from "../Play.ts"
 import * as Runtime from "./runtime.ts"
 
 const DEFAULT_NETWORK_TIMEOUT = Duration.seconds(5)
+
+interface HeldRequestMeta {
+  readonly controller: Runtime.NetworkController
+  readonly entry: Runtime.HeldRequestEntry
+  readonly def: Network.RequestDef<any, any, any, any>
+  readonly matched: Network.MatchedRequest<any>
+}
+
+const heldRequestMeta = new WeakMap<object, HeldRequestMeta>()
+
+const HeldRequestProto = {
+  [Network.HeldRequestTypeId]: {
+    _Body: (_: never) => _,
+    _Response: (_: any) => undefined,
+    _REnc: (_: never) => _
+  }
+}
+
+const makeHeldRequest = <Body, Response, REnc>(
+  controller: Runtime.NetworkController,
+  entry: Runtime.HeldRequestEntry,
+  def: Network.RequestDef<Body, any, Response, REnc>,
+  matched: Network.MatchedRequest<Body>
+): Network.HeldRequest<Body, Response, REnc> => {
+  const held: Network.HeldRequest<Body, Response, REnc> = Object.assign(
+    Object.create(HeldRequestProto),
+    matched
+  )
+  heldRequestMeta.set(held, { controller, entry, def, matched })
+  return held
+}
+
+const resolveMatcherForPage = (
+  defKey: object,
+  fallback: Intercept.Matcher,
+  page: Page.Page
+): Intercept.Matcher => {
+  const resolver = (
+    defKey as { readonly [Runtime.MatcherResolverSymbol]?: ((baseUrl: string) => Intercept.Matcher) | undefined }
+  )[Runtime.MatcherResolverSymbol]
+  if (resolver === undefined) return fallback
+  const baseUrl = InternalDrivers.getContextDriver(InternalDrivers.getPageDriver(page).context).baseUrl
+  return baseUrl !== undefined ? resolver(baseUrl) : fallback
+}
 
 /** @internal */
 export const makeNetworkController = (
@@ -29,13 +73,30 @@ export const makeNetworkController = (
 ): Runtime.NetworkController => {
   let nextId = 1
   const pending: Array<Runtime.HeldRequestEntry> = []
-  const heldDefCounts = new Map<object, number>()
   const heldDefsByPage = new WeakMap<Page.Page, Set<object>>()
-  const preKeptCounts = new Map<object, number>()
+  let preKeptCountsByPage = new WeakMap<Page.Page, Map<object, number>>()
   const recordedDefCounts = new Map<object, number>()
   const recordedDefsByPage = new WeakMap<Page.Page, Set<object>>()
   const recorded: Array<Runtime.RecordedRequestEntry> = []
   const waiters = new Set<Deferred.Deferred<void>>()
+
+  const isEntryPending = (entry: Runtime.HeldRequestEntry): boolean =>
+    pending.includes(entry) &&
+    !Deferred.isDoneUnsafe(entry.decision) &&
+    !Deferred.isDoneUnsafe(entry.released)
+
+  const snapshotPending = (page?: Page.Page | undefined): ReadonlyArray<Runtime.HeldRequestEntry> =>
+    page === undefined ? pending.slice() : pending.filter((entry) => entry.page === page)
+
+  const clearPreKept = (page: Page.Page, defKey: object): void => {
+    const pageCounts = preKeptCountsByPage.get(page)
+    if (pageCounts !== undefined) {
+      pageCounts.delete(defKey)
+      if (pageCounts.size === 0) {
+        preKeptCountsByPage.delete(page)
+      }
+    }
+  }
 
   const notifyWaiters = (): Effect.Effect<void> =>
     Effect.suspend(() => {
@@ -178,31 +239,30 @@ export const makeNetworkController = (
         }
         if (pageDefs.has(defKey)) return Effect.void
         const scope = getPageScope(page)
+        const resolvedMatcher = resolveMatcherForPage(defKey, matcher, page)
         pageDefs.add(defKey)
-        heldDefCounts.set(defKey, (heldDefCounts.get(defKey) ?? 0) + 1)
-        const decrementHeld = () => {
+        const cleanupHeld = () => {
           if (pageDefs.delete(defKey)) {
-            const next = (heldDefCounts.get(defKey) ?? 1) - 1
-            if (next <= 0) {
-              heldDefCounts.delete(defKey)
-            } else {
-              heldDefCounts.set(defKey, next)
-            }
+            clearPreKept(page, defKey)
           }
         }
         return InternalDrivers.getPageDriver(page).addRoute(
-          Intercept.route(matcher, (request) =>
+          Intercept.route(resolvedMatcher, (request) =>
             Effect.gen(function*() {
               const decision = yield* Deferred.make<Intercept.Action>()
               const released = yield* Deferred.make<void>()
-              const preKept = preKeptCounts.get(defKey) ?? 0
+              const pageCounts = preKeptCountsByPage.get(page)
+              const preKept = pageCounts?.get(defKey) ?? 0
               let kept = false
-              if (preKept > 0) {
+              if (preKept > 0 && pageCounts !== undefined) {
                 kept = true
                 if (preKept === 1) {
-                  preKeptCounts.delete(defKey)
+                  pageCounts.delete(defKey)
+                  if (pageCounts.size === 0) {
+                    preKeptCountsByPage.delete(page)
+                  }
                 } else {
-                  preKeptCounts.set(defKey, preKept - 1)
+                  pageCounts.set(defKey, preKept - 1)
                 }
               }
               const entry: Runtime.HeldRequestEntry = {
@@ -244,12 +304,12 @@ export const makeNetworkController = (
             Scope.addFinalizer(
               scope,
               Effect.suspend(() => {
-                decrementHeld()
+                cleanupHeld()
                 return releaseMatching((entry) => entry.page === page && entry.defKey === defKey)
               })
             )
           ),
-          Effect.onError(() => Effect.sync(decrementHeld))
+          Effect.onError(() => Effect.sync(cleanupHeld))
         )
       }),
 
@@ -268,6 +328,7 @@ export const makeNetworkController = (
         }
         if (pageDefs.has(defKey)) return Effect.void
         const scope = getPageScope(page)
+        const resolvedMatcher = resolveMatcherForPage(defKey, matcher, page)
         pageDefs.add(defKey)
         recordedDefCounts.set(defKey, (recordedDefCounts.get(defKey) ?? 0) + 1)
         const cleanup = () => {
@@ -281,7 +342,7 @@ export const makeNetworkController = (
           }
         }
         return InternalDrivers.getPageDriver(page).addRoute(
-          Intercept.route(matcher, (request) =>
+          Intercept.route(resolvedMatcher, (request) =>
             Effect.suspend(() => {
               recorded.push({ defKey, defName, page, request, inspected: false, inspecting: false })
               return notifyWaiters().pipe(Effect.as(Intercept.fallback()))
@@ -293,32 +354,58 @@ export const makeNetworkController = (
         )
       }),
 
-    keepPending: (defs, currentPage) => {
-      for (const defKey of defs) {
-        const isHeld = (heldDefCounts.get(defKey) ?? 0) > 0
-        const hasPending = pending.some((entry) => entry.defKey === defKey)
-        if (!isHeld && !hasPending) return defKey
-      }
-      for (const defKey of defs) {
-        const matchingOnPage = currentPage !== undefined
-          ? pending.filter((entry) => entry.defKey === defKey && entry.page === currentPage && !entry.kept)
-          : []
-        if (matchingOnPage.length > 0) {
-          for (const entry of matchingOnPage) {
-            entry.kept = true
+    keepPending: (targets, currentPage) => {
+      const pageDefs = heldDefsByPage.get(currentPage)
+      for (const target of targets) {
+        if (target._tag === "Entry") {
+          if (!isEntryPending(target.entry)) {
+            return {
+              expected: `pending held request ${target.entry.defName}`,
+              actual: `${Runtime.formatHeldRequest(target.entry)} was already resolved, aborted, or closed`
+            }
           }
         } else {
-          const matchingAny = pending.filter((entry) => entry.defKey === defKey && !entry.kept)
-          if (matchingAny.length > 0) {
-            for (const entry of matchingAny) {
+          const isHeld = pageDefs?.has(target.defKey) === true
+          const hasPending = pending.some((entry) => entry.defKey === target.defKey && entry.page === currentPage)
+          if (!isHeld && !hasPending) {
+            return {
+              expected: `held or pending request ${target.defName}`,
+              actual: `${target.defName} is not held on the current page and has no pending requests on it`
+            }
+          }
+        }
+      }
+      for (const target of targets) {
+        if (target._tag === "Entry") {
+          target.entry.kept = true
+        } else {
+          const matchingOnPage = pending.filter((entry) =>
+            entry.defKey === target.defKey && entry.page === currentPage && !entry.kept
+          )
+          if (matchingOnPage.length > 0) {
+            for (const entry of matchingOnPage) {
               entry.kept = true
             }
-          } else if (!pending.some((entry) => entry.defKey === defKey && entry.kept)) {
-            preKeptCounts.set(defKey, (preKeptCounts.get(defKey) ?? 0) + 1)
+          } else if (
+            !pending.some((entry) => entry.defKey === target.defKey && entry.page === currentPage && entry.kept)
+          ) {
+            let pageCounts = preKeptCountsByPage.get(currentPage)
+            if (pageCounts === undefined) {
+              pageCounts = new Map()
+              preKeptCountsByPage.set(currentPage, pageCounts)
+            }
+            pageCounts.set(target.defKey, (pageCounts.get(target.defKey) ?? 0) + 1)
           }
         }
       }
       return undefined
+    },
+
+    claimEntry: (entry) => {
+      if (!isEntryPending(entry)) return "settled"
+      if (entry.resolving) return "resolving"
+      entry.resolving = true
+      return "claimed"
     },
 
     getUnkeptPending: (predicate) =>
@@ -329,8 +416,10 @@ export const makeNetworkController = (
         () => {
           const includeInspected = options?.includeInspected === true
           const claim = options?.claim
+          const targetPage = options?.page
           const match = pending.find((entry) => {
             if (entry.defKey !== defKey) return false
+            if (targetPage !== undefined && entry.page !== targetPage) return false
             if (claim === "resolve") return !entry.resolving
             if (claim === "inspect") return !entry.inspected && !entry.inspecting
             return includeInspected || !entry.inspected
@@ -393,33 +482,40 @@ export const makeNetworkController = (
         (page === undefined || entry.page === page)
       ),
 
-    waitForPending: (predicate, timeoutInput, restore) =>
+    waitForPending: (predicate, timeoutInput, restore, page) =>
       waitWithTimeout(
-        () =>
-          predicate(pending)
+        () => {
+          const current = snapshotPending(page)
+          return predicate(current)
             ? Option.some<Runtime.PendingWaitResult>({
-              pending: pending.slice(),
+              pending: current,
               timedOut: Option.none()
             })
-            : Option.none(),
+            : Option.none()
+        },
         timeoutInput,
         (timeout) =>
           Effect.succeed<Runtime.PendingWaitResult>({
-            pending: pending.slice(),
+            pending: snapshotPending(page),
             timedOut: Option.some(timeout)
           }),
         restore
       ),
 
-    getPending: () => pending.slice(),
+    getPending: snapshotPending,
 
     notifyWaiters,
 
     removeAndResolve: Effect.fnUntraced(function*(entry, action) {
       const idx = pending.indexOf(entry)
-      if (idx !== -1) {
-        pending.splice(idx, 1)
+      if (idx === -1 || Deferred.isDoneUnsafe(entry.released)) {
+        if (idx !== -1) {
+          pending.splice(idx, 1)
+          yield* notifyWaiters()
+        }
+        return false
       }
+      pending.splice(idx, 1)
       const settled = yield* Deferred.succeed(entry.decision, action)
       yield* notifyWaiters()
       if (settled) {
@@ -429,7 +525,7 @@ export const makeNetworkController = (
     }),
 
     releaseAll: Effect.suspend(() => {
-      preKeptCounts.clear()
+      preKeptCountsByPage = new WeakMap()
       return releaseMatching(() => true)
     })
   }
@@ -556,15 +652,39 @@ const evalCallback = <Body, A, E, R>(
     )
   )
 
+const PROMISE_NETWORK_CHECK_ERROR = "Network check callback must not return a Promise; return void or an Effect instead"
+
 const runCheck = <Body, E, R>(
   assertionName: string,
   defName: string,
   matched: Network.MatchedRequest<Body>,
-  check?: ((request: Network.MatchedRequest<Body>) => void | Effect.Effect<void, E, R>) | undefined
+  check?: ((request: Network.MatchedRequest<Body>) => unknown) | undefined
 ): Effect.Effect<void, Expect.AssertionError | E, R> =>
   check === undefined
     ? Effect.void
-    : evalCallback(assertionName, `request check for ${defName} to pass`, matched, check)
+    : Effect.suspend(() => {
+      const result = check(matched)
+      const directRejected = Runtime.rejectThenable(result, PROMISE_NETWORK_CHECK_ERROR)
+      if (directRejected !== undefined) return directRejected
+      if (Effect.isEffect(result)) {
+        return Effect.flatMap(result as Effect.Effect<unknown, E, R>, (value) => {
+          const yieldedRejected = Runtime.rejectThenable(value, PROMISE_NETWORK_CHECK_ERROR)
+          return yieldedRejected !== undefined ? yieldedRejected : Effect.void
+        })
+      }
+      return Effect.void
+    }).pipe(
+      Effect.catchDefect((err) =>
+        Effect.fail(
+          new Expect.AssertionError({
+            assertion: assertionName,
+            expected: `request check for ${defName} to pass`,
+            actual: Runtime.formatUnknown(err),
+            cause: err
+          })
+        )
+      )
+    )
 
 const parseCheckOrOptions = (
   checkOrOptions:
@@ -572,20 +692,54 @@ const parseCheckOrOptions = (
     | {
       readonly check?: ((request: Network.MatchedRequest<any>) => void | Effect.Effect<void, any, any>) | undefined
       readonly timeout?: Duration.Input | undefined
+      readonly includeKept?: boolean | undefined
     }
     | undefined
 ): {
   readonly check: ((request: Network.MatchedRequest<any>) => void | Effect.Effect<void, any, any>) | undefined
   readonly timeout: Duration.Input | undefined
+  readonly includeKept: boolean
 } =>
   typeof checkOrOptions === "function"
-    ? { check: checkOrOptions, timeout: undefined }
-    : { check: checkOrOptions?.check, timeout: checkOrOptions?.timeout }
+    ? { check: checkOrOptions, timeout: undefined, includeKept: false }
+    : {
+      check: checkOrOptions?.check,
+      timeout: checkOrOptions?.timeout,
+      includeKept: checkOrOptions?.includeKept === true
+    }
+
+const partitionPending = (
+  entries: ReadonlyArray<Runtime.HeldRequestEntry>,
+  includeKept: boolean
+): {
+  readonly visible: ReadonlyArray<Runtime.HeldRequestEntry>
+  readonly kept: ReadonlyArray<Runtime.HeldRequestEntry>
+} => {
+  if (includeKept) return { visible: entries, kept: [] }
+  const visible: Array<Runtime.HeldRequestEntry> = []
+  const kept: Array<Runtime.HeldRequestEntry> = []
+  for (const entry of entries) {
+    if (entry.kept) {
+      kept.push(entry)
+    } else {
+      visible.push(entry)
+    }
+  }
+  return { visible, kept }
+}
 
 /** @internal */
 export const formatEntries = (
   entries: ReadonlyArray<{ readonly defName: string; readonly request: Intercept.InterceptedRequest }>
 ): string => entries.length === 0 ? "none" : entries.map(Runtime.formatHeldRequest).join(", ")
+
+const formatEntriesWithKept = (
+  visible: ReadonlyArray<Runtime.HeldRequestEntry>,
+  kept: ReadonlyArray<Runtime.HeldRequestEntry>
+): string => {
+  const base = formatEntries(visible)
+  return kept.length > 0 ? `${base} (kept: ${formatEntries(kept)})` : base
+}
 
 /** @internal */
 export type RunStep = <A, E, R>(
@@ -594,12 +748,61 @@ export type RunStep = <A, E, R>(
   site: Error
 ) => Effect.Effect<A, Play.PlayError, Exclude<R, Page.Page | Frame.Frame>>
 
+const targetLabel = (target: Network.RequestDef<any, any, any, any> | Network.HeldRequest<any, any, any>): string =>
+  Network.isHeldRequest(target) ? heldRequestMeta.get(target)?.def.name ?? "HeldRequest" : target.name
+
 /** @internal */
 export const makePlayNetwork = (
   runStep: RunStep,
-  rt: Runtime.PlayRuntime
+  rt: Runtime.PlayRuntime,
+  page: Page.Page
 ): Play.PlayNetwork => {
-  const resolveEntry = <Body, RDef, EAction, RAction>(
+  const getOwnedMeta = (
+    target: Network.HeldRequest<any, any, any>,
+    assertionName: string
+  ): Effect.Effect<HeldRequestMeta, Expect.AssertionError> => {
+    const meta = heldRequestMeta.get(target)
+    if (meta === undefined || meta.controller !== rt.network) {
+      return Effect.fail(
+        new Expect.AssertionError({
+          assertion: assertionName,
+          expected: "held request belonging to this Play",
+          actual: meta !== undefined
+            ? `${Runtime.formatHeldRequest(meta.entry)} belongs to a different Play`
+            : "invalid or foreign HeldRequest handle"
+        })
+      )
+    }
+    return Effect.succeed(meta)
+  }
+
+  const resolveClaimedEntry = <EAction, RAction>(
+    assertionName: string,
+    defName: string,
+    entry: Runtime.HeldRequestEntry,
+    computeAction: Effect.Effect<Intercept.Action, EAction, RAction>,
+    restore: Runtime.Restore
+  ): Effect.Effect<void, Expect.AssertionError | EAction, RAction> =>
+    Effect.gen(function*() {
+      const decisionExit = yield* Effect.exit(restore(computeAction))
+      if (Exit.isFailure(decisionExit)) {
+        entry.resolving = false
+        yield* rt.network.notifyWaiters()
+        return yield* Effect.failCause(decisionExit.cause)
+      }
+      const resolved = yield* rt.network.removeAndResolve(entry, decisionExit.value)
+      if (!resolved) {
+        return yield* Effect.fail(
+          new Expect.AssertionError({
+            assertion: assertionName,
+            expected: `held request ${defName} to resolve`,
+            actual: `${Runtime.formatHeldRequest(entry)} was closed or aborted before resolution`
+          })
+        )
+      }
+    })
+
+  const resolveDef = <Body, RDef, EAction, RAction>(
     assertionName: string,
     def: Network.RequestDef<Body, RDef, any, any>,
     action:
@@ -614,6 +817,7 @@ export const makePlayNetwork = (
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function*() {
         const entry = yield* rt.network.waitForNext(def, def.name, {
+          page,
           timeout,
           includeInspected: true,
           claim: "resolve",
@@ -623,39 +827,52 @@ export const makePlayNetwork = (
             new Expect.AssertionError({
               assertion: assertionName,
               expected: `held request ${def.name} to resolve`,
-              actual: `${err.message} (pending: ${formatEntries(rt.network.getPending())})`,
+              actual: `${err.message} (pending: ${formatEntries(rt.network.getPending(page))})`,
               cause: err
             })
           )
         )
-        const decisionExit = yield* Effect.exit(
-          restore(
-            typeof action === "function"
-              ? Effect.flatMap(decodeMatchedRequest(def, entry.request, assertionName), action)
-              : Effect.succeed(action)
-          )
-        )
-        if (Exit.isFailure(decisionExit)) {
-          entry.resolving = false
-          yield* rt.network.notifyWaiters()
-          return yield* Effect.failCause(decisionExit.cause)
-        }
-        const resolved = yield* rt.network.removeAndResolve(entry, decisionExit.value)
-        if (!resolved) {
+        const computeAction = typeof action === "function"
+          ? Effect.flatMap(decodeMatchedRequest(def, entry.request, assertionName), action)
+          : Effect.succeed(action)
+        return yield* resolveClaimedEntry(assertionName, def.name, entry, computeAction, restore)
+      })
+    )
+
+  const resolveHeld = <EAction, RAction>(
+    assertionName: string,
+    target: Network.HeldRequest<any, any, any>,
+    makeAction: (meta: HeldRequestMeta) => Effect.Effect<Intercept.Action, EAction, RAction>
+  ): Effect.Effect<void, Expect.AssertionError | EAction, RAction> =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function*() {
+        const meta = yield* getOwnedMeta(target, assertionName)
+        const status = rt.network.claimEntry(meta.entry)
+        if (status === "settled") {
           return yield* Effect.fail(
             new Expect.AssertionError({
               assertion: assertionName,
-              expected: `held request ${def.name} to resolve`,
-              actual: `${Runtime.formatHeldRequest(entry)} was closed or aborted before resolution`
+              expected: `held request ${meta.def.name} to resolve`,
+              actual: `${Runtime.formatHeldRequest(meta.entry)} was already resolved, aborted, or closed`
             })
           )
         }
+        if (status === "resolving") {
+          return yield* Effect.fail(
+            new Expect.AssertionError({
+              assertion: assertionName,
+              expected: `held request ${meta.def.name} to resolve`,
+              actual: `${Runtime.formatHeldRequest(meta.entry)} is already being resolved`
+            })
+          )
+        }
+        return yield* resolveClaimedEntry(assertionName, meta.def.name, meta.entry, makeAction(meta), restore)
       })
     )
 
   const network: Play.PlayNetwork = {
     get pending() {
-      return rt.network.getPending().map((entry) => ({
+      return rt.network.getPending(page).map((entry) => ({
         name: entry.defName,
         request: entry.request,
         kept: entry.kept
@@ -688,24 +905,32 @@ export const makePlayNetwork = (
       return runStep(rt.network.mock(route), "Network.mock", site)
     },
 
-    keepPending(...defs) {
+    keepPending(...targets) {
       const site = Runtime.callSite(network.keepPending)
       return runStep(
-        Effect.flatMap(Page.Page, (page) => {
-          const invalid = rt.network.keepPending(defs, page)
+        Effect.gen(function*() {
+          const resolvedTargets: Array<Runtime.KeepPendingTarget> = []
+          for (const target of targets) {
+            if (Network.isHeldRequest(target)) {
+              const meta = yield* getOwnedMeta(target, "Network.keepPending")
+              resolvedTargets.push({ _tag: "Entry", entry: meta.entry })
+            } else {
+              resolvedTargets.push({ _tag: "Def", defKey: target, defName: target.name })
+            }
+          }
+          const invalid = rt.network.keepPending(resolvedTargets, page)
           if (invalid !== undefined) {
-            const invalidDef = defs.find((d) => d === invalid)!
-            return Effect.fail(
+            return yield* Effect.fail(
               new Expect.AssertionError({
                 assertion: "Network.keepPending",
-                expected: `held or pending request ${invalidDef.name}`,
-                actual: `${invalidDef.name} is not held on any active page and has no pending requests`
+                expected: invalid.expected,
+                actual: invalid.actual
               })
             )
           }
-          return Effect.void
+          yield* rt.network.notifyWaiters()
         }),
-        `Network.keepPending(${defs.map((d) => d.name).join(", ")})`,
+        `Network.keepPending(${targets.map(targetLabel).join(", ")})`,
         site
       )
     },
@@ -717,6 +942,7 @@ export const makePlayNetwork = (
         Effect.uninterruptibleMask((restore) =>
           Effect.gen(function*() {
             const entry = yield* rt.network.waitForNext(def, def.name, {
+              page,
               timeout,
               claim: "inspect",
               restore
@@ -725,7 +951,7 @@ export const makePlayNetwork = (
                 new Expect.AssertionError({
                   assertion: "Network.expect",
                   expected: `held request ${def.name}`,
-                  actual: `${err.message} (pending: ${formatEntries(rt.network.getPending())})`,
+                  actual: `${err.message} (pending: ${formatEntries(rt.network.getPending(page))})`,
                   cause: err
                 })
               )
@@ -746,7 +972,7 @@ export const makePlayNetwork = (
             }
             entry.inspected = true
             entry.inspecting = false
-            return checkExit.value
+            return makeHeldRequest(rt.network, entry, def, checkExit.value)
           })
         ),
         `Network.expect(${def.name})`,
@@ -758,7 +984,11 @@ export const makePlayNetwork = (
       const site = Runtime.callSite(network.expectExact)
       if (Array.isArray(defOrDefs)) {
         const defs = defOrDefs as ReadonlyArray<Network.RequestDef<any, any, any, any>>
-        const options = checkOrOptions as { readonly timeout?: Duration.Input | undefined } | undefined
+        const options = checkOrOptions as {
+          readonly timeout?: Duration.Input | undefined
+          readonly includeKept?: boolean | undefined
+        } | undefined
+        const includeKept = options?.includeKept === true
         const label = `Network.expectExact([${defs.map((d) => d.name).join(", ")}])`
 
         const expectedCounts = new Map<
@@ -775,8 +1005,9 @@ export const makePlayNetwork = (
         }
 
         const isReadyOrViolated = (pendingEntries: ReadonlyArray<Runtime.HeldRequestEntry>): boolean => {
+          const visible = includeKept ? pendingEntries : pendingEntries.filter((entry) => !entry.kept)
           const actualCounts = new Map<object, number>()
-          for (const entry of pendingEntries) {
+          for (const entry of visible) {
             const nextCount = (actualCounts.get(entry.defKey) ?? 0) + 1
             actualCounts.set(entry.defKey, nextCount)
             const expected = expectedCounts.get(entry.defKey)
@@ -784,7 +1015,7 @@ export const makePlayNetwork = (
               return true
             }
           }
-          if (pendingEntries.length < defs.length) return false
+          if (visible.length < defs.length) return false
           for (const [key, { count }] of expectedCounts) {
             if ((actualCounts.get(key) ?? 0) < count) return false
           }
@@ -793,23 +1024,23 @@ export const makePlayNetwork = (
 
         return runStep(
           Effect.gen(function*() {
-            const waitResult = yield* rt.network.waitForPending(isReadyOrViolated, options?.timeout)
+            const waitResult = yield* rt.network.waitForPending(isReadyOrViolated, options?.timeout, undefined, page)
             if (Option.isNone(waitResult.timedOut) && defs.length > 0) {
               yield* Effect.yieldNow
             }
-            const currentPending = rt.network.getPending()
+            const { kept, visible } = partitionPending(rt.network.getPending(page), includeKept)
             const actualCounts = new Map<object, number>()
-            for (const entry of currentPending) {
+            for (const entry of visible) {
               actualCounts.set(entry.defKey, (actualCounts.get(entry.defKey) ?? 0) + 1)
             }
-            const exactMatch = currentPending.length === defs.length &&
+            const exactMatch = visible.length === defs.length &&
               Array.from(expectedCounts.entries()).every(([key, { count }]) => actualCounts.get(key) === count)
             if (!exactMatch) {
               return yield* Effect.fail(
                 new Expect.AssertionError({
                   assertion: "Network.expectExact",
                   expected: defs.length === 0 ? "no held requests" : `[${defs.map((d) => d.name).join(", ")}]`,
-                  actual: formatEntries(currentPending),
+                  actual: formatEntriesWithKept(visible, kept),
                   ...(Option.isSome(waitResult.timedOut)
                     ? { duration: Duration.format(waitResult.timedOut.value) }
                     : {})
@@ -823,32 +1054,33 @@ export const makePlayNetwork = (
       }
 
       const def = defOrDefs as Network.RequestDef<any, any, any, any>
-      const { check, timeout } = parseCheckOrOptions(checkOrOptions)
+      const { check, includeKept, timeout } = parseCheckOrOptions(checkOrOptions)
       return runStep(
         Effect.uninterruptibleMask((restore) =>
           Effect.gen(function*() {
             const waitResult = yield* rt.network.waitForPending(
-              (entries) => entries.length >= 1,
+              (entries) => (includeKept ? entries : entries.filter((entry) => !entry.kept)).length >= 1,
               timeout,
-              restore
+              restore,
+              page
             )
             if (Option.isNone(waitResult.timedOut)) {
               yield* restore(Effect.yieldNow)
             }
-            const currentPending = rt.network.getPending()
-            if (currentPending.length !== 1 || currentPending[0].defKey !== def) {
+            const { kept, visible } = partitionPending(rt.network.getPending(page), includeKept)
+            if (visible.length !== 1 || visible[0].defKey !== def) {
               return yield* Effect.fail(
                 new Expect.AssertionError({
                   assertion: "Network.expectExact",
                   expected: `exact single held request ${def.name}`,
-                  actual: formatEntries(currentPending),
+                  actual: formatEntriesWithKept(visible, kept),
                   ...(Option.isSome(waitResult.timedOut)
                     ? { duration: Duration.format(waitResult.timedOut.value) }
                     : {})
                 })
               )
             }
-            const entry = currentPending[0]
+            const entry = visible[0]
             entry.inspecting = true
             const checkExit = yield* Effect.exit(
               restore(
@@ -866,7 +1098,7 @@ export const makePlayNetwork = (
             }
             entry.inspected = true
             entry.inspecting = false
-            return checkExit.value
+            return makeHeldRequest(rt.network, entry, def, checkExit.value)
           })
         ),
         `Network.expectExact(${def.name})`,
@@ -930,71 +1162,110 @@ export const makePlayNetwork = (
     recorded(def) {
       const site = Runtime.callSite(network.recorded)
       return runStep(
-        Effect.flatMap(Page.Page, (page) =>
+        Effect.suspend(() =>
           Effect.forEach(
             rt.network.getRecorded(def, page),
             (entry) => decodeMatchedRequest(def, entry.request, "Network.recorded")
-          )),
+          )
+        ),
         `Network.recorded(${def.name})`,
         site
       )
     },
 
-    resolve(def: Network.RequestDef<any, any, any, any>, action: any, options?: any): any {
+    resolve(
+      target: Network.RequestDef<any, any, any, any> | Network.HeldRequest<any, any, any>,
+      action: any,
+      options?: any
+    ): any {
       const site = Runtime.callSite(network.resolve)
+      if (Network.isHeldRequest(target)) {
+        return runStep(
+          resolveHeld("Network.resolve", target, (meta) =>
+            typeof action === "function"
+              ? evalCallback("Network.resolve", `action callback for ${meta.def.name} to succeed`, meta.matched, action)
+              : Effect.succeed(action)),
+          `Network.resolve(${targetLabel(target)})`,
+          site
+        )
+      }
       return runStep(
         typeof action === "function"
-          ? resolveEntry(
+          ? resolveDef(
             "Network.resolve",
-            def,
-            (matched) => evalCallback("Network.resolve", `action callback for ${def.name} to succeed`, matched, action),
+            target,
+            (matched) =>
+              evalCallback("Network.resolve", `action callback for ${target.name} to succeed`, matched, action),
             options?.timeout
           )
-          : resolveEntry("Network.resolve", def, action, options?.timeout),
-        `Network.resolve(${def.name})`,
+          : resolveDef("Network.resolve", target, action, options?.timeout),
+        `Network.resolve(${target.name})`,
         site
       )
     },
 
-    fulfillJson(def: Network.RequestDef<any, any, any, any>, data: unknown, options?: any): any {
+    fulfillJson(
+      target: Network.RequestDef<any, any, any, any> | Network.HeldRequest<any, any, any>,
+      data: unknown,
+      options?: any
+    ): any {
       const site = Runtime.callSite(network.fulfillJson)
+      if (Network.isHeldRequest(target)) {
+        return runStep(
+          resolveHeld("Network.fulfillJson", target, (meta) =>
+            typeof data === "function"
+              ? Effect.flatMap(
+                evalCallback(
+                  "Network.fulfillJson",
+                  `response callback for ${meta.def.name} to succeed`,
+                  meta.matched,
+                  data as (request: Network.MatchedRequest<any>) => unknown
+                ),
+                (payload) => buildJsonFulfillAction(meta.def, payload, options)
+              )
+              : buildJsonFulfillAction(meta.def, data, options)),
+          `Network.fulfillJson(${targetLabel(target)}, status=${options?.status ?? 200})`,
+          site
+        )
+      }
       return runStep(
         typeof data === "function"
-          ? resolveEntry(
+          ? resolveDef(
             "Network.fulfillJson",
-            def,
+            target,
             (matched) =>
               Effect.flatMap(
                 evalCallback(
                   "Network.fulfillJson",
-                  `response callback for ${def.name} to succeed`,
+                  `response callback for ${target.name} to succeed`,
                   matched,
                   data as (request: Network.MatchedRequest<any>) => unknown
                 ),
-                (payload) => buildJsonFulfillAction(def, payload, options)
+                (payload) => buildJsonFulfillAction(target, payload, options)
               ),
             options?.timeout
           )
           : Effect.flatMap(
-            Effect.suspend(() => buildJsonFulfillAction(def, data, options)),
-            (action) => resolveEntry("Network.fulfillJson", def, action, options?.timeout)
+            Effect.suspend(() => buildJsonFulfillAction(target, data, options)),
+            (action) => resolveDef("Network.fulfillJson", target, action, options?.timeout)
           ),
-        `Network.fulfillJson(${def.name}, status=${options?.status ?? 200})`,
+        `Network.fulfillJson(${target.name}, status=${options?.status ?? 200})`,
         site
       )
     },
 
-    expectNone() {
+    expectNone(options) {
       const site = Runtime.callSite(network.expectNone)
+      const includeKept = options?.includeKept === true
       return runStep(
         Effect.suspend(() => {
-          const currentPending = rt.network.getPending()
-          if (currentPending.length === 0) return Effect.void
+          const { kept, visible } = partitionPending(rt.network.getPending(page), includeKept)
+          if (visible.length === 0) return Effect.void
           return Effect.fail(
             new Expect.AssertionError({
               assertion: "Network.expectNone",
               expected: "no pending held requests",
-              actual: formatEntries(currentPending)
+              actual: formatEntriesWithKept(visible, kept)
             })
           )
         }),

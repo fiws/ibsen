@@ -15,30 +15,25 @@ import type * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import type * as Session from "@ibsen/bidi-protocol/Session"
 import type * as Bidi from "@ibsen/bidi/Bidi"
 import * as BidiClient from "@ibsen/bidi/BidiClient"
-import * as BidiTransport from "@ibsen/bidi/BidiTransport"
-import * as Deferred from "effect/Deferred"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 import * as ChildProcess from "effect/process/ChildProcess"
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import type * as Redacted from "effect/Redacted"
 import type * as Scope from "effect/Scope"
 import type * as Socket from "effect/socket/Socket"
-import * as Stream from "effect/Stream"
 import * as Browser from "./Browser.ts"
 import * as BrowserError from "./BrowserError.ts"
-import * as BrowserPool from "./BrowserPool.ts"
-import * as Frame from "./Frame.ts"
+import type * as BrowserPool from "./BrowserPool.ts"
+import type * as Frame from "./Frame.ts"
 import * as InternalBidiBrowser from "./internal/bidi/browser.ts"
 import * as InternalBidiErrors from "./internal/bidi/errors.ts"
-import * as InternalDrivers from "./internal/drivers.ts"
-import * as InternalEncoding from "./internal/encoding.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalFiles from "./internal/files.ts"
 import * as InternalLauncher from "./internal/launcher.ts"
+import type * as Page from "./Page.ts"
 
 /**
  * Named Firefox browser release channel searched by {@link resolveExecutable}.
@@ -50,15 +45,15 @@ import * as InternalLauncher from "./internal/launcher.ts"
 export type Channel = "firefox" | "firefox-beta" | "firefox-nightly" | "firefox-esr"
 
 /**
- * Options shared by {@link launch}, {@link layerLaunch}, {@link launchBidi},
- * and {@link layerLaunchBidi}.
+ * Options shared by {@link launch}, {@link layerLaunch}, {@link layerPool},
+ * {@link launchBidi}, and {@link layerLaunchBidi}.
  *
  * @stability experimental
  * @category models
  * @since 4.1.6
  */
 export interface LaunchOptions {
-  /** Path to the Firefox executable. Auto-discovered via `channel` and standard OS locations when omitted. */
+  /** Path to the Firefox executable. Auto-discovered via `channel`, `PATH`, and standard OS locations when omitted. */
   readonly executablePath?: string | undefined
   readonly channel?: Channel | undefined
   /** Run Firefox in headless mode (`--headless`). Defaults to `true`. */
@@ -72,13 +67,34 @@ export interface LaunchOptions {
   readonly prefs?: Readonly<Record<string, string | number | boolean>> | undefined
   /** Extra capabilities merged into `session.new`'s `alwaysMatch` object. */
   readonly capabilities?: Session.CapabilityRequest | undefined
-  readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  readonly env?: Readonly<Record<string, string | Redacted.Redacted<string> | undefined>> | undefined
   readonly cwd?: string | undefined
   /** Maximum time to wait for Firefox to advertise its WebDriver BiDi WebSocket URL. Defaults to `"15 seconds"`. */
   readonly launchTimeout?: Duration.Input | undefined
   readonly openTimeout?: Duration.Input | undefined
   readonly bidiTimeout?: Duration.Input | undefined
   readonly defaultTimeout?: Duration.Input | undefined
+}
+
+/**
+ * Options shared by {@link connect}, {@link layerConnect},
+ * {@link makeWebSocket}, and {@link layerWebSocket}.
+ *
+ * @stability experimental
+ * @category models
+ * @since 4.1.6
+ */
+export interface ConnectOptions {
+  readonly bidiTimeout?: Duration.Input | undefined
+  readonly defaultTimeout?: Duration.Input | undefined
+  readonly openTimeout?: Duration.Input | undefined
+  /** Extra capabilities merged into BiDi `session.new`'s `alwaysMatch` object. */
+  readonly capabilities?: Session.CapabilityRequest | undefined
+  /** Existing absolute directory path on the remote browser host where downloaded files are saved. User-supplied directories are not deleted when the browser closes. */
+  readonly downloadsPath?: string | undefined
+  readonly headers?: Page.HeadersInput | undefined
+  readonly highWaterMark?: number | undefined
+  readonly protocols?: string | Array<string> | undefined
 }
 
 const DEFAULT_PREFS: Readonly<Record<string, string | number | boolean>> = {
@@ -115,6 +131,13 @@ const CHANNEL_CANDIDATES: Readonly<Record<Channel, ReadonlyArray<string>>> = {
   ]
 }
 
+const CHANNEL_EXECUTABLE_NAMES: Readonly<Record<Channel, ReadonlyArray<string>>> = {
+  firefox: ["firefox"],
+  "firefox-beta": ["firefox-beta"],
+  "firefox-nightly": ["firefox-nightly", "firefox-trunk"],
+  "firefox-esr": ["firefox-esr"]
+}
+
 const ENV_EXECUTABLE_KEYS = ["FIREFOX_PATH", "FIREFOX_BIN"] as const
 
 const DEFAULT_CHANNELS: ReadonlyArray<Channel> = ["firefox", "firefox-esr", "firefox-beta", "firefox-nightly"]
@@ -139,24 +162,12 @@ const buildLaunchArgs = (profileDir: string, options?: LaunchOptions | undefined
   return args
 }
 
-const normalizeBidiEndpoint = (endpoint: string): string => {
-  try {
-    const parsed = new URL(endpoint)
-    if (parsed.pathname === "" || parsed.pathname === "/") {
-      parsed.pathname = "/session"
-    }
-    return parsed.toString()
-  } catch {
-    return endpoint
-  }
-}
-
 const BIDI_LISTENING_RE = /WebDriver BiDi listening on (wss?:\/\/[^\s]+)/
 
 /**
  * Resolves a local Firefox executable path from `options`, configuration
  * variables (`FIREFOX_PATH`, `FIREFOX_BIN`) read via the ambient
- * `ConfigProvider`, and standard OS installation paths.
+ * `ConfigProvider`, `PATH`, and standard OS installation paths.
  *
  * @stability experimental
  * @category discovery
@@ -171,6 +182,7 @@ export const resolveExecutable = (options?: {
     envKeys: ENV_EXECUTABLE_KEYS,
     defaultEnvKey: "FIREFOX_PATH",
     channelCandidates: CHANNEL_CANDIDATES,
+    channelExecutableNames: CHANNEL_EXECUTABLE_NAMES,
     defaultChannels: DEFAULT_CHANNELS,
     executablePath: options?.executablePath,
     channel: options?.channel
@@ -241,6 +253,7 @@ export const layerFromBidi = (options?: {
  * browser closes.
  *
  * @see {@link layerWebSocket} for the `Layer` variant
+ * @see {@link connect} to also accept `http://` or `https://` endpoints
  *
  * @stability experimental
  * @category constructors
@@ -248,35 +261,9 @@ export const layerFromBidi = (options?: {
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
-  options?: {
-    readonly bidiTimeout?: Duration.Input | undefined
-    readonly defaultTimeout?: Duration.Input | undefined
-    readonly openTimeout?: Duration.Input | undefined
-    readonly capabilities?: Session.CapabilityRequest | undefined
-    /** Existing absolute directory path on the remote browser host where downloaded files are saved. User-supplied directories are not deleted when the browser closes. */
-    readonly downloadsPath?: string | undefined
-    readonly headers?: Readonly<Record<string, string | Redacted.Redacted<string>>> | undefined
-    readonly highWaterMark?: number | undefined
-    readonly protocols?: string | Array<string> | undefined
-  } | undefined
+  options?: ConnectOptions | undefined
 ): Effect.Effect<Browser.Browser, BrowserError.BrowserError, Scope.Scope | Socket.WebSocketConstructor> =>
-  Effect.gen(function*() {
-    const resolvedUrl = typeof url === "string" ? normalizeBidiEndpoint(url) : Effect.map(url, normalizeBidiEndpoint)
-    const transport = yield* BidiTransport.makeWebSocket(resolvedUrl, {
-      openTimeout: options?.openTimeout,
-      protocols: options?.protocols,
-      headers: InternalEncoding.headerRecordFromInput(options?.headers),
-      highWaterMark: options?.highWaterMark
-    }).pipe(InternalBidiErrors.mapBidiError)
-    const client = yield* BidiClient.make({ timeout: options?.bidiTimeout }).pipe(
-      Effect.provideService(BidiTransport.BidiTransport, transport)
-    )
-    return yield* fromBidi({
-      defaultTimeout: options?.defaultTimeout,
-      capabilities: options?.capabilities,
-      downloadsPath: options?.downloadsPath
-    }).pipe(Effect.provideService(BidiClient.BidiClient, client))
-  })
+  InternalBidiBrowser.connectBidiWebSocket(url, options)
 
 /**
  * Layer that connects a {@link Browser.Browser} directly to a WebDriver BiDi
@@ -287,6 +274,7 @@ export const makeWebSocket = (
  * If the URL path is empty or `/`, `/session` is appended automatically.
  *
  * @see {@link makeWebSocket} for the scoped `Effect` variant
+ * @see {@link layerConnect} to also accept `http://` or `https://` endpoints
  *
  * @stability experimental
  * @category layers
@@ -294,19 +282,48 @@ export const makeWebSocket = (
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
-  options?: {
-    readonly bidiTimeout?: Duration.Input | undefined
-    readonly defaultTimeout?: Duration.Input | undefined
-    readonly openTimeout?: Duration.Input | undefined
-    readonly capabilities?: Session.CapabilityRequest | undefined
-    /** Existing absolute directory path on the remote browser host where downloaded files are saved. User-supplied directories are not deleted when the browser closes. */
-    readonly downloadsPath?: string | undefined
-    readonly headers?: Readonly<Record<string, string | Redacted.Redacted<string>>> | undefined
-    readonly highWaterMark?: number | undefined
-    readonly protocols?: string | Array<string> | undefined
-  } | undefined
+  options?: ConnectOptions | undefined
 ): Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor> =>
   Layer.effect(Browser.Browser, makeWebSocket(url, options))
+
+/**
+ * Creates a scoped {@link Browser.Browser} connected to a remote Firefox
+ * WebDriver BiDi endpoint (`ws://`, `wss://`, `http://`, or `https://`).
+ *
+ * **Details**
+ *
+ * HTTP schemes are upgraded to WebSocket schemes and empty or `/` paths
+ * default to `/session`.
+ *
+ * @see {@link layerConnect} for the `Layer` variant
+ * @see {@link makeWebSocket} to connect without upgrading HTTP schemes
+ *
+ * @stability experimental
+ * @category constructors
+ * @since 4.1.6
+ */
+export const connect = (
+  endpoint: string | Effect.Effect<string>,
+  options?: ConnectOptions | undefined
+): Effect.Effect<Browser.Browser, BrowserError.BrowserError, Scope.Scope | Socket.WebSocketConstructor> =>
+  InternalBidiBrowser.connectBidiWebSocket(endpoint, { ...options, upgradeHttp: true })
+
+/**
+ * Layer that connects a {@link Browser.Browser} to a remote Firefox WebDriver
+ * BiDi endpoint (`ws://`, `wss://`, `http://`, or `https://`).
+ *
+ * @see {@link connect} for the scoped `Effect` variant
+ * @see {@link layerWebSocket} to connect without upgrading HTTP schemes
+ *
+ * @stability experimental
+ * @category layers
+ * @since 4.1.6
+ */
+export const layerConnect = (
+  endpoint: string | Effect.Effect<string>,
+  options?: ConnectOptions | undefined
+): Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor> =>
+  Layer.effect(Browser.Browser, connect(endpoint, options))
 
 /**
  * Launches a scoped Firefox process with `--remote-debugging-port=0` and
@@ -332,17 +349,11 @@ export const launchBidi: (
   const isTempProfile = options?.userDataDir === undefined
   const profileDir = options?.userDataDir !== undefined
     ? options.userDataDir
-    : yield* fs.makeTempDirectoryScoped({ prefix: "effect-firefox-" }).pipe(
-      Effect.mapError((cause) =>
-        InternalErrors.fromReason(
-          new BrowserError.LaunchError({
-            executablePath,
-            description: "Failed to create temporary Firefox profile directory",
-            cause
-          })
-        )
-      )
-    )
+    : yield* InternalLauncher.makeTempDirScoped(fs, {
+      prefix: "effect-firefox-",
+      executablePath,
+      description: "Failed to create temporary Firefox profile directory"
+    })
 
   if (isTempProfile || options?.prefs !== undefined) {
     const mergedPrefs = isTempProfile
@@ -383,105 +394,17 @@ export const launchBidi: (
     )
   )
 
-  const endpointDeferred = yield* Deferred.make<string, BrowserError.BrowserError>()
-  let endpointResolved = false
-  const tails: Array<string> = []
-  let tailLen = 0
-  const stderrTails: Array<string> = []
-  let stderrTailLen = 0
-
-  const pushTail = (buf: Array<string>, len: number, line: string): number => {
-    buf.push(line)
-    let nextLen = len + line.length + 1
-    while (nextLen > 2048 && buf.length > 1) {
-      nextLen -= buf.shift()!.length + 1
-    }
-    return nextLen
-  }
-
-  const combinedTail = (): string => tails.join("\n").slice(-2048).trim()
-  const stderrTail = (): string => stderrTails.join("\n").slice(-2048).trim()
-
-  const linesFrom = (
-    source: "stderr" | "stdout",
-    stream: Stream.Stream<Uint8Array, unknown>
-  ) =>
-    stream.pipe(
-      Stream.decodeText(),
-      Stream.splitLines,
-      Stream.map((line) => ({ source, line })),
-      Stream.catch(() => Stream.empty)
-    )
-
-  // Drain stdout and stderr concurrently with per-stream line splitting so chunk boundaries
-  // and interleaving across streams cannot split or truncate the advertised BiDi URL.
-  yield* Stream.merge(linesFrom("stderr", handle.stderr), linesFrom("stdout", handle.stdout)).pipe(
-    Stream.runForEach(({ line, source }) =>
-      Effect.suspend(() => {
-        if (endpointResolved) return Effect.void
-        const trimmed = line.trim()
-        if (trimmed.length > 0) {
-          tailLen = pushTail(tails, tailLen, trimmed)
-          if (source === "stderr") {
-            stderrTailLen = pushTail(stderrTails, stderrTailLen, trimmed)
-          }
-        }
-        const match = BIDI_LISTENING_RE.exec(line)
-        if (match === null) return Effect.void
-        endpointResolved = true
-        tails.length = 0
-        tailLen = 0
-        stderrTails.length = 0
-        stderrTailLen = 0
-        return Deferred.succeed(endpointDeferred, normalizeBidiEndpoint(match[1])).pipe(Effect.asVoid)
-      })
-    ),
-    Effect.andThen(
-      Effect.gen(function*() {
-        if (endpointResolved) return
-        const exitCode = yield* handle.exitCode.pipe(
-          Effect.timeoutOption("1 second"),
-          Effect.orElseSucceed(() => Option.none()),
-          Effect.map(Option.getOrUndefined)
-        )
-        const tail = combinedTail()
-        const stderr = stderrTail()
-        yield* Deferred.fail(
-          endpointDeferred,
-          InternalErrors.fromReason(
-            new BrowserError.LaunchError({
-              executablePath,
-              exitCode: exitCode !== undefined ? Number(exitCode) : undefined,
-              stderr: stderr.length > 0 ? stderr : undefined,
-              description: `Firefox exited before advertising a WebDriver BiDi endpoint${
-                tail.length > 0 ? `: ${tail}` : ""
-              }`
-            })
-          )
-        )
-      })
-    ),
-    Effect.forkScoped
-  )
-
-  const wsUrl = yield* Deferred.await(endpointDeferred).pipe(
-    Effect.timeoutOrElse({
-      duration: options?.launchTimeout ?? "15 seconds",
-      orElse: () => {
-        const tail = combinedTail()
-        const stderr = stderrTail()
-        return Effect.fail(
-          InternalErrors.fromReason(
-            new BrowserError.LaunchError({
-              executablePath,
-              stderr: stderr.length > 0 ? stderr : undefined,
-              description: `Timed out waiting for Firefox WebDriver BiDi endpoint${tail.length > 0 ? `: ${tail}` : ""}`
-            })
-          )
-        )
-      }
-    })
-  )
+  const wsUrl = yield* InternalLauncher.waitForProcessEndpoint({
+    handle,
+    executablePath,
+    matchLine: (line) => {
+      const match = BIDI_LISTENING_RE.exec(line)
+      return match !== null ? InternalBidiBrowser.normalizeBidiEndpoint(match[1]) : undefined
+    },
+    launchTimeout: options?.launchTimeout,
+    exitMessage: "Firefox exited before advertising a WebDriver BiDi endpoint",
+    timeoutMessage: "Timed out waiting for Firefox WebDriver BiDi endpoint"
+  })
 
   return yield* BidiClient.makeWebSocket(wsUrl, {
     openTimeout: options?.openTimeout,
@@ -525,17 +448,11 @@ export const launch: (
   // Allocate temp downloads dir BEFORE launchBidi so LIFO stops Firefox before removing the directory
   const downloadsPath = explicitDownloadsPath
     ? options.downloadsPath!
-    : yield* fs.makeTempDirectoryScoped({ prefix: "effect-firefox-downloads-" }).pipe(
-      Effect.mapError((cause) =>
-        InternalErrors.fromReason(
-          new BrowserError.LaunchError({
-            executablePath: options?.executablePath,
-            description: "Failed to create temporary Firefox downloads directory",
-            cause
-          })
-        )
-      )
-    )
+    : yield* InternalLauncher.makeTempDirScoped(fs, {
+      prefix: "effect-firefox-downloads-",
+      executablePath: options?.executablePath,
+      description: "Failed to create temporary Firefox downloads directory"
+    })
   const client = yield* launchBidi(options)
   return yield* InternalBidiBrowser.makeBrowser({
     defaultTimeout: options?.defaultTimeout,
@@ -578,17 +495,7 @@ export const layerPool = (
   BrowserPool.BrowserPool,
   never,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Socket.WebSocketConstructor
-> =>
-  BrowserPool.layer({
-    acquire: launch(options),
-    min: options?.min,
-    max: options?.max,
-    maxPagesPerBrowser: options?.maxPagesPerBrowser,
-    timeToLive: options?.timeToLive,
-    timeToLiveStrategy: options?.timeToLiveStrategy,
-    targetUtilization: options?.targetUtilization,
-    defaultContext: options?.defaultContext
-  })
+> => InternalLauncher.layerPoolFor(launch(options), options)
 
 /**
  * Reads the underlying root {@link BidiClient.BidiClient} from the ambient
@@ -610,19 +517,7 @@ export const bidi: Effect.Effect<
   BidiClient.BidiClient,
   BrowserError.BrowserError,
   Browser.Browser
-> = Effect.flatMap(Browser.Browser, (browser) => {
-  const client = InternalDrivers.getBrowserDriver(browser).bidiClient
-  return client !== undefined
-    ? Effect.succeed(client)
-    : Effect.fail(
-      InternalErrors.fromReason(
-        new BrowserError.UnsupportedError({
-          feature: "bidi",
-          description: "BiDi client is not available on this browser backend"
-        })
-      )
-    )
-})
+> = InternalBidiBrowser.bidiClientAccessor
 
 /**
  * Reads the underlying W3C WebDriver BiDi browsing context identifier from the
@@ -644,19 +539,7 @@ export const bidiContext: Effect.Effect<
   BrowsingContext.BrowsingContext,
   BrowserError.BrowserError,
   Frame.Frame
-> = Effect.flatMap(Frame.Frame, (frame) => {
-  const ctx = InternalDrivers.getFrameDriver(frame).bidiContext
-  return ctx !== undefined
-    ? Effect.succeed(ctx)
-    : Effect.fail(
-      InternalErrors.fromReason(
-        new BrowserError.UnsupportedError({
-          feature: "bidiContext",
-          description: "BiDi browsing context is not available on this frame backend"
-        })
-      )
-    )
-})
+> = InternalBidiBrowser.bidiContextAccessor
 
 /**
  * Sends a typed W3C WebDriver BiDi {@link Bidi.Command} over the underlying
@@ -687,20 +570,7 @@ export const bidiContext: Effect.Effect<
  * @category accessors
  * @since 4.1.6
  */
-export const send = <Method extends string, Params, Result>(
+export const send: <Method extends string, Params, Result>(
   command: Bidi.Command<Method, Params, Result>,
   ...args: BidiClient.CommandArgs<Params>
-): Effect.Effect<Result, BrowserError.BrowserError, Frame.Frame> =>
-  Effect.flatMap(Frame.Frame, (frame) => {
-    const client = InternalDrivers.getFrameDriver(frame).bidiClient
-    return client !== undefined
-      ? client.send(command, ...args).pipe(InternalBidiErrors.mapBidiError)
-      : Effect.fail(
-        InternalErrors.fromReason(
-          new BrowserError.UnsupportedError({
-            feature: "bidi",
-            description: "BiDi client is not available on this frame backend"
-          })
-        )
-      )
-  })
+) => Effect.Effect<Result, BrowserError.BrowserError, Frame.Frame> = InternalBidiBrowser.sendBidiCommand

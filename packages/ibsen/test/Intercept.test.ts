@@ -41,10 +41,24 @@ describe("Intercept", () => {
       assert.strictEqual(pipedFulfill._tag, "Fulfill")
       assert.strictEqual(pipedFulfill.status, 202)
       assert.strictEqual(pipedFulfill.statusText, "Accepted")
-      const fulfillHeaders = Headers.fromInput(pipedFulfill.headers as Headers.Input)
-      assert.strictEqual(fulfillHeaders["x-token"], "top-secret")
-      assert.strictEqual(fulfillHeaders["x-custom"], "a")
-      assert.isUndefined(fulfillHeaders["x-temp"])
+      const fulfillEntries = Array.from(
+        pipedFulfill.headers as Iterable<readonly [string, string | Redacted.Redacted<string>]>
+      )
+      const tokenEntry = fulfillEntries.find(([k]) => k === "x-token")
+      assert.isDefined(tokenEntry)
+      assert.isTrue(Redacted.isRedacted(tokenEntry![1]))
+      assert.strictEqual(Redacted.value(tokenEntry![1] as Redacted.Redacted<string>), "top-secret")
+      assert.isFalse(JSON.stringify(pipedFulfill).includes("top-secret"))
+      assert.deepStrictEqual(
+        fulfillEntries.find(([k]) => k === "x-custom"),
+        ["x-custom", "a"]
+      )
+      assert.isUndefined(fulfillEntries.find(([k]) => k === "x-temp"))
+
+      // setStatus without statusText clears stale statusText instead of carrying it across codes
+      const statusCleared = pipedFulfill.pipe(Intercept.setStatus(404))
+      assert.strictEqual(statusCleared.status, 404)
+      assert.isUndefined(statusCleared.statusText)
 
       const htmlAction = Intercept.html("<h1>Hello</h1>")
       assert.strictEqual(htmlAction.status, 200)
@@ -101,18 +115,21 @@ describe("Intercept", () => {
       assert.isUndefined(unsetFallback.headers)
 
       const modifiedProceed = Intercept.proceed().pipe(
-        Intercept.withUrl("https://override.test/v2"),
-        Intercept.withMethod("POST"),
-        Intercept.withPostData("payload=1"),
+        Intercept.setUrl("https://override.test/v2"),
+        Intercept.setMethod("POST"),
+        Intercept.setPostData("payload=1"),
         Intercept.setHeader("Authorization", Redacted.make("Bearer 123"))
       )
       assert.strictEqual(modifiedProceed.url, "https://override.test/v2")
       assert.strictEqual(modifiedProceed.method, "POST")
       assert.strictEqual(modifiedProceed.postData, "payload=1")
-      assert.strictEqual(
-        Headers.fromInput(modifiedProceed.headers as Headers.Input)["authorization"],
-        "Bearer 123"
-      )
+      const proceedAuth = Array.from(
+        modifiedProceed.headers as Iterable<readonly [string, string | Redacted.Redacted<string>]>
+      ).find(([k]) => k === "authorization")
+      assert.isDefined(proceedAuth)
+      assert.isTrue(Redacted.isRedacted(proceedAuth![1]))
+      assert.strictEqual(Redacted.value(proceedAuth![1] as Redacted.Redacted<string>), "Bearer 123")
+      assert.isFalse(JSON.stringify(modifiedProceed).includes("Bearer 123"))
     }))
 
   it.effect("pushes static RequestPatterns across Intercept.all into Fetch.enable and disables on scope exit", () =>
@@ -183,9 +200,9 @@ describe("Intercept", () => {
           assert.strictEqual(fulfillParams.requestId, "req-users")
           assert.strictEqual(fulfillParams.responseCode, 200)
           assert.strictEqual(decodeBase64Utf8(fulfillParams.body), "[{\"id\":1}]")
-        }).pipe(Intercept.withRoutes(routes))
+        }).pipe(Intercept.withRoute(routes))
 
-        // Exiting withRoutes disables Fetch
+        // Exiting withRoute disables Fetch
         const cmdsAfter = yield* mock.sentCommands
         assert.isDefined(cmdsAfter.find((c) => c.method === "Fetch.disable"))
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
@@ -405,7 +422,7 @@ describe("Intercept", () => {
           "x-second": "2"
         })
       }).pipe(
-        Intercept.withRoutes(routes),
+        Intercept.withRoute(routes),
         Page.withIsolated(),
         Effect.provideService(ApiToken, "env-99"),
         Effect.provide(mock.layer)
@@ -468,7 +485,7 @@ describe("Intercept", () => {
               yield* Deferred.await(doneInner)
               assert.strictEqual(decodeBase64Utf8(fulfilledByReq.get("req-inner")?.body), "\"inner-wins\"")
             }).pipe(
-              Intercept.withRoutes(Intercept.mockJson("**/api/first", "inner-wins"))
+              Intercept.withRoute(Intercept.mockJson("**/api/first", "inner-wins"))
             )
 
             // Context route registered AFTER page route still yields to page route (page beats context)
@@ -486,10 +503,10 @@ describe("Intercept", () => {
               yield* Deferred.await(donePage)
               assert.strictEqual(decodeBase64Utf8(fulfilledByReq.get("req-page-vs-ctx")?.body), "\"first-in-all\"")
             }).pipe(
-              Intercept.withContextRoutes(Intercept.mockJson("**/api/first", "context-loses"))
+              Intercept.withContextRoute(Intercept.mockJson("**/api/first", "context-loses"))
             )
           }).pipe(
-            Intercept.withRoutes(
+            Intercept.withRoute(
               Intercept.all([
                 Intercept.mockJson("**/api/first", "first-in-all"),
                 Intercept.mockJson("**/api/*", "second-in-all")
@@ -498,7 +515,7 @@ describe("Intercept", () => {
           )
         }).pipe(Page.withNew)
       }).pipe(
-        Intercept.withContextRoutes(Intercept.mockJson("**/api/*", "outer-context")),
+        Intercept.withContextRoute(Intercept.mockJson("**/api/*", "outer-context")),
         BrowserContext.withNew(),
         Effect.provide(mock.layer)
       )
@@ -648,7 +665,7 @@ describe("Intercept", () => {
           expectBrowserReason("ProtocolError")
         )
         assert.strictEqual(badBase64Reason.method, "Fetch.getResponseBody")
-      }).pipe(Intercept.withRoutes(routes), Page.withIsolated(), Effect.provide(mock.layer))
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
   it.effect("uses Fetch.continueResponse for modifyResponse without firing request-stage string matchers and serializes concurrent reconcile", () =>
@@ -724,7 +741,7 @@ describe("Intercept", () => {
             responseCode: 202,
             responseHeaders: [{ name: "x-modified", value: "yes" }]
           })
-        }).pipe(Intercept.withRoutes(routes))
+        }).pipe(Intercept.withRoute(routes))
 
         // Concurrent route registrations on a fresh page must only spawn one listener fiber
         yield* Effect.gen(function*() {
@@ -733,15 +750,15 @@ describe("Intercept", () => {
           const waitForConcurrent = Deferred.await(concurrentDone)
 
           const fiberA = yield* waitForConcurrent.pipe(
-            Intercept.withRoutes(Intercept.block("**/concurrent-a")),
+            Intercept.withRoute(Intercept.block("**/concurrent-a")),
             Effect.forkChild
           )
           const fiberB = yield* waitForConcurrent.pipe(
-            Intercept.withRoutes(Intercept.block("**/concurrent-b")),
+            Intercept.withRoute(Intercept.block("**/concurrent-b")),
             Effect.forkChild
           )
           const fiberC = yield* waitForConcurrent.pipe(
-            Intercept.withRoutes(Intercept.block("**/concurrent-c")),
+            Intercept.withRoute(Intercept.block("**/concurrent-c")),
             Effect.forkChild
           )
 
@@ -893,10 +910,10 @@ describe("Intercept", () => {
         )
         const defectContinue = yield* Deferred.await(continuedDefect)
         assert.strictEqual(defectContinue.requestId, "req-defect")
-      }).pipe(Intercept.withRoutes(routes), Page.withIsolated(), Effect.provide(mock.layer))
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
     }))
 
-  it.effect("withRoutes and withContextRoutes preserve outer Scope and clean up on inner effect exit", () =>
+  it.effect("withRoute and withContextRoute preserve outer Scope and clean up on inner effect exit", () =>
     Effect.gen(function*() {
       const fulfilled = yield* Deferred.make<Record<string, unknown>>()
       const ctxAborted = yield* Deferred.make<Record<string, unknown>>()
@@ -929,7 +946,7 @@ describe("Intercept", () => {
           const params = yield* Deferred.await(fulfilled)
           return params.responseCode
         }).pipe(
-          Intercept.withRoutes(
+          Intercept.withRoute(
             Intercept.route(
               "**/api/scoped",
               () =>
@@ -947,7 +964,7 @@ describe("Intercept", () => {
         const cmdsAfterPage = yield* mock.sentCommands
         assert.isDefined(cmdsAfterPage.find((c) => c.method === "Fetch.disable"))
 
-        // Context-level withContextRoutes preserves caller's Scope and cleans up when inner effect exits
+        // Context-level withContextRoute preserves caller's Scope and cleans up when inner effect exits
         const outerScopeReleased = yield* Deferred.make<string>()
         const outerScope = yield* Scope.make()
         yield* Effect.gen(function*() {
@@ -967,7 +984,7 @@ describe("Intercept", () => {
             assert.strictEqual(params.requestId, "req-ctx-with-routes")
           }).pipe(
             Page.withNew,
-            Intercept.withContextRoutes(Intercept.block(/tracker\.example/))
+            Intercept.withContextRoute(Intercept.block(/tracker\.example/))
           )
           // Outer scope is still open here
           yield* Effect.addFinalizer(() => Deferred.succeed(outerScopeReleased, "closed"))
@@ -1100,9 +1117,9 @@ describe("Intercept", () => {
                   Intercept.setHeader("x-added", "1"),
                   Intercept.setHeaders({ "x-extra": "2", "x-temp": "bye" }),
                   Intercept.removeHeader("x-temp"),
-                  Intercept.withUrl("https://api.example.com/api/replace?v=2"),
-                  Intercept.withMethod("POST"),
-                  Intercept.withPostData("ok")
+                  Intercept.setUrl("https://api.example.com/api/replace?v=2"),
+                  Intercept.setMethod("POST"),
+                  Intercept.setPostData("ok")
                 )
                 : action)
           )
@@ -1153,7 +1170,7 @@ describe("Intercept", () => {
             sessionId
           )
           yield* Deferred.await(fulfilled)
-        }).pipe(Intercept.withRoutes(routes))
+        }).pipe(Intercept.withRoute(routes))
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
 
       assert.strictEqual(statefulReqRe.lastIndex, 7)
@@ -1288,7 +1305,7 @@ describe("Intercept", () => {
           )
 
           yield* Deferred.await(lastDone)
-        }).pipe(Intercept.withRoutes(routes))
+        }).pipe(Intercept.withRoute(routes))
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
 
       assert.deepStrictEqual(actions, [
@@ -1321,10 +1338,10 @@ describe("Intercept", () => {
         const pageId = yield* Page.id
         const sessionId = mock.sessionForTarget(pageId)
 
-        // 1. Failing context-level Intercept.withContextRoutes rolls back externalEntries so subsequent
+        // 1. Failing context-level Intercept.withContextRoute rolls back externalEntries so subsequent
         //    page-level routes do not inherit the failed context rule
         const ctxFail = yield* Effect.void.pipe(
-          Intercept.withContextRoutes(Intercept.block("*/should-not-stick")),
+          Intercept.withContextRoute(Intercept.block("*/should-not-stick")),
           expectBrowserReason("ProtocolError")
         )
         assert.strictEqual(ctxFail.code, -32000)
@@ -1521,6 +1538,341 @@ describe("Intercept", () => {
         assert.deepStrictEqual(toRecord(continuedResps.get("resp-strip")?.responseHeaders), {
           "content-type": "application/json"
         })
-      }).pipe(Intercept.withRoutes(routes), Page.withIsolated(), Effect.provide(mock.layer))
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("preserves multiple Set-Cookie headers across fromHttpResponse, modifiers, fulfill, and continueResponse", () =>
+    Effect.gen(function*() {
+      const fulfilled = new Map<string, ReadonlyArray<{ readonly name: string; readonly value: string }>>()
+      const continued = new Map<string, ReadonlyArray<{ readonly name: string; readonly value: string }>>()
+      const allDone = yield* Deferred.make<void>()
+      let settled = 0
+      const markSettled = () => {
+        settled += 1
+        if (settled === 3) Deferred.doneUnsafe(allDone, Exit.void)
+      }
+
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Fetch.fulfillRequest") {
+          fulfilled.set(
+            String(cmd.params?.requestId),
+            (cmd.params?.responseHeaders as ReadonlyArray<{ readonly name: string; readonly value: string }>) ?? []
+          )
+          markSettled()
+          return { result: {} }
+        }
+        if (cmd.method === "Fetch.continueResponse") {
+          continued.set(
+            String(cmd.params?.requestId),
+            (cmd.params?.responseHeaders as ReadonlyArray<{ readonly name: string; readonly value: string }>) ?? []
+          )
+          markSettled()
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      const serverResp = HttpServerResponse.text("ok", {
+        headers: { "x-app": "1" },
+        cookies: Cookies.fromIterable([
+          Cookies.makeCookieUnsafe("a", "1", { expires: new Date("2030-01-01T00:00:00Z") }),
+          Cookies.makeCookieUnsafe("b", "2", { httpOnly: true })
+        ])
+      })
+
+      const routes = Intercept.all([
+        Intercept.route(
+          "https://app.test/from-http",
+          () => Intercept.fromHttpResponse(serverResp).pipe(Intercept.setHeader("x-extra", "yes"))
+        ),
+        Intercept.route("https://app.test/direct", () =>
+          Intercept.fulfill({
+            status: 200,
+            headers: [
+              ["set-cookie", "c=3; Path=/"],
+              ["set-cookie", "d=4; Secure"]
+            ],
+            body: "ok"
+          })),
+        Intercept.modifyResponse(
+          "https://app.test/passthrough",
+          () => Intercept.proceed().pipe(Intercept.setHeader("x-added", "true"))
+        )
+      ])
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "r-http",
+          request: { url: "https://app.test/from-http", method: "GET", headers: {} },
+          frameId: pageId,
+          resourceType: "Fetch"
+        }, sessionId)
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "r-direct",
+          request: { url: "https://app.test/direct", method: "GET", headers: {} },
+          frameId: pageId,
+          resourceType: "Fetch"
+        }, sessionId)
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "r-pass",
+          request: { url: "https://app.test/passthrough", method: "GET", headers: {} },
+          frameId: pageId,
+          resourceType: "Fetch",
+          responseStatusCode: 200,
+          responseHeaders: [
+            { name: "Set-Cookie", value: "e=5; Expires=Wed, 21 Oct 2030 07:28:00 GMT" },
+            { name: "Set-Cookie", value: "f=6; HttpOnly" }
+          ]
+        }, sessionId)
+        yield* Deferred.await(allDone)
+
+        const httpCookies = fulfilled.get("r-http")!.filter((h) => h.name === "set-cookie").map((h) => h.value)
+        assert.strictEqual(httpCookies.length, 2)
+        assert.include(httpCookies[0], "a=1")
+        assert.include(httpCookies[1], "b=2")
+        assert.isDefined(fulfilled.get("r-http")!.find((h) => h.name === "x-extra" && h.value === "yes"))
+
+        assert.deepStrictEqual(
+          fulfilled.get("r-direct")!.filter((h) => h.name === "set-cookie"),
+          [
+            { name: "set-cookie", value: "c=3; Path=/" },
+            { name: "set-cookie", value: "d=4; Secure" }
+          ]
+        )
+
+        assert.deepStrictEqual(
+          continued.get("r-pass")!.filter((h) => h.name === "set-cookie"),
+          [
+            { name: "set-cookie", value: "e=5; Expires=Wed, 21 Oct 2030 07:28:00 GMT" },
+            { name: "set-cookie", value: "f=6; HttpOnly" }
+          ]
+        )
+        assert.isDefined(continued.get("r-pass")!.find((h) => h.name === "x-added" && h.value === "true"))
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("compiles nested single-branch braces, unclosed braces, and repeated wildcards without exponential blowup", () =>
+    Effect.gen(function*() {
+      const matched: Array<string> = []
+      const done = yield* Deferred.make<void>()
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Fetch.fulfillRequest" || cmd.method === "Fetch.continueRequest") {
+          if (cmd.params?.requestId === "last") Deferred.doneUnsafe(done, Exit.void)
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      const unclosed = `https://app.test/${"{".repeat(40)}`
+      const slashWild = "https://app.test/*/*/*/*/*/*/*/*/*/*x"
+      const globWild = "https://app.test/**/**/**/**/**x"
+      const routes = Intercept.all([
+        Intercept.route("https://app.test/{a,{b}}", (req) => {
+          matched.push(`brace:${req.url}`)
+          return Intercept.text("ok")
+        }),
+        Intercept.route("https://app.test/{p,q}**/**z", (req) => {
+          matched.push(`brace-glob:${req.url}`)
+          return Intercept.text("ok")
+        }),
+        Intercept.route(unclosed, (req) => {
+          matched.push(`unclosed:${req.url}`)
+          return Intercept.text("ok")
+        }),
+        Intercept.route(slashWild, (req) => {
+          matched.push(`slash:${req.url}`)
+          return Intercept.text("ok")
+        }),
+        Intercept.route(globWild, (req) => {
+          matched.push(`glob:${req.url}`)
+          return Intercept.text("ok")
+        })
+      ])
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        const urls: Array<readonly [string, string]> = [
+          ["b1", "https://app.test/a"],
+          ["b2", "https://app.test/{b}"],
+          ["b3", "https://app.test/a}"],
+          ["bg1", "https://app.test/p/sub/z"],
+          ["g-bad", "https://app.test.evil.com/x"],
+          ["g-ok", "https://app.test/dir/x"],
+          ["s-ok", `https://app.test/${"a/".repeat(9)}x`],
+          ["u1", unclosed],
+          ["s1", `https://app.test/${"/".repeat(30)}y`],
+          ["last", `https://app.test/${"seg/".repeat(25)}y`]
+        ]
+        for (const [requestId, url] of urls) {
+          mock.pushEvent("Fetch.requestPaused", {
+            requestId,
+            request: { url, method: "GET", headers: {} },
+            frameId: pageId,
+            resourceType: "Fetch"
+          }, sessionId)
+        }
+        yield* Deferred.await(done)
+        assert.deepStrictEqual(matched, [
+          "brace:https://app.test/a",
+          "brace:https://app.test/{b}",
+          "brace-glob:https://app.test/p/sub/z",
+          "glob:https://app.test/dir/x",
+          `slash:https://app.test/${"a/".repeat(9)}x`,
+          `unclosed:${unclosed}`
+        ])
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("continues CDP responseErrorReason pauses via continueRequest and falls back on settlement ProtocolError", () =>
+    Effect.gen(function*() {
+      const seen: Array<{ readonly method: string; readonly requestId: string; readonly hasOverrides: boolean }> = []
+      const done = yield* Deferred.make<void>()
+      const recordBare = () => {
+        if (seen.filter((s) => !s.hasOverrides).length === 5) Deferred.doneUnsafe(done, Exit.void)
+      }
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Fetch.fulfillRequest") {
+          seen.push({ method: cmd.method, requestId: String(cmd.params?.requestId), hasOverrides: true })
+          return { error: { code: -32602, message: "Invalid header" } }
+        }
+        if (cmd.method === "Fetch.continueRequest") {
+          const hasOverrides = cmd.params?.url !== undefined || cmd.params?.method !== undefined ||
+            cmd.params?.headers !== undefined || cmd.params?.postData !== undefined
+          seen.push({ method: cmd.method, requestId: String(cmd.params?.requestId), hasOverrides })
+          if (hasOverrides) return { error: { code: -32602, message: "Invalid url override" } }
+          recordBare()
+          return { result: {} }
+        }
+        if (cmd.method === "Fetch.continueResponse") {
+          const hasOverrides = cmd.params?.responseHeaders !== undefined
+          seen.push({ method: cmd.method, requestId: String(cmd.params?.requestId), hasOverrides })
+          if (hasOverrides) return { error: { code: -32602, message: "Invalid response header" } }
+          recordBare()
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      const routes = Intercept.all([
+        Intercept.modifyResponse("https://app.test/err", () => Intercept.proceed()),
+        Intercept.route("https://app.test/bad-fulfill", () => Intercept.text("bad")),
+        Intercept.route("https://app.test/bad-continue", () => Intercept.proceed({ url: "not-a-valid-url" })),
+        Intercept.modifyResponse(
+          "https://app.test/bad-resp-continue",
+          () => Intercept.proceed().pipe(Intercept.setHeader("x-bad", "1"))
+        ),
+        Intercept.modifyResponse("https://app.test/bad-resp-fulfill", () => Intercept.text("bad"))
+      ])
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        const paused: ReadonlyArray<Record<string, unknown>> = [
+          { requestId: "r-err", url: "https://app.test/err", responseErrorReason: "NameNotResolved" },
+          { requestId: "r-fulfill", url: "https://app.test/bad-fulfill" },
+          { requestId: "r-continue", url: "https://app.test/bad-continue" },
+          { requestId: "r-resp-continue", url: "https://app.test/bad-resp-continue", responseStatusCode: 200 },
+          { requestId: "r-resp-fulfill", url: "https://app.test/bad-resp-fulfill", responseStatusCode: 200 }
+        ]
+        for (const { url, ...rest } of paused) {
+          mock.pushEvent("Fetch.requestPaused", {
+            ...rest,
+            request: { url, method: "GET", headers: {} },
+            frameId: pageId,
+            resourceType: "Fetch"
+          }, sessionId)
+        }
+        yield* Deferred.await(done)
+
+        assert.isUndefined(seen.find((s) => s.method === "Fetch.continueResponse" && s.requestId === "r-err"))
+        for (const requestId of ["r-err", "r-fulfill", "r-continue"]) {
+          assert.isDefined(
+            seen.find((s) => s.method === "Fetch.continueRequest" && s.requestId === requestId && !s.hasOverrides)
+          )
+        }
+        for (const requestId of ["r-resp-continue", "r-resp-fulfill"]) {
+          assert.isDefined(
+            seen.find((s) => s.method === "Fetch.continueResponse" && s.requestId === requestId && !s.hasOverrides)
+          )
+        }
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("removeHeader('content-type') suppresses default HttpBody content-type on FulfillAction until re-set", () =>
+    Effect.gen(function*() {
+      const fulfilledHeaders = new Map<string, ReadonlyArray<{ readonly name: string; readonly value: string }>>()
+      const done = yield* Deferred.make<void>()
+
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Fetch.fulfillRequest") {
+          const requestId = String(cmd.params?.requestId ?? "")
+          const headers = (cmd.params?.responseHeaders ?? []) as ReadonlyArray<
+            { readonly name: string; readonly value: string }
+          >
+          fulfilledHeaders.set(requestId, headers)
+          if (fulfilledHeaders.size === 2) {
+            Deferred.doneUnsafe(done, Exit.void)
+          }
+          return { result: {} }
+        }
+        return undefined
+      })
+
+      const routes = Intercept.all([
+        Intercept.route(
+          "https://app.test/no-ct",
+          () =>
+            Intercept.jsonUnsafe({ ok: true }).pipe(
+              Intercept.removeHeader("Content-Type"),
+              Intercept.setStatus(201)
+            )
+        ),
+        Intercept.route(
+          "https://app.test/reset-ct",
+          () =>
+            Intercept.jsonUnsafe({ ok: true }).pipe(
+              Intercept.removeHeader("content-type"),
+              Intercept.setHeaders({ "Content-Type": "text/plain" })
+            )
+        )
+      ])
+
+      // setHeaders and modifyRequestHeaders preserve Redacted<string> until dispatch
+      const redactedViaSetHeaders = Intercept.proceed().pipe(
+        Intercept.setHeaders({ "X-Api-Key": Redacted.make("secret-set-headers") })
+      )
+      assert.isFalse(JSON.stringify(redactedViaSetHeaders).includes("secret-set-headers"))
+      const modRoute = Intercept.modifyRequestHeaders("https://app.test/**", {
+        "X-Api-Key": Redacted.make("secret-modify-headers")
+      })
+      const modAction = modRoute.rules[0]!.handler({} as Intercept.InterceptedRequest)
+      assert.isFalse(JSON.stringify(modAction).includes("secret-modify-headers"))
+
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const sessionId = mock.sessionForTarget(pageId)!
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "r-no-ct",
+          request: { url: "https://app.test/no-ct", method: "GET", headers: {} },
+          frameId: pageId,
+          resourceType: "Fetch"
+        }, sessionId)
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "r-reset-ct",
+          request: { url: "https://app.test/reset-ct", method: "GET", headers: {} },
+          frameId: pageId,
+          resourceType: "Fetch"
+        }, sessionId)
+        yield* Deferred.await(done)
+
+        assert.isUndefined(fulfilledHeaders.get("r-no-ct")?.find((h) => h.name === "content-type"))
+        assert.strictEqual(
+          fulfilledHeaders.get("r-reset-ct")?.find((h) => h.name === "content-type")?.value,
+          "text/plain"
+        )
+      }).pipe(Intercept.withRoute(routes), Page.withIsolated(), Effect.provide(mock.layer))
     }))
 })

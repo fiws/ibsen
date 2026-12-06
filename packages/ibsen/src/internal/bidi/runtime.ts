@@ -81,9 +81,15 @@ export const serializeCallArgumentsEffect = (
       )
   })
 
-/** @internal */
-export const decodeRemoteValue = (remote: Script.RemoteValue | undefined): unknown => {
+const decodeRemoteValueInner = (
+  remote: Script.RemoteValue | undefined,
+  seen: Map<string, unknown>
+): unknown => {
   if (remote === undefined) return undefined
+  const internalId = "internalId" in remote ? remote.internalId : undefined
+  if (internalId !== undefined && seen.has(internalId)) {
+    return seen.get(internalId)
+  }
   switch (remote.type) {
     case "undefined":
       return undefined
@@ -109,33 +115,57 @@ export const decodeRemoteValue = (remote: Script.RemoteValue | undefined): unkno
     }
     case "bigint":
       return BigInt(remote.value)
-    case "date":
-      return new Date(remote.value)
-    case "regexp":
-      return new RegExp(remote.value.pattern, remote.value.flags)
+    case "date": {
+      const value = new Date(remote.value)
+      if (internalId !== undefined) seen.set(internalId, value)
+      return value
+    }
+    case "regexp": {
+      const value = new RegExp(remote.value.pattern, remote.value.flags)
+      if (internalId !== undefined) seen.set(internalId, value)
+      return value
+    }
     case "array":
     case "nodelist":
-    case "htmlcollection":
-      return remote.value !== undefined ? remote.value.map(decodeRemoteValue) : []
-    case "set":
-      return new Set(remote.value !== undefined ? remote.value.map(decodeRemoteValue) : [])
+    case "htmlcollection": {
+      const arr: Array<unknown> = []
+      if (internalId !== undefined) seen.set(internalId, arr)
+      if (remote.value !== undefined) {
+        for (const item of remote.value) {
+          arr.push(decodeRemoteValueInner(item, seen))
+        }
+      }
+      return arr
+    }
+    case "set": {
+      const set = new Set<unknown>()
+      if (internalId !== undefined) seen.set(internalId, set)
+      if (remote.value !== undefined) {
+        for (const item of remote.value) {
+          set.add(decodeRemoteValueInner(item, seen))
+        }
+      }
+      return set
+    }
     case "map": {
       const result = new Map<unknown, unknown>()
+      if (internalId !== undefined) seen.set(internalId, result)
       if (remote.value !== undefined) {
         for (const [k, v] of remote.value) {
-          const decodedKey = typeof k === "string" ? k : decodeRemoteValue(k)
-          result.set(decodedKey, decodeRemoteValue(v))
+          const decodedKey = typeof k === "string" ? k : decodeRemoteValueInner(k, seen)
+          result.set(decodedKey, decodeRemoteValueInner(v, seen))
         }
       }
       return result
     }
     case "object": {
       const obj: Record<string, unknown> = {}
+      if (internalId !== undefined) seen.set(internalId, obj)
       if (remote.value !== undefined) {
         for (const [k, v] of remote.value) {
-          const key = typeof k === "string" ? k : String(decodeRemoteValue(k))
+          const key = typeof k === "string" ? k : String(decodeRemoteValueInner(k, seen))
           Object.defineProperty(obj, key, {
-            value: decodeRemoteValue(v),
+            value: decodeRemoteValueInner(v, seen),
             enumerable: true,
             configurable: true,
             writable: true
@@ -148,6 +178,10 @@ export const decodeRemoteValue = (remote: Script.RemoteValue | undefined): unkno
       return undefined
   }
 }
+
+/** @internal */
+export const decodeRemoteValue = (remote: Script.RemoteValue | undefined): unknown =>
+  decodeRemoteValueInner(remote, new Map())
 
 /** @internal */
 export const disownHandles = (

@@ -16,11 +16,13 @@ import type * as Cdp from "@ibsen/cdp/Cdp"
 import * as CdpClient from "@ibsen/cdp/CdpClient"
 import * as CdpDiscovery from "@ibsen/cdp/CdpDiscovery"
 import * as CdpTransport from "@ibsen/cdp/CdpTransport"
-import type * as Duration from "effect/Duration"
+import * as EffectClock from "effect/Clock"
+import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as FileSystem from "effect/FileSystem"
-import type * as HttpClient from "effect/http/HttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as ChildProcess from "effect/process/ChildProcess"
@@ -31,7 +33,7 @@ import type * as Socket from "effect/socket/Socket"
 import * as Stream from "effect/Stream"
 import * as Browser from "./Browser.ts"
 import * as BrowserError from "./BrowserError.ts"
-import * as BrowserPool from "./BrowserPool.ts"
+import type * as BrowserPool from "./BrowserPool.ts"
 import * as Frame from "./Frame.ts"
 import * as InternalCdpBrowser from "./internal/cdp/browser.ts"
 import * as InternalCdpErrors from "./internal/cdp/errors.ts"
@@ -39,6 +41,7 @@ import * as InternalDrivers from "./internal/drivers.ts"
 import * as InternalEncoding from "./internal/encoding.ts"
 import * as InternalErrors from "./internal/errors.ts"
 import * as InternalLauncher from "./internal/launcher.ts"
+import type * as Page from "./Page.ts"
 
 /**
  * Named Chromium browser release channel searched by {@link resolveExecutable}.
@@ -50,15 +53,15 @@ import * as InternalLauncher from "./internal/launcher.ts"
 export type Channel = "chrome" | "chrome-beta" | "chromium" | "msedge"
 
 /**
- * Options shared by {@link launch}, {@link layerLaunch}, {@link launchCdp}, and
- * {@link layerLaunchCdp}.
+ * Options shared by {@link launch}, {@link layerLaunch}, {@link layerPool},
+ * {@link launchCdp}, and {@link layerLaunchCdp}.
  *
  * @stability experimental
  * @category models
  * @since 4.1.6
  */
 export interface LaunchOptions {
-  /** Path to the browser executable. Auto-discovered via `channel` and standard OS locations when omitted. */
+  /** Path to the browser executable. Auto-discovered via `channel`, `PATH`, and standard OS locations when omitted. */
   readonly executablePath?: string | undefined
   readonly channel?: Channel | undefined
   /** `true` uses Chromium's new headless mode (`--headless=new`); `"shell"` uses `--headless`. Defaults to `true`. */
@@ -69,7 +72,7 @@ export interface LaunchOptions {
   readonly userDataDir?: string | undefined
   /** Existing absolute directory path where downloaded files are saved. User-supplied directories are not deleted when the browser closes. When omitted, a temporary directory is created and deleted when the scope closes. */
   readonly downloadsPath?: string | undefined
-  readonly env?: Readonly<Record<string, string | undefined>> | undefined
+  readonly env?: Readonly<Record<string, string | Redacted.Redacted<string> | undefined>> | undefined
   readonly cwd?: string | undefined
   readonly cdpTimeout?: Duration.Input | undefined
   readonly defaultTimeout?: Duration.Input | undefined
@@ -178,6 +181,13 @@ const buildLaunchArgs = (userDataDir: string, options?: LaunchOptions | undefine
   return args
 }
 
+const CHANNEL_EXECUTABLE_NAMES: Readonly<Record<Channel, ReadonlyArray<string>>> = {
+  chrome: ["google-chrome", "google-chrome-stable", "chrome"],
+  "chrome-beta": ["google-chrome-beta"],
+  chromium: ["chromium", "chromium-browser"],
+  msedge: ["microsoft-edge", "microsoft-edge-stable", "msedge"]
+}
+
 const ENV_EXECUTABLE_KEYS = ["CHROME_PATH", "CHROMIUM_PATH", "GOOGLE_CHROME_BIN"] as const
 
 const DEFAULT_CHANNELS: ReadonlyArray<Channel> = ["chrome", "chromium", "msedge", "chrome-beta"]
@@ -185,7 +195,7 @@ const DEFAULT_CHANNELS: ReadonlyArray<Channel> = ["chrome", "chromium", "msedge"
 /**
  * Resolves a local Chromium executable path from `options`, configuration
  * variables (`CHROME_PATH`, `CHROMIUM_PATH`, `GOOGLE_CHROME_BIN`) read via the
- * ambient `ConfigProvider`, and standard OS installation paths.
+ * ambient `ConfigProvider`, `PATH`, and standard OS installation paths.
  *
  * @stability experimental
  * @category discovery
@@ -200,6 +210,7 @@ export const resolveExecutable = (options?: {
     envKeys: ENV_EXECUTABLE_KEYS,
     defaultEnvKey: "CHROME_PATH",
     channelCandidates: CHANNEL_CANDIDATES,
+    channelExecutableNames: CHANNEL_EXECUTABLE_NAMES,
     defaultChannels: DEFAULT_CHANNELS,
     executablePath: options?.executablePath,
     channel: options?.channel
@@ -269,8 +280,9 @@ export interface ConnectOptions {
   /** Existing absolute directory path on the remote browser host where downloaded files are saved. User-supplied directories are not deleted when the browser closes. */
   readonly downloadsPath?: string | undefined
   readonly openTimeout?: Duration.Input | undefined
-  readonly headers?: Readonly<Record<string, string | Redacted.Redacted<string>>> | undefined
+  readonly headers?: Page.HeadersInput | undefined
   readonly highWaterMark?: number | undefined
+  readonly protocols?: string | Array<string> | undefined
 }
 
 /**
@@ -278,6 +290,7 @@ export interface ConnectOptions {
  * WebSocket debugger URL (`ws://` or `wss://`).
  *
  * @see {@link layerWebSocket} for the `Layer` variant
+ * @see {@link connect} for connecting via HTTP `/json/version` discovery or WebSocket
  *
  * @stability experimental
  * @category constructors
@@ -285,11 +298,7 @@ export interface ConnectOptions {
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
-  options?:
-    | (ConnectOptions & {
-      readonly protocols?: string | Array<string> | undefined
-    })
-    | undefined
+  options?: ConnectOptions | undefined
 ): Effect.Effect<Browser.Browser, BrowserError.BrowserError, Scope.Scope | Socket.WebSocketConstructor> =>
   Effect.gen(function*() {
     const transport = yield* CdpTransport.makeWebSocket(url, {
@@ -314,6 +323,7 @@ export const makeWebSocket = (
  * debugger URL (`ws://` or `wss://`).
  *
  * @see {@link makeWebSocket} for the scoped `Effect` variant
+ * @see {@link layerConnect} for connecting via HTTP `/json/version` discovery or WebSocket
  *
  * @stability experimental
  * @category layers
@@ -321,11 +331,7 @@ export const makeWebSocket = (
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
-  options?:
-    | (ConnectOptions & {
-      readonly protocols?: string | Array<string> | undefined
-    })
-    | undefined
+  options?: ConnectOptions | undefined
 ): Layer.Layer<Browser.Browser, BrowserError.BrowserError, Socket.WebSocketConstructor> =>
   Layer.effect(Browser.Browser, makeWebSocket(url, options))
 
@@ -335,39 +341,76 @@ export const layerWebSocket = (
  * WebSocket debugger URL.
  *
  * @see {@link layerConnect} for the `Layer` variant
+ * @see {@link makeWebSocket} to connect directly to a WebSocket URL without requiring `HttpClient`
  *
  * @stability experimental
  * @category constructors
  * @since 4.1.6
  */
 export const connect = (
-  endpoint: string,
+  endpoint: string | Effect.Effect<string>,
   options?: ConnectOptions | undefined
 ): Effect.Effect<
   Browser.Browser,
   BrowserError.BrowserError,
   Scope.Scope | HttpClient.HttpClient | Socket.WebSocketConstructor
-> => {
-  if (endpoint.startsWith("ws://") || endpoint.startsWith("wss://")) {
-    return makeWebSocket(endpoint, options)
-  }
+> =>
+  Effect.gen(function*() {
+    const resolvedEndpoint = typeof endpoint === "string" ? endpoint : yield* endpoint
+    if (/^wss?:\/\//i.test(resolvedEndpoint)) {
+      return yield* makeWebSocket(resolvedEndpoint, options)
+    }
 
-  return CdpDiscovery.getVersion(endpoint).pipe(
-    InternalCdpErrors.mapCdpError,
-    Effect.flatMap((info) => {
-      if (info.webSocketDebuggerUrl === undefined) {
-        return Effect.fail(
-          InternalErrors.fromReason(
-            new BrowserError.LaunchError({
-              description: `CDP endpoint ${endpoint} did not return a webSocketDebuggerUrl`
-            })
-          )
+    const discoveryHeaders = InternalEncoding.headerRecordFromInput(options?.headers)
+    let discovery = CdpDiscovery.getVersion(resolvedEndpoint).pipe(InternalCdpErrors.mapCdpError)
+    if (discoveryHeaders !== undefined && Object.keys(discoveryHeaders).length > 0) {
+      discovery = Effect.updateService(
+        discovery,
+        HttpClient.HttpClient,
+        HttpClient.mapRequest(HttpClientRequest.setHeaders(discoveryHeaders))
+      )
+    }
+    const openTimeout = options?.openTimeout !== undefined ? Duration.fromInputUnsafe(options.openTimeout) : undefined
+    const bounded = openTimeout !== undefined && !Duration.equals(openTimeout, Duration.infinity)
+    let startMs = 0
+    if (bounded) {
+      startMs = yield* EffectClock.currentTimeMillis
+      const formatted = Duration.format(openTimeout)
+      discovery = discovery.pipe(
+        Effect.timeoutOrElse({
+          duration: openTimeout,
+          orElse: () =>
+            Effect.fail(
+              InternalErrors.fromReason(
+                new BrowserError.TimeoutError({
+                  operation: "Chromium.connect",
+                  duration: formatted,
+                  description: `Timed out discovering CDP endpoint ${resolvedEndpoint} after ${formatted}`
+                })
+              )
+            )
+        })
+      )
+    }
+    const info = yield* discovery
+    if (info.webSocketDebuggerUrl === undefined) {
+      return yield* InternalErrors.fromReason(
+        new BrowserError.LaunchError({
+          description: `CDP endpoint ${resolvedEndpoint} did not return a webSocketDebuggerUrl`
+        })
+      )
+    }
+    const wsOptions = bounded
+      ? {
+        ...options,
+        openTimeout: Duration.subtract(
+          openTimeout,
+          Duration.millis(Math.max(0, (yield* EffectClock.currentTimeMillis) - startMs))
         )
       }
-      return makeWebSocket(info.webSocketDebuggerUrl, options)
-    })
-  )
-}
+      : options
+    return yield* makeWebSocket(info.webSocketDebuggerUrl, wsOptions)
+  })
 
 /**
  * Layer that connects a {@link Browser.Browser} to either a CDP HTTP discovery
@@ -375,13 +418,14 @@ export const connect = (
  * debugger URL.
  *
  * @see {@link connect} for the scoped `Effect` variant
+ * @see {@link layerWebSocket} to connect directly to a WebSocket URL without requiring `HttpClient`
  *
  * @stability experimental
  * @category layers
  * @since 4.1.6
  */
 export const layerConnect = (
-  endpoint: string,
+  endpoint: string | Effect.Effect<string>,
   options?: ConnectOptions | undefined
 ): Layer.Layer<Browser.Browser, BrowserError.BrowserError, HttpClient.HttpClient | Socket.WebSocketConstructor> =>
   Layer.effect(Browser.Browser, connect(endpoint, options))
@@ -395,17 +439,11 @@ const launchChromiumProcess = Effect.fnUntraced(function*(options?: LaunchOption
 
   const userDataDir = options?.userDataDir !== undefined
     ? options.userDataDir
-    : yield* fs.makeTempDirectoryScoped({ prefix: "ibsen-" }).pipe(
-      Effect.mapError((cause) =>
-        InternalErrors.fromReason(
-          new BrowserError.LaunchError({
-            executablePath,
-            description: "Failed to create temporary Chromium user-data-dir",
-            cause
-          })
-        )
-      )
-    )
+    : yield* InternalLauncher.makeTempDirScoped(fs, {
+      prefix: "ibsen-",
+      executablePath,
+      description: "Failed to create temporary Chromium user-data-dir"
+    })
 
   const argv = buildLaunchArgs(userDataDir, options)
   const command = ChildProcess.make(executablePath, argv, {
@@ -516,17 +554,11 @@ export const launch: (
 > = Effect.fnUntraced(function*(options?: LaunchOptions | undefined) {
   const fs = yield* FileSystem.FileSystem
   const tempDownloadsRoot = options?.downloadsPath === undefined
-    ? yield* fs.makeTempDirectoryScoped({ prefix: "ibsen-downloads-" }).pipe(
-      Effect.mapError((cause) =>
-        InternalErrors.fromReason(
-          new BrowserError.LaunchError({
-            executablePath: options?.executablePath,
-            description: "Failed to create temporary Chromium downloads directory",
-            cause
-          })
-        )
-      )
-    )
+    ? yield* InternalLauncher.makeTempDirScoped(fs, {
+      prefix: "ibsen-downloads-",
+      executablePath: options?.executablePath,
+      description: "Failed to create temporary Chromium downloads directory"
+    })
     : undefined
   const launched = yield* launchChromiumProcess(options)
   return yield* InternalCdpBrowser.makeBrowser({
@@ -611,17 +643,7 @@ export const layerPool = (
   BrowserPool.BrowserPool,
   never,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
-> =>
-  BrowserPool.layer({
-    acquire: launch(options),
-    min: options?.min,
-    max: options?.max,
-    maxPagesPerBrowser: options?.maxPagesPerBrowser,
-    timeToLive: options?.timeToLive,
-    timeToLiveStrategy: options?.timeToLiveStrategy,
-    targetUtilization: options?.targetUtilization,
-    defaultContext: options?.defaultContext
-  })
+> => InternalLauncher.layerPoolFor(launch(options), options)
 
 /**
  * Extracts the underlying root {@link CdpClient.CdpClient} from the ambient

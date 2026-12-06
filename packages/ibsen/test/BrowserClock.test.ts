@@ -1,4 +1,4 @@
-import { BrowserContext, BrowserPool, Chromium, Clock, Page } from "ibsen"
+import { BrowserClock, BrowserContext, BrowserPool, Chromium, Page } from "ibsen"
 import { Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
 import { type Cause, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Queue, Scope, Stream } from "effect"
@@ -363,7 +363,7 @@ const makeVmMockBrowser = Effect.fnUntraced(function*() {
   }
 })
 
-describe("ibsen Clock & Play clock integration", () => {
+describe("ibsen BrowserClock & Play clock integration", () => {
   it.effect("controls Date, performance.now, setTimeout, setInterval, requestAnimationFrame, and microtasks in isolated JS realm", () =>
     Effect.gen(function*() {
       const vmMock = yield* makeVmMockBrowser()
@@ -371,16 +371,16 @@ describe("ibsen Clock & Play clock integration", () => {
 
       yield* Effect.gen(function*() {
         const pageId = yield* Page.id
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
         // Capture real native setTimeout before installing Clock so we can test waitForFunction under paused Clock
         yield* Page.evaluate(() => {
           ;(globalThis as ClockTestGlobals).__realSetTimeout = setTimeout
         })
 
-        yield* Clock.withClock(
+        yield* BrowserClock.withClock(
           Effect.gen(function*() {
-            assert.isTrue(yield* Clock.isInstalled)
+            assert.isTrue(yield* BrowserClock.isInstalled)
 
             // Date, Date(), new Date(...), instanceof Date, subclassing, performance.now & timeOrigin
             const initial = yield* Page.evaluate(() => {
@@ -461,13 +461,13 @@ describe("ibsen Clock & Play clock integration", () => {
               cancelAnimationFrame(rafCancelled)
             })
 
-            const stBefore = yield* Clock.state
+            const stBefore = yield* BrowserClock.state
             assert.strictEqual(stBefore.mode, "paused")
             assert.strictEqual(stBefore.currentTimeMillis, t0)
             assert.strictEqual(stBefore.pendingTimerCount, 5)
 
             // Advance 125ms: all timers fire in strict chronological order!
-            yield* Clock.adjust("125 millis")
+            yield* BrowserClock.adjust("125 millis")
 
             const logAfter = yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__log)
             assert.deepStrictEqual(logAfter, [
@@ -482,7 +482,7 @@ describe("ibsen Clock & Play clock integration", () => {
               "iv3@120"
             ])
 
-            const nowAfter = yield* Clock.currentTimeMillis
+            const nowAfter = yield* BrowserClock.currentTimeMillis
             assert.strictEqual(nowAfter, t0 + 125)
             const perfAfter = yield* Page.evaluate(() => performance.now())
             assert.strictEqual(perfAfter, 125)
@@ -497,7 +497,7 @@ describe("ibsen Clock & Play clock integration", () => {
                 ;(globalThis as ClockTestGlobals).__afterErr = true
               }, 20)
             })
-            yield* Clock.adjust("25 millis")
+            yield* BrowserClock.adjust("25 millis")
             assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__afterErr === true))
             const pageState = vmMock.getPageState(pageId)
             assert.strictEqual(pageState?.reportedErrors.length, 1)
@@ -514,9 +514,9 @@ describe("ibsen Clock & Play clock integration", () => {
               requestAnimationFrame(() => order.push("raf16"))
               setTimeout(() => order.push("t16-c"), 16)
             })
-            yield* Clock.adjust("0 millis")
+            yield* BrowserClock.adjust("0 millis")
             assert.deepStrictEqual(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__order), ["zero"])
-            yield* Clock.adjust("16 millis")
+            yield* BrowserClock.adjust("16 millis")
             assert.deepStrictEqual(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__order), [
               "zero",
               "t16-a",
@@ -539,8 +539,8 @@ describe("ibsen Clock & Play clock integration", () => {
           { time: DateTime.makeUnsafe(t0) }
         )
 
-        // After Clock.withClock exits, clock is uninstalled and native Date/timers/constructor are restored
-        assert.isFalse(yield* Clock.isInstalled)
+        // After BrowserClock.withClock exits, clock is uninstalled and native Date/timers/constructor are restored
+        assert.isFalse(yield* BrowserClock.isInstalled)
         const restoredNow = yield* Page.evaluate(() => ({
           now: Date.now(),
           ctorRestored: (new Date()).constructor === Date
@@ -559,7 +559,7 @@ describe("ibsen Clock & Play clock integration", () => {
           )
         })
         assert.isTrue(vmMock.hasPendingNativeTimer(pageId, preId))
-        yield* Clock.withClock(
+        yield* BrowserClock.withClock(
           Effect.gen(function*() {
             yield* Page.evaluate((id: number) => {
               const g = globalThis as ClockTestGlobals
@@ -570,7 +570,7 @@ describe("ibsen Clock & Play clock integration", () => {
               clearTimeout(id)
             }, preId)
             assert.isFalse(vmMock.hasPendingNativeTimer(pageId, preId))
-            yield* Clock.adjust("10 millis")
+            yield* BrowserClock.adjust("10 millis")
             assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__fakeFired === true))
             assert.isFalse(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__preFired === true))
           }),
@@ -585,7 +585,7 @@ describe("ibsen Clock & Play clock integration", () => {
       const t0 = Date.parse("2026-06-01T00:00:00.000Z")
 
       yield* Effect.gen(function*() {
-        yield* Clock.install({ time: t0, mode: "paused" })
+        yield* BrowserClock.install({ time: t0, mode: "paused" })
 
         // fastForward fires overdue interval AT MOST ONCE and reschedules relative to new time
         yield* Page.evaluate(() => {
@@ -600,7 +600,7 @@ describe("ibsen Clock & Play clock integration", () => {
           }, 30_000)
         })
 
-        yield* Clock.fastForward("1 hour")
+        yield* BrowserClock.fastForward("1 hour")
         const ffRes = yield* Page.evaluate(() => ({
           ticks: (globalThis as ClockTestGlobals).__ticks,
           timeoutFired: (globalThis as ClockTestGlobals).__timeoutFired,
@@ -611,7 +611,7 @@ describe("ibsen Clock & Play clock integration", () => {
         assert.strictEqual(ffRes.now, t0 + 3_600_000)
 
         // One more second fires the rescheduled interval once more
-        yield* Clock.adjust("1 second")
+        yield* BrowserClock.adjust("1 second")
         assert.strictEqual(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__ticks), 2)
 
         // setSystemTime changes Date without firing timers or moving performance.now
@@ -624,7 +624,7 @@ describe("ibsen Clock & Play clock integration", () => {
           }, 500)
         })
         const tFuture = t0 + 10_000_000
-        yield* Clock.setSystemTime(tFuture)
+        yield* BrowserClock.setSystemTime(tFuture)
         const afterSys = yield* Page.evaluate(() => ({
           now: Date.now(),
           perf: performance.now(),
@@ -635,17 +635,17 @@ describe("ibsen Clock & Play clock integration", () => {
         assert.isFalse(afterSys.fired)
 
         // setTime moving forward fires due timers; moving backward does NOT fire timers or move performance.now backward
-        yield* Clock.setTime(tFuture + 1_000)
+        yield* BrowserClock.setTime(tFuture + 1_000)
         assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__sysTimer === true))
-        assert.strictEqual(yield* Clock.currentTimeMillis, tFuture + 1_000)
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, tFuture + 1_000)
 
         const perfBeforeBack = yield* Page.evaluate(() => performance.now())
-        yield* Clock.setTime(t0)
-        assert.strictEqual(yield* Clock.currentTimeMillis, t0)
+        yield* BrowserClock.setTime(t0)
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, t0)
         assert.strictEqual(yield* Page.evaluate(() => performance.now()), perfBeforeBack)
 
         // Navigation & reload inherit the latest virtual time BEFORE document scripts run
-        yield* Clock.adjust("5 minutes")
+        yield* BrowserClock.adjust("5 minutes")
         yield* Page.goto("https://example.test/next")
         assert.strictEqual(yield* Page.evaluate(() => Date.now()), t0 + 300_000)
         yield* Page.reload()
@@ -653,8 +653,8 @@ describe("ibsen Clock & Play clock integration", () => {
 
         // setFixedTime freezes Date while timers run live AND adjust/fastForward/setTime keep Date fixed/consistent
         const tFixed = Date.parse("2027-01-01T00:00:00.000Z")
-        yield* Clock.setFixedTime(tFixed)
-        assert.strictEqual((yield* Clock.state).mode, "fixed")
+        yield* BrowserClock.setFixedTime(tFixed)
+        assert.strictEqual((yield* BrowserClock.state).mode, "fixed")
         const perfFixedBefore = yield* Page.evaluate(() => performance.now())
         yield* Page.evaluate(() => {
           const g = globalThis as ClockTestGlobals
@@ -663,7 +663,7 @@ describe("ibsen Clock & Play clock integration", () => {
             g.__fixedAdjFired = true
           }, 200)
         })
-        yield* Clock.adjust("200 millis")
+        yield* BrowserClock.adjust("200 millis")
         const afterFixedAdj = yield* Page.evaluate(() => ({
           now: Date.now(),
           perf: performance.now(),
@@ -690,13 +690,13 @@ describe("ibsen Clock & Play clock integration", () => {
             g.__pauseAtFired = true
           }, 500)
         })
-        yield* Clock.pauseAt(tFixed + 1_000)
-        assert.strictEqual((yield* Clock.state).mode, "paused")
-        assert.strictEqual(yield* Clock.currentTimeMillis, tFixed + 1_000)
+        yield* BrowserClock.pauseAt(tFixed + 1_000)
+        assert.strictEqual((yield* BrowserClock.state).mode, "paused")
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, tFixed + 1_000)
         assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__pauseAtFired === true))
 
-        yield* Clock.pauseAt(tFixed - 500)
-        assert.strictEqual(yield* Clock.currentTimeMillis, tFixed - 500)
+        yield* BrowserClock.pauseAt(tFixed - 500)
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, tFixed - 500)
 
         // resume switches to running mode and fires pending timers in real time; pause freezes again
         yield* Page.evaluate(() => {
@@ -709,31 +709,31 @@ describe("ibsen Clock & Play clock integration", () => {
             }, 5)
           })
         })
-        yield* Clock.resume
-        assert.strictEqual((yield* Clock.state).mode, "running")
+        yield* BrowserClock.resume
+        assert.strictEqual((yield* BrowserClock.state).mode, "running")
         assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__resumedPromise!))
         assert.isTrue(yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__resumedFired === true))
 
-        // Nested Clock.withClock over an outer RUNNING clock preserves performance.now() monotonicity and
+        // Nested BrowserClock.withClock over an outer RUNNING clock preserves performance.now() monotonicity and
         // does not rewind the outer running clock on exit
-        const outerRunningBefore = yield* Clock.currentTimeMillis
+        const outerRunningBefore = yield* BrowserClock.currentTimeMillis
         const outerPerfBefore = yield* Page.evaluate(() => performance.now())
         const innerTime = Date.parse("2030-05-05T05:05:05.000Z")
         yield* Effect.gen(function*() {
-          assert.strictEqual(yield* Clock.currentTimeMillis, innerTime)
+          assert.strictEqual(yield* BrowserClock.currentTimeMillis, innerTime)
           const innerPerf = yield* Page.evaluate(() => performance.now())
           assert.isTrue(innerPerf >= outerPerfBefore)
-          yield* Clock.adjust("10 seconds")
-          assert.strictEqual(yield* Clock.currentTimeMillis, innerTime + 10_000)
-        }).pipe(Clock.withClock({ time: innerTime }))
+          yield* BrowserClock.adjust("10 seconds")
+          assert.strictEqual(yield* BrowserClock.currentTimeMillis, innerTime + 10_000)
+        }).pipe(BrowserClock.withClock({ time: innerTime }))
 
-        assert.isTrue(yield* Clock.isInstalled)
-        assert.strictEqual((yield* Clock.state).mode, "running")
-        assert.isTrue((yield* Clock.currentTimeMillis) >= outerRunningBefore)
+        assert.isTrue(yield* BrowserClock.isInstalled)
+        assert.strictEqual((yield* BrowserClock.state).mode, "running")
+        assert.isTrue((yield* BrowserClock.currentTimeMillis) >= outerRunningBefore)
         assert.isTrue((yield* Page.evaluate(() => performance.now())) >= outerPerfBefore + 10_000)
 
-        yield* Clock.pause
-        assert.strictEqual((yield* Clock.state).mode, "paused")
+        yield* BrowserClock.pause
+        assert.strictEqual((yield* BrowserClock.state).mode, "paused")
       }).pipe(Page.withIsolated(), Effect.provide(vmMock.layer))
     }))
 
@@ -741,12 +741,12 @@ describe("ibsen Clock & Play clock integration", () => {
     Effect.gen(function*() {
       const vmMock = yield* makeVmMockBrowser()
       yield* Effect.gen(function*() {
-        yield* Clock.install({ time: 0 })
+        yield* BrowserClock.install({ time: 0 })
         yield* Page.evaluate(() => {
           const spin = () => setTimeout(spin, 0)
           spin()
         })
-        const err = yield* Clock.adjust("10 millis").pipe(expectBrowserReason("EvaluationError"))
+        const err = yield* BrowserClock.adjust("10 millis").pipe(expectBrowserReason("EvaluationError"))
         assert.include(err.message, "maximum consecutive zero-delay timer executions")
       }).pipe(Page.withIsolated(), Effect.provide(vmMock.layer))
     }))
@@ -756,45 +756,47 @@ describe("ibsen Clock & Play clock integration", () => {
       // CDP mock checks: uninstalled errors, invalid input errors, pool setup
       const cdpMock = yield* makeMockBrowser()
       const poolLayer = BrowserPool.layerFromBrowser().pipe(
-        BrowserPool.withPageSetup(Clock.layer({ time: "2026-01-01T00:00:00Z" })),
+        BrowserPool.withPageSetup(BrowserClock.layer({ time: "2026-01-01T00:00:00Z" })),
         Layer.provide(cdpMock.layer)
       )
 
       // Uninstalled page fails cleanly with EvaluationError
       yield* Effect.gen(function*() {
-        const err1 = yield* Clock.adjust("1 second").pipe(expectBrowserReason("EvaluationError"))
+        const err1 = yield* BrowserClock.adjust("1 second").pipe(expectBrowserReason("EvaluationError"))
         assert.include(err1.message, "not installed")
 
-        const err2 = yield* Clock.state.pipe(expectBrowserReason("EvaluationError"))
+        const err2 = yield* BrowserClock.state.pipe(expectBrowserReason("EvaluationError"))
         assert.include(err2.message, "not installed")
 
-        const err3 = yield* Clock.install({ time: "not-a-valid-date" }).pipe(expectBrowserReason("EvaluationError"))
+        const err3 = yield* BrowserClock.install({ time: "not-a-valid-date" }).pipe(
+          expectBrowserReason("EvaluationError")
+        )
         assert.include(err3.message, "Invalid browser clock time input")
 
-        yield* Clock.install({ time: 1_000 })
-        const err4 = yield* Clock.adjust("Infinity").pipe(expectBrowserReason("EvaluationError"))
+        yield* BrowserClock.install({ time: 1_000 })
+        const err4 = yield* BrowserClock.adjust("Infinity").pipe(expectBrowserReason("EvaluationError"))
         assert.include(err4.message, "finite non-negative duration")
 
-        const err5 = yield* Clock.fastForward(Duration.millis(-10)).pipe(expectBrowserReason("EvaluationError"))
+        const err5 = yield* BrowserClock.fastForward(Duration.millis(-10)).pipe(expectBrowserReason("EvaluationError"))
         assert.include(err5.message, "finite non-negative duration")
       }).pipe(Page.withIsolated(), Effect.provide(cdpMock.layer))
 
-      // BrowserPool.withPageSetup(Clock.layer(...)) auto-installs on every checked-out page
+      // BrowserPool.withPageSetup(BrowserClock.layer(...)) auto-installs on every checked-out page
       yield* Effect.gen(function*() {
-        assert.isTrue(yield* Clock.isInstalled)
-        assert.strictEqual(yield* Clock.currentTimeMillis, Date.parse("2026-01-01T00:00:00Z"))
-        yield* Clock.adjust("30 seconds")
-        assert.strictEqual(yield* Clock.currentTimeMillis, Date.parse("2026-01-01T00:00:30Z"))
+        assert.isTrue(yield* BrowserClock.isInstalled)
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, Date.parse("2026-01-01T00:00:00Z"))
+        yield* BrowserClock.adjust("30 seconds")
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, Date.parse("2026-01-01T00:00:30Z"))
       }).pipe(BrowserPool.withPage(), Effect.provide(poolLayer))
 
       // BiDi (Firefox) protocol checks: script.addPreloadScript & script.removePreloadScript lifecycle
       const bidiMock = yield* makeMockBidiBrowser()
       yield* Effect.gen(function*() {
         yield* Effect.gen(function*() {
-          assert.isTrue(yield* Clock.isInstalled)
-          yield* Clock.adjust("5 seconds")
-        }).pipe(Clock.withClock({ time: "2026-02-01T00:00:00Z" }))
-        assert.isFalse(yield* Clock.isInstalled)
+          assert.isTrue(yield* BrowserClock.isInstalled)
+          yield* BrowserClock.adjust("5 seconds")
+        }).pipe(BrowserClock.withClock({ time: "2026-02-01T00:00:00Z" }))
+        assert.isFalse(yield* BrowserClock.isInstalled)
       }).pipe(Page.withIsolated(), Effect.provide(bidiMock.layer))
 
       const bidiAdds = bidiMock.sent.filter((c) => c.method === "script.addPreloadScript")
@@ -854,7 +856,7 @@ describe("ibsen Clock & Play clock integration", () => {
         )
 
         // Clock is cleaned up automatically after play scope exits
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
         const state = vmMock.getPageState(pageId)!
         assert.strictEqual(state.initScripts.length, 0)
         // Verify clock initScript was registered before user initScript and before navigate
@@ -871,7 +873,7 @@ describe("ibsen Clock & Play clock integration", () => {
             assert.isFalse(yield* play.clock.isInstalled())
           })
         )
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
         yield* Effect.scoped(
           Effect.gen(function*() {
@@ -894,7 +896,7 @@ describe("ibsen Clock & Play clock integration", () => {
             assert.strictEqual(yield* play.clock.currentTimeMillis(), t0 + 60_000)
           })
         )
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
         // Play.make({ clock }) accepts DateTime.Parts / Instant shorthands and keeps {} as default ClockOptions
         yield* Effect.scoped(
@@ -941,24 +943,24 @@ describe("ibsen Clock & Play clock integration", () => {
         assert.isTrue(Play.isPlayError(failedPlay))
         assert.strictEqual(
           failedPlay.transcript[0].label,
-          "withClock(2028-01-01T00:00:00.000Z) > Clock.adjust(1m)"
+          "withClock(2028-01-01T00:00:00.000Z) > BrowserClock.adjust(1m)"
         )
         assert.strictEqual(
           failedPlay.transcript[1].label,
-          "withClock(2028-01-01T00:00:00.000Z) > Clock.resume"
+          "withClock(2028-01-01T00:00:00.000Z) > BrowserClock.resume"
         )
         assert.strictEqual(
           failedPlay.transcript[2].label,
-          "withClock(2028-01-01T00:00:00.000Z) > Clock.pause"
+          "withClock(2028-01-01T00:00:00.000Z) > BrowserClock.pause"
         )
         assert.strictEqual(
           failedPlay.transcript[3].label,
-          "withClock(2028-01-01T00:00:00.000Z) > Clock.resume"
+          "withClock(2028-01-01T00:00:00.000Z) > BrowserClock.resume"
         )
         assert.strictEqual(failedPlay.transcript[6].label, "given.page")
-        assert.strictEqual(failedPlay.transcript[7].label, "Clock.adjust(30s)")
+        assert.strictEqual(failedPlay.transcript[7].label, "BrowserClock.adjust(30s)")
         // Clock cleaned up even when play fails!
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
         // Invalid time option in withClock fails with PlayError and leaves clock uninstalled
         const badWithClockErr = yield* Effect.scoped(
@@ -968,7 +970,7 @@ describe("ibsen Clock & Play clock integration", () => {
           })
         ).pipe(Effect.flip)
         assert.isTrue(Play.isPlayError(badWithClockErr))
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
         // 4. Clock cleaned up on fiber interruption
         const started = yield* Deferred.make<void>()
@@ -979,11 +981,11 @@ describe("ibsen Clock & Play clock integration", () => {
           })
         ).pipe(Effect.forkChild)
         yield* Deferred.await(started)
-        assert.isTrue(yield* Clock.isInstalled)
+        assert.isTrue(yield* BrowserClock.isInstalled)
         yield* Fiber.interrupt(fiber)
         const exit = yield* Fiber.await(fiber)
         assert.isTrue(Exit.isFailure(exit))
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
       }).pipe(Page.withIsolated(), Effect.provide(vmMock.layer))
     }))
 
@@ -999,13 +1001,13 @@ describe("ibsen Clock & Play clock integration", () => {
         yield* Effect.addFinalizer(() => Scope.close(tabScopeA, Exit.void))
         yield* Effect.addFinalizer(() => Scope.close(tabScopeB, Exit.void))
 
-        yield* Page.inTab(Clock.install({ time: tA }).pipe(Scope.provide(tabScopeA)), "tabA")
-        yield* Page.inTab(Clock.install({ time: tB }).pipe(Scope.provide(tabScopeB)), "tabB")
+        yield* Page.inTab(BrowserClock.install({ time: tA }).pipe(Scope.provide(tabScopeA)), "tabA")
+        yield* Page.inTab(BrowserClock.install({ time: tB }).pipe(Scope.provide(tabScopeB)), "tabB")
 
-        yield* Page.inTab(Clock.adjust("10 seconds"), "tabA")
+        yield* Page.inTab(BrowserClock.adjust("10 seconds"), "tabA")
 
-        const timeA = yield* Page.inTab(Clock.currentTimeMillis, "tabA")
-        const timeB = yield* Page.inTab(Clock.currentTimeMillis, "tabB")
+        const timeA = yield* Page.inTab(BrowserClock.currentTimeMillis, "tabA")
+        const timeB = yield* Page.inTab(BrowserClock.currentTimeMillis, "tabB")
         assert.strictEqual(timeA, tA + 10_000)
         assert.strictEqual(timeB, tB)
       }).pipe(Page.withTabs, BrowserContext.withNew(), Effect.provide(mock.layer))
@@ -1021,10 +1023,12 @@ describe("ibsen Clock & Play clock integration", () => {
 
         // 1. Out-of-range finite numbers do not throw synchronously and fail cleanly with EvaluationError / PlayError
         const huge = 1e20
-        const outOfRangeErr = yield* Clock.install({ time: huge }).pipe(expectBrowserReason("EvaluationError"))
+        const outOfRangeErr = yield* BrowserClock.install({ time: huge }).pipe(expectBrowserReason("EvaluationError"))
         assert.include(outOfRangeErr.message, "Invalid browser clock time input")
 
-        const negOutOfRangeErr = yield* Clock.install({ time: -huge }).pipe(expectBrowserReason("EvaluationError"))
+        const negOutOfRangeErr = yield* BrowserClock.install({ time: -huge }).pipe(
+          expectBrowserReason("EvaluationError")
+        )
         assert.include(negOutOfRangeErr.message, "Invalid browser clock time input")
 
         const playRangeErr = yield* Effect.scoped(
@@ -1045,17 +1049,17 @@ describe("ibsen Clock & Play clock integration", () => {
 
         // 2. Generation deduplication: if a document commits with the updated preamble init script
         //    right before the live adjust RPC runs, it must NOT double-advance time.
-        yield* Clock.withClock(
+        yield* BrowserClock.withClock(
           Effect.gen(function*() {
             vmMock.reloadOnNextInitScript(pageId)
-            yield* Clock.adjust("5 seconds")
+            yield* BrowserClock.adjust("5 seconds")
             assert.strictEqual(yield* Page.evaluate(() => Date.now()), t0 + 5_000)
           }),
           { time: t0 }
         )
 
         // 3. Fixed mode setTime forward & backward (including timeOrigin) + rollback on infinite timer loop
-        yield* Clock.withClock(
+        yield* BrowserClock.withClock(
           Effect.gen(function*() {
             yield* Page.evaluate(() => {
               const g = globalThis as ClockTestGlobals
@@ -1064,7 +1068,7 @@ describe("ibsen Clock & Play clock integration", () => {
                 g.__fixedSetTimeFired = true
               }, 500)
             })
-            yield* Clock.setTime(t0 + 1_000)
+            yield* BrowserClock.setTime(t0 + 1_000)
             const afterFwd = yield* Page.evaluate(() => ({
               now: Date.now(),
               origin: performance.timeOrigin,
@@ -1080,31 +1084,31 @@ describe("ibsen Clock & Play clock integration", () => {
               const spin = () => setTimeout(spin, 0)
               spin()
             })
-            yield* Clock.setTime(t0 + 2_000).pipe(expectBrowserReason("EvaluationError"))
+            yield* BrowserClock.setTime(t0 + 2_000).pipe(expectBrowserReason("EvaluationError"))
             assert.strictEqual(yield* Page.evaluate(() => Date.now()), t0 + 1_000)
           }),
           { time: t0, mode: "fixed" }
         )
 
         // 4. pauseAt error recovery on MAX_ZERO_DELTA_STEPS from "running" mode restores "running" mode
-        yield* Clock.withClock(
+        yield* BrowserClock.withClock(
           Effect.gen(function*() {
             yield* Page.evaluate(() => {
               const spin = () => setTimeout(spin, 0)
               spin()
             })
-            yield* Clock.pauseAt(t0 + 5_000).pipe(expectBrowserReason("EvaluationError"))
-            assert.strictEqual((yield* Clock.state).mode, "running")
+            yield* BrowserClock.pauseAt(t0 + 5_000).pipe(expectBrowserReason("EvaluationError"))
+            assert.strictEqual((yield* BrowserClock.state).mode, "running")
           }),
           { time: t0, mode: "running" }
         )
 
-        // 5. Pre-existing Page.withInitScript registered BEFORE Clock.install still runs AFTER clock
-        //    preamble on reload after Clock.adjust, and removes its rotated remote script on scope close
+        // 5. Pre-existing Page.withInitScript registered BEFORE BrowserClock.install still runs AFTER clock
+        //    preamble on reload after BrowserClock.adjust, and removes its rotated remote script on scope close
         yield* Effect.gen(function*() {
-          yield* Clock.withClock(
+          yield* BrowserClock.withClock(
             Effect.gen(function*() {
-              yield* Clock.adjust("2 minutes")
+              yield* BrowserClock.adjust("2 minutes")
               yield* Page.reload()
               assert.strictEqual(
                 yield* Page.evaluate(() => (globalThis as ClockTestGlobals).__preExistingSeen),
@@ -1125,29 +1129,29 @@ describe("ibsen Clock & Play clock integration", () => {
         const innerScope = yield* Scope.make()
         const tOuter = Date.parse("2026-01-01T00:00:00.000Z")
         const tInner = Date.parse("2027-01-01T00:00:00.000Z")
-        yield* Clock.install({ time: tOuter }).pipe(Scope.provide(outerScope))
-        yield* Clock.install({ time: tInner }).pipe(Scope.provide(innerScope))
+        yield* BrowserClock.install({ time: tOuter }).pipe(Scope.provide(outerScope))
+        yield* BrowserClock.install({ time: tInner }).pipe(Scope.provide(innerScope))
         yield* Scope.close(outerScope, Exit.void)
-        assert.isTrue(yield* Clock.isInstalled)
-        assert.strictEqual(yield* Clock.currentTimeMillis, tInner)
+        assert.isTrue(yield* BrowserClock.isInstalled)
+        assert.strictEqual(yield* BrowserClock.currentTimeMillis, tInner)
         yield* Scope.close(innerScope, Exit.void)
-        assert.isFalse(yield* Clock.isInstalled)
+        assert.isFalse(yield* BrowserClock.isInstalled)
 
-        // 7. All Clock helpers record consistent "Clock.*" labels inside unlabeled Effect.gen play.run steps
+        // 7. All Clock helpers record consistent "BrowserClock.*" labels inside unlabeled Effect.gen play.run steps
         const recErr = yield* Effect.scoped(
           Effect.gen(function*() {
             const play = yield* Play.make({ clock: t0 })
             yield* play.run(
               Effect.gen(function*() {
-                yield* Clock.adjust("1 second")
-                yield* Clock.fastForward("2 seconds")
-                yield* Clock.setTime(t0 + 5_000)
-                yield* Clock.pause
-                yield* Clock.setFixedTime(t0)
-                yield* Clock.setSystemTime(t0 + 1_000)
-                yield* Clock.pauseAt(t0 + 2_000)
-                yield* Clock.resume
-                yield* Clock.adjust("3 seconds")
+                yield* BrowserClock.adjust("1 second")
+                yield* BrowserClock.fastForward("2 seconds")
+                yield* BrowserClock.setTime(t0 + 5_000)
+                yield* BrowserClock.pause
+                yield* BrowserClock.setFixedTime(t0)
+                yield* BrowserClock.setSystemTime(t0 + 1_000)
+                yield* BrowserClock.pauseAt(t0 + 2_000)
+                yield* BrowserClock.resume
+                yield* BrowserClock.adjust("3 seconds")
               })
             )
             return yield* play.run(Effect.fail("check-transcript"), "fail-after-unlabeled")
@@ -1157,15 +1161,15 @@ describe("ibsen Clock & Play clock integration", () => {
         assert.strictEqual(
           recErr.transcript[1].label,
           [
-            "Clock.adjust(1s)",
-            "Clock.fastForward(2s)",
-            "Clock.setTime(2026-04-01T00:00:05.000Z)",
-            "Clock.pause",
-            "Clock.setFixedTime(2026-04-01T00:00:00.000Z)",
-            "Clock.setSystemTime(2026-04-01T00:00:01.000Z)",
-            "Clock.pauseAt(2026-04-01T00:00:02.000Z)",
-            "Clock.resume",
-            "Clock.adjust(3s)"
+            "BrowserClock.adjust(1s)",
+            "BrowserClock.fastForward(2s)",
+            "BrowserClock.setTime(2026-04-01T00:00:05.000Z)",
+            "BrowserClock.pause",
+            "BrowserClock.setFixedTime(2026-04-01T00:00:00.000Z)",
+            "BrowserClock.setSystemTime(2026-04-01T00:00:01.000Z)",
+            "BrowserClock.pauseAt(2026-04-01T00:00:02.000Z)",
+            "BrowserClock.resume",
+            "BrowserClock.adjust(3s)"
           ].join(" -> ")
         )
       }).pipe(Page.withIsolated(), Effect.provide(vmMock.layer))
@@ -1182,7 +1186,7 @@ describe("ibsen Clock & Play clock integration", () => {
         //    installing Clock must re-order context init scripts AFTER the clock preamble
         //    so Date.now() inside the context script observes virtual time on next navigation.
         yield* Effect.gen(function*() {
-          yield* Clock.install({ time: t0, mode: "paused" })
+          yield* BrowserClock.install({ time: t0, mode: "paused" })
           const scripts = vmMock.getPageState(pageId)!.initScripts
           assert.strictEqual(scripts.length, 2)
           assert.notInclude(scripts[0]!.source, "__ctxInitNow")
@@ -1193,9 +1197,9 @@ describe("ibsen Clock & Play clock integration", () => {
 
           // 2. Real advanceOrdered failure during pauseAt (MAX_ZERO_DELTA_STEPS) must trigger
           //    browserClockInstall's catch rollback AND leave host snapshot & mode untouched
-          yield* Clock.setFixedTime(t0)
-          assert.strictEqual((yield* Clock.state).mode, "fixed")
-          assert.strictEqual(yield* Clock.currentTimeMillis, t0)
+          yield* BrowserClock.setFixedTime(t0)
+          assert.strictEqual((yield* BrowserClock.state).mode, "fixed")
+          assert.strictEqual(yield* BrowserClock.currentTimeMillis, t0)
 
           yield* Page.evaluate(() => {
             const spin = () => {
@@ -1204,11 +1208,11 @@ describe("ibsen Clock & Play clock integration", () => {
             spin()
           })
 
-          const pauseErr = yield* Clock.pauseAt(t0 + 50_000).pipe(expectBrowserReason("EvaluationError"))
+          const pauseErr = yield* BrowserClock.pauseAt(t0 + 50_000).pipe(expectBrowserReason("EvaluationError"))
           assert.include(pauseErr.exceptionDescription ?? "", "zero-delay")
           // Host snapshot & mode remain untouched at fixed / t0
-          assert.strictEqual((yield* Clock.state).mode, "fixed")
-          assert.strictEqual(yield* Clock.currentTimeMillis, t0)
+          assert.strictEqual((yield* BrowserClock.state).mode, "fixed")
+          assert.strictEqual(yield* BrowserClock.currentTimeMillis, t0)
           // In-page clock also rolled back to fixed at t0
           assert.strictEqual(yield* Page.evaluate(() => Date.now()), t0)
         }).pipe(

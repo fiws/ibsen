@@ -13,7 +13,6 @@ import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as BrowserError from "../../BrowserError.ts"
 import type * as Frame from "../../Frame.ts"
-import type * as Locator from "../../Locator.ts"
 import type * as InternalDrivers from "../drivers.ts"
 import * as InternalEncoding from "../encoding.ts"
 import * as InternalErrors from "../errors.ts"
@@ -505,53 +504,24 @@ export const makeFrame = (state: FrameState): Frame.Frame => {
 
   let frame!: Frame.Frame
 
-  const resolveChildFrame = (
-    iframeLocator: Locator.Locator
-  ): Effect.Effect<Frame.Frame, BrowserError.BrowserError> => {
-    const label = InternalLocator.getDescription(iframeLocator)
-    return state.ensureOpen.pipe(
-      Effect.andThen(
-        InternalJs.pollOption(
-          withStrictHandle(
-            iframeLocator,
-            "resolveChildFrame",
-            (handle) =>
-              state.cdp.send(DOM.describeNode, { objectId: handle.objectId, depth: 0 }).pipe(
-                CdpErrors.mapCdpError,
-                Effect.flatMap(({ node }) => {
-                  const frameId = node.frameId ?? node.contentDocument?.frameId
-                  if (frameId !== undefined) {
-                    return Effect.succeed(Option.some(frameId))
-                  }
-                  const tagName = (node.localName || node.nodeName || "").toLowerCase()
-                  if (tagName !== "iframe" && tagName !== "frame") {
-                    const detail = `element <${tagName || "unknown"}> is not an <iframe> or <frame>`
-                    return Effect.fail(
-                      InternalErrors.fromReason(
-                        new BrowserError.ActionabilityError({
-                          selector: iframeLocator.selector,
-                          action: "resolveChildFrame",
-                          description: label !== undefined ? `[${label}] ${detail}` : detail
-                        })
-                      )
-                    )
-                  }
-                  return Effect.succeed(Option.none<CdpPage.FrameId>())
-                }),
-                Effect.catch((error) =>
-                  InternalErrors.isTransientEvaluationError(error)
-                    ? Effect.succeed(Option.none<CdpPage.FrameId>())
-                    : Effect.fail(error)
-                )
-              )
-          )
-        ).pipe(
-          InternalErrors.withDefaultTimeout("resolveChildFrame", iframeLocator.selector, state.defaultTimeout)
-        )
+  const resolveChildFrame = InternalLocator.makeResolveChildFrame({
+    ensureOpen: state.ensureOpen,
+    defaultTimeout: state.defaultTimeout,
+    withStrictHandle,
+    probeHandle: (handle) =>
+      state.cdp.send(DOM.describeNode, { objectId: handle.objectId, depth: 0 }).pipe(
+        CdpErrors.mapCdpError,
+        Effect.map(({ node }): InternalLocator.ChildFrameProbe<CdpPage.FrameId> => {
+          const frameId = node.frameId ?? node.contentDocument?.frameId
+          if (frameId !== undefined) return { _tag: "Found", id: frameId }
+          const tagName = (node.localName || node.nodeName || "").toLowerCase()
+          return tagName !== "iframe" && tagName !== "frame"
+            ? { _tag: "NotFrame", tagName: tagName || "unknown" }
+            : { _tag: "Retry" }
+        })
       ),
-      Effect.flatMap((childFrameId) => state.resolveFrameById(childFrameId, frame))
-    )
-  }
+    resolveById: (childFrameId) => state.resolveFrameById(childFrameId, frame)
+  })
 
   const frameDriver: InternalDrivers.FrameDriver = {
     id: state.id,

@@ -93,7 +93,7 @@ const program = runPage.pipe(
     ;(globalThis as { __APP_ENV__?: string }).__APP_ENV__ = env
   }, "production"),
   // Abort all image requests across the entire context.
-  Intercept.withContextRoutes(Intercept.block({ resourceType: "image" })),
+  Intercept.withContextRoute(Intercept.block({ resourceType: "image" })),
   BrowserContext.withNew({ colorScheme: "dark" }),
   Browser.withDefaultTimeout("10 seconds"),
   Effect.provideService(ApiToken, Redacted.make("demo-secret-token")),

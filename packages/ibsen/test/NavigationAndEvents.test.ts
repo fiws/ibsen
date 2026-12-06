@@ -3,6 +3,7 @@ import {
   BrowserContext,
   Chromium,
   Dialog,
+  Download,
   Frame,
   Intercept,
   Keyboard,
@@ -11,9 +12,30 @@ import {
   Page
 } from "ibsen"
 import { assert, describe, it } from "@effect/vitest"
-import { Context, Deferred, Effect, Exit, Fiber, Logger, Option, Redacted, References, Scope, Stream } from "effect"
+import {
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Logger,
+  Option,
+  Redacted,
+  References,
+  Scope,
+  Stream
+} from "effect"
+import { CdpError } from "@ibsen/cdp"
 import * as TestClock from "effect/testing/TestClock"
-import { expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
+import {
+  expectBrowserReason,
+  type HeldCdpReply,
+  makeCdpFrameTree,
+  makeControllableCdpBrowser,
+  makeMockBrowser
+} from "./fixtures.ts"
 
 class PromptAnswer extends Context.Service<PromptAnswer, string>()("test/PromptAnswer") {}
 
@@ -1957,7 +1979,7 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
             const settled = yield* Deferred.await(interceptedOopif)
             assert.strictEqual(settled.sessionId, oopifSession)
             assert.strictEqual(settled.requestId, "paused-oopif-1")
-          }).pipe(Intercept.withRoutes(Intercept.route("**/data", () => Intercept.text("ok"))))
+          }).pipe(Intercept.withRoute(Intercept.route("**/data", () => Intercept.text("ok"))))
 
           // 7. OOPIF target detaching and navigating back into main session (A -> B -> A) clears stale OOPIF routing
           oopifTargetAlive = false
@@ -2001,6 +2023,384 @@ describe("Navigation, Capture, Dialogs, Events & Input", () => {
             ;(globalThis as Record<string, unknown>).__boot = 1
           })
         )
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("CDP defaultContext routes popups with non-empty browserContextId and ignores external contexts", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
+      yield* Effect.gen(function*() {
+        const openerId = yield* Page.id
+        const popupId = yield* Page.withPopup(
+          Effect.sync(() => {
+            // External incognito context (not created by this browser) must be ignored
+            mock.pushEvent("Target.targetCreated", {
+              targetInfo: {
+                targetId: "external-popup",
+                type: "page",
+                title: "",
+                url: "https://external.test/",
+                attached: false,
+                openerId: "external-opener",
+                browserContextId: "EXTERNAL_CTX_ID",
+                canAccessOpener: true
+              }
+            })
+            // Default context popup carrying Chromium's real hex browserContextId
+            mock.pushEvent("Target.targetCreated", {
+              targetInfo: {
+                targetId: "default-popup-1",
+                type: "page",
+                title: "",
+                url: "https://app.test/popup",
+                attached: false,
+                openerId,
+                browserContextId: "DEFAULT_HEX_CTX_ID",
+                canAccessOpener: true
+              }
+            })
+          }),
+          Page.id
+        )
+        assert.strictEqual(popupId, "default-popup-1")
+      }).pipe(Page.withNew, Effect.provide(BrowserContext.layerDefault), Effect.provide(mock.layer))
+    }))
+
+  it.effect("CDP cross-process frame swap clears stale execContexts and preserves new owner on late swap detach", () =>
+    Effect.gen(function*() {
+      let oopifTargetAlive = true
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Page.getFrameTree") {
+          if (cmd.sessionId === "session-2") {
+            return { result: makeCdpFrameTree({ id: "child-1", parentId: "target-1", url: "https://b.test/" }) }
+          }
+          return {
+            result: makeCdpFrameTree({ id: "target-1", url: "https://a.test/" }, [
+              { frame: { id: "child-1", parentId: "target-1", url: "https://b.test/" } }
+            ])
+          }
+        }
+        if (cmd.method === "Target.getTargets") {
+          return {
+            result: {
+              targetInfos: oopifTargetAlive
+                ? [
+                  {
+                    targetId: "child-1",
+                    type: "iframe",
+                    title: "",
+                    url: "https://b.test/",
+                    attached: false,
+                    canAccessOpener: false
+                  }
+                ]
+                : []
+            }
+          }
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        const mainSession = (yield* Chromium.cdpSession).sessionId
+        // Attach child-1 as OOPIF (session-2) with executionContextId = 1 (same numeric ID as main frame)
+        const frames = yield* Page.frames
+        assert.strictEqual(frames.length, 2)
+        const oopifSession = mock.sessionForTarget("child-1")!
+        mock.pushEvent("Runtime.executionContextCreated", {
+          context: { id: 1, origin: "https://b.test", name: "", auxData: { frameId: "child-1", isDefault: true } }
+        }, oopifSession)
+        // Late swap detach from mainSession while oopifSession owns child-1 must NOT wipe context 1
+        mock.pushEvent("Page.frameDetached", { frameId: "child-1", reason: "swap" }, mainSession)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        yield* Frame.inChild(Frame.evaluate(() => 42), 0)
+        const oopifEval = (yield* mock.sentCommands).find(
+          (c) => c.method === "Runtime.callFunctionOn" && c.sessionId === oopifSession
+        )
+        assert.strictEqual(oopifEval?.params?.executionContextId, 1)
+
+        // Swap child-1 back to mainSession: stale executionContextId=1 from oopifSession must be cleared
+        oopifTargetAlive = false
+        mock.pushEvent("Page.frameNavigated", {
+          frame: {
+            id: "child-1",
+            parentId: "target-1",
+            loaderId: "l-main-2",
+            url: "https://a.test/back",
+            domainAndRegistry: "a.test",
+            securityOrigin: "https://a.test",
+            mimeType: "text/html",
+            secureContextType: "Secure",
+            crossOriginIsolatedContextType: "NotIsolated",
+            gatedAPIFeatures: []
+          }
+        }, mainSession)
+        while ((yield* Frame.inChild(Frame.url, 0)) !== "https://a.test/back") {
+          yield* Effect.yieldNow
+        }
+
+        // Before mainSession emits child-1's new executionContextCreated, evaluating must fail (NOT run in context 1)
+        yield* Frame.inChild(Frame.evaluate(() => 42), 0).pipe(expectBrowserReason("ProtocolError"))
+        assert.isUndefined(
+          (yield* mock.sentCommands).find(
+            (c) =>
+              c.method === "Runtime.callFunctionOn" &&
+              c.sessionId === mainSession &&
+              c.params?.executionContextId === 1
+          )
+        )
+
+        // Once mainSession creates context 7 for child-1, late evaluation routes to context 7 on mainSession
+        mock.pushEvent("Runtime.executionContextCreated", {
+          context: { id: 7, origin: "https://a.test", name: "", auxData: { frameId: "child-1", isDefault: true } }
+        }, mainSession)
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        yield* Frame.inChild(Frame.evaluate(() => 42), 0)
+        const evalCmds = (yield* mock.sentCommands).filter(
+          (c) => c.method === "Runtime.callFunctionOn" && c.sessionId === mainSession
+        )
+        assert.strictEqual(evalCmds[evalCmds.length - 1]?.params?.executionContextId, 7)
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("CDP OOPIF Fetch.enable race disables Fetch when routes close mid-attach and continues orphan paused requests", () =>
+    Effect.gen(function*() {
+      let oopifFetchHold: HeldCdpReply | undefined = undefined
+      const oopifFetchStarted = yield* Deferred.make<void>()
+      const orphanContinued = yield* Deferred.make<void>()
+      const mock = yield* makeControllableCdpBrowser((cmd, { hold, reply }) => {
+        if (cmd.method === "Page.getFrameTree") {
+          if (cmd.sessionId === "session-2") {
+            reply(makeCdpFrameTree({ id: "oopif-1", parentId: "target-1", url: "https://b.test/" }))
+            return true
+          }
+          reply(makeCdpFrameTree({ id: "target-1", url: "https://a.test/" }, [
+            { frame: { id: "oopif-1", parentId: "target-1", url: "https://b.test/" } }
+          ]))
+          return true
+        }
+        if (cmd.method === "Target.getTargets") {
+          reply({
+            targetInfos: [
+              {
+                targetId: "oopif-1",
+                type: "iframe",
+                title: "",
+                url: "https://b.test/",
+                attached: false,
+                canAccessOpener: false
+              }
+            ]
+          })
+          return true
+        }
+        if (cmd.method === "Fetch.enable" && cmd.sessionId === "session-2") {
+          oopifFetchHold = hold()
+          Deferred.doneUnsafe(oopifFetchStarted, Exit.void)
+          return true
+        }
+        if (
+          cmd.method === "Fetch.continueRequest" &&
+          cmd.sessionId === "session-2" &&
+          cmd.params?.requestId === "orphan-1"
+        ) {
+          reply({})
+          Deferred.doneUnsafe(orphanContinued, Exit.void)
+          return true
+        }
+        return false
+      })
+
+      yield* Effect.gen(function*() {
+        const routeScope = yield* Scope.make()
+        yield* Intercept.layer(Intercept.route("https://b.test/*", () => Intercept.text("ok"))).pipe(
+          Layer.buildWithScope(routeScope)
+        )
+        const framesFiber = yield* Page.frames.pipe(Effect.forkChild)
+        yield* Deferred.await(oopifFetchStarted)
+
+        // Close last route while OOPIF Fetch.enable is still in flight
+        yield* Scope.close(routeScope, Exit.void)
+        const disablesBefore = (yield* mock.sentCommands).filter(
+          (c) => c.method === "Fetch.disable" && c.sessionId === "session-2"
+        ).length
+        oopifFetchHold!.respond({})
+        yield* Fiber.join(framesFiber)
+
+        const disablesAfter = (yield* mock.sentCommands).filter(
+          (c) => c.method === "Fetch.disable" && c.sessionId === "session-2"
+        ).length
+        assert.strictEqual(disablesAfter, disablesBefore + 1)
+
+        // Orphan Fetch.requestPaused with no subscriber must still be continued cleanly
+        mock.pushEvent("Fetch.requestPaused", {
+          requestId: "orphan-1",
+          request: { url: "https://b.test/img.png", method: "GET", headers: {} },
+          frameId: "oopif-1",
+          resourceType: "Image"
+        }, "session-2")
+        yield* Deferred.await(orphanContinued)
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("ends pending CDP downloads and popup waiters when the transport drops", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeControllableCdpBrowser(undefined, { downloadsPath: "/tmp/cdp-dl" })
+      const downloadStarted = yield* Deferred.make<void>()
+      const popupReady = yield* Deferred.make<void>()
+      yield* Effect.gen(function*() {
+        const pageId = yield* Page.id
+        const dlFiber = yield* Download.withDownload(
+          Effect.sync(() => {
+            mock.pushEvent("Browser.downloadWillBegin", {
+              frameId: pageId,
+              guid: "guid-1",
+              url: "https://app.test/file.bin",
+              suggestedFilename: "file.bin"
+            })
+          }),
+          (dl) => Deferred.succeed(downloadStarted, undefined).pipe(Effect.andThen(Download.path(dl)))
+        ).pipe(Effect.forkChild)
+        const popupFiber = yield* Page.expectEvent(Deferred.succeed(popupReady, undefined), "popup").pipe(
+          Effect.forkChild
+        )
+        yield* Deferred.await(downloadStarted)
+        yield* Deferred.await(popupReady)
+
+        mock.failTransport(
+          new CdpError.CdpError({ reason: new CdpError.TransportError({ description: "pipe closed" }) })
+        )
+
+        const dlErr = yield* Fiber.join(dlFiber).pipe(expectBrowserReason("ClosedError"))
+        assert.strictEqual(dlErr.target, "browser")
+        yield* Fiber.join(popupFiber).pipe(expectBrowserReason("ClosedError"))
+        const afterErr = yield* Page.url.pipe(expectBrowserReason("ClosedError"))
+        assert.strictEqual(afterErr.target, "browser")
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("Mouse.drag presses on source before scrolling target into view and releases if target fails", () =>
+    Effect.gen(function*() {
+      const trace: Array<string> = []
+      let targetZero = false
+      const mock = yield* makeMockBrowser((cmd) => {
+        if (cmd.method === "Runtime.callFunctionOn") {
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          const sel = (cmd.params?.arguments as Array<{ readonly value?: { readonly selector?: string } }> | undefined)
+            ?.[0]?.value?.selector
+          if (decl.includes("scrollIntoView")) {
+            trace.push(`scroll:${sel}`)
+            return { result: { result: { type: "object", value: { status: "ok", value: undefined } } } }
+          }
+          if (decl.includes("getBoundingClientRect")) {
+            trace.push(`box:${sel}`)
+            if (sel === "#target" && targetZero) {
+              return { result: { result: { type: "object", value: { status: "ok", value: null } } } }
+            }
+            const box = sel === "#source"
+              ? { x: 10, y: 20, width: 20, height: 20 }
+              : { x: 100, y: 200, width: 20, height: 20 }
+            return { result: { result: { type: "object", value: { status: "ok", value: box } } } }
+          }
+        }
+        if (cmd.method === "Input.dispatchMouseEvent") {
+          trace.push(`${String(cmd.params?.type)}:${String(cmd.params?.x)},${String(cmd.params?.y)}`)
+        }
+        return undefined
+      })
+
+      yield* Effect.gen(function*() {
+        yield* Mouse.drag(Locator.css("#source"), Locator.css("#target"))
+        assert.deepStrictEqual(trace, [
+          "scroll:#source",
+          "box:#source",
+          "mouseMoved:20,30",
+          "mousePressed:20,30",
+          "scroll:#target",
+          "box:#target",
+          "mouseMoved:110,210",
+          "mouseReleased:110,210"
+        ])
+
+        trace.length = 0
+        targetZero = true
+        yield* Mouse.drag(Locator.css("#source"), Locator.css("#target")).pipe(
+          expectBrowserReason("ActionabilityError")
+        )
+        assert.deepStrictEqual(trace.slice(-1), ["mouseReleased:20,30"])
+      }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+    }))
+
+  it.effect("Page.expectEvent supports { timeout } and unified trigger+wait timeout matches Page.withPopup", () =>
+    Effect.gen(function*() {
+      const mock = yield* makeMockBrowser()
+      yield* Effect.gen(function*() {
+        const eventFiber = yield* Effect.never.pipe(
+          Page.expectEvent("console", { timeout: "40 millis" }),
+          expectBrowserReason("TimeoutError"),
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("40 millis")
+        const eventErr = yield* Fiber.join(eventFiber)
+        assert.strictEqual(eventErr.operation, "expectEvent(\"console\")")
+
+        const predFiber = yield* Page.expectEvent(
+          Effect.void,
+          "console",
+          (m) => m.type === "error",
+          { timeout: "25 millis" }
+        ).pipe(expectBrowserReason("TimeoutError"), Effect.forkChild)
+        yield* TestClock.adjust("25 millis")
+        assert.strictEqual((yield* Fiber.join(predFiber)).operation, "expectEvent(\"console\")")
+
+        // Explicit undefined predicate still honors options.timeout
+        const undefPredFiber = yield* Page.expectEvent(
+          Effect.void,
+          "console",
+          undefined,
+          { timeout: "30 millis" }
+        ).pipe(expectBrowserReason("TimeoutError"), Effect.forkChild)
+        yield* TestClock.adjust("30 millis")
+        assert.strictEqual((yield* Fiber.join(undefPredFiber)).operation, "expectEvent(\"console\")")
+
+        // Explicit { timeout: Duration.infinity } disables ambient Browser.DefaultTimeout
+        const infFiber = yield* Effect.void.pipe(
+          Page.expectEvent("console", { timeout: Duration.infinity }),
+          Browser.withDefaultTimeout("10 millis"),
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("50 millis")
+        assert.isUndefined(infFiber.pollUnsafe())
+        yield* Fiber.interrupt(infFiber)
+
+        // Explicit options.timeout does not override ambient Browser.DefaultTimeout seen by trigger
+        let seenTriggerTimeout: Duration.Duration | undefined = undefined
+        const triggerFiber = yield* Effect.flatMap(Browser.DefaultTimeout, (ambient) => {
+          seenTriggerTimeout = ambient
+          return Effect.never
+        }).pipe(
+          Page.expectEvent("console", { timeout: "20 millis" }),
+          Browser.withDefaultTimeout("5 seconds"),
+          expectBrowserReason("TimeoutError"),
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(triggerFiber)
+        assert.isDefined(seenTriggerTimeout)
+        assert.strictEqual(Duration.toMillis(seenTriggerTimeout!), 5_000)
+
+        // Hanging trigger is also bounded by Page.withPopup's { timeout }
+        const popupFiber = yield* Effect.never.pipe(
+          Page.withPopup(Page.id, { timeout: "35 millis" }),
+          expectBrowserReason("TimeoutError"),
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("35 millis")
+        assert.strictEqual((yield* Fiber.join(popupFiber)).operation, "withPopup")
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
     }))
 })

@@ -1,7 +1,10 @@
 import * as BidiBrowserProtocol from "@ibsen/bidi-protocol/Browser"
 import * as BrowsingContext from "@ibsen/bidi-protocol/BrowsingContext"
 import * as Session from "@ibsen/bidi-protocol/Session"
+import type * as Bidi from "@ibsen/bidi/Bidi"
 import * as BidiClient from "@ibsen/bidi/BidiClient"
+import * as BidiTransport from "@ibsen/bidi/BidiTransport"
+import * as Cause from "effect/Cause"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -9,13 +12,16 @@ import * as Fiber from "effect/Fiber"
 import type * as FileSystem from "effect/FileSystem"
 import * as Option from "effect/Option"
 import * as Scope from "effect/Scope"
+import type * as Socket from "effect/socket/Socket"
 import * as Stream from "effect/Stream"
 import type * as Browser from "../../Browser.ts"
 import type * as BrowserContext from "../../BrowserContext.ts"
 import * as BrowserError from "../../BrowserError.ts"
+import type * as Frame from "../../Frame.ts"
 import type * as Page from "../../Page.ts"
 import * as InternalDownloads from "../downloads.ts"
 import * as InternalDrivers from "../drivers.ts"
+import * as InternalEncoding from "../encoding.ts"
 import * as InternalErrors from "../errors.ts"
 import * as InternalJs from "../js.ts"
 import * as InternalLifecycle from "../lifecycle.ts"
@@ -24,12 +30,6 @@ import * as InternalServices from "../services.ts"
 import * as BidiContext from "./context.ts"
 import * as BidiErrors from "./errors.ts"
 import type * as BidiPage from "./page.ts"
-
-interface BrowserViewConfig {
-  readonly defaultContext?: BrowserContext.ContextOptions | undefined
-  readonly contextSetups: ReadonlyArray<InternalDrivers.ContextSetupEffect>
-  readonly pageSetups: ReadonlyArray<InternalDrivers.PageSetupEffect>
-}
 
 const CORE_SUBSCRIBED_EVENTS: ReadonlyArray<string> = [
   "browsingContext.contextCreated",
@@ -131,16 +131,21 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     InternalJs.addBoundedSet(destroyedContexts, contextId, MAX_DESTROYED_CONTEXTS)
   }
 
+  const markClosed = (): void => {
+    if (closed) return
+    closed = true
+    pendingDownloadIds.clear()
+    pendingDownloadEnds.clear()
+    downloadTracker.closeBrowser()
+    for (const ctx of activeContexts.values()) {
+      ctx.endPageChannels()
+    }
+  }
+
   yield* Scope.addFinalizer(
     browserScope,
     Effect.suspend(() => {
-      closed = true
-      pendingDownloadIds.clear()
-      pendingDownloadEnds.clear()
-      downloadTracker.closeBrowser()
-      for (const ctx of activeContexts.values()) {
-        ctx.endPageChannels()
-      }
+      markClosed()
       return ownsSession ? bidi.send(Session.end).pipe(Effect.ignore) : Effect.void
     })
   )
@@ -298,19 +303,13 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     }
   })
 
-  const makeBrowserView = (config: BrowserViewConfig, isBase: boolean): Browser.Browser => {
-    let view!: Browser.Browser
-
-    const viewDefaultContext: BrowserContext.BrowserContext = isBase && config.pageSetups.length === 0
-      ? defaultHandle.context
-      : InternalProtos.wrapContextHandle(defaultHandle.context, {
-        getBrowser: () => view,
-        pageSetups: config.pageSetups
-      })
-
-    const newContext = (
-      contextOptions?: BrowserContext.ContextOptions | undefined
-    ): Effect.Effect<BrowserContext.BrowserContext, BrowserError.BrowserError, Scope.Scope> =>
+  browser = InternalProtos.makeBrowserView({
+    version,
+    defaultContext: defaultHandle.context,
+    contexts,
+    contextInfos,
+    bidiClient: bidi,
+    createContext: (view, config, contextOptions) =>
       InternalLifecycle.isolateScope(
         Effect.gen(function*() {
           yield* ensureOpen
@@ -366,7 +365,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
           const { userContext } = yield* InternalLifecycle.acquireRemote({
             ownerScope: browserScope,
             acquire: bidi.send(BidiBrowserProtocol.createUserContext, {
-              acceptInsecureCerts: mergedOptions?.ignoreHTTPSErrors,
+              acceptInsecureCerts: mergedOptions?.ignoreHttpsErrors,
               proxy: proxyConfigToBidi(mergedOptions?.proxy),
               unhandledPromptBehavior: { default: "ignore" }
             }).pipe(BidiErrors.mapBidiError),
@@ -410,59 +409,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
           return handle.context
         })
       )
-
-    const newPage = (
-      contextOptions?: BrowserContext.ContextOptions | undefined
-    ): Effect.Effect<Page.Page, BrowserError.BrowserError, Scope.Scope> =>
-      InternalLifecycle.isolateScope(
-        Effect.flatMap(newContext(contextOptions), (ctx) => InternalDrivers.getContextDriver(ctx).newPage)
-      )
-
-    const driver: InternalDrivers.BrowserDriver = {
-      version,
-      defaultContext: viewDefaultContext,
-      contexts,
-      contextInfos,
-      newContext,
-      newPage,
-      withDefaultContext: (defaults) =>
-        makeBrowserView(
-          {
-            ...config,
-            defaultContext: InternalDrivers.mergeContextOptions(config.defaultContext, defaults)
-          },
-          false
-        ),
-      withContextSetup: (setup) =>
-        makeBrowserView(
-          {
-            ...config,
-            contextSetups: [...config.contextSetups, setup]
-          },
-          false
-        ),
-      withPageSetup: (setup) =>
-        makeBrowserView(
-          {
-            ...config,
-            pageSetups: [...config.pageSetups, setup]
-          },
-          false
-        ),
-      bidiClient: bidi
-    }
-
-    view = InternalProtos.makeBrowserHandle(driver)
-    return view
-  }
-
-  browser = makeBrowserView(
-    {
-      contextSetups: [],
-      pageSetups: []
-    },
-    true
-  )
+  })
 
   activeContexts.set("default", defaultHandle)
 
@@ -755,7 +702,124 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     } catch (defect) {
       return Effect.logDebug("Ignoring malformed BiDi browser event", { method: raw.method, defect })
     }
-  }).pipe(Effect.ignore, Effect.forkScoped)
+  }).pipe(
+    Effect.onExit((exit) =>
+      Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? Effect.void : Effect.sync(markClosed)
+    ),
+    Effect.ignore,
+    Effect.forkScoped
+  )
 
   return browser
 })
+
+/** @internal */
+export const normalizeBidiEndpoint = (endpoint: string, upgradeHttp = false): string => {
+  try {
+    const parsed = new URL(endpoint)
+    if (upgradeHttp) {
+      if (parsed.protocol === "http:") parsed.protocol = "ws:"
+      else if (parsed.protocol === "https:") parsed.protocol = "wss:"
+    }
+    if (parsed.pathname === "" || parsed.pathname === "/") {
+      parsed.pathname = "/session"
+    }
+    return parsed.toString()
+  } catch {
+    return endpoint
+  }
+}
+
+/** @internal */
+export const connectBidiWebSocket = (
+  endpoint: string | Effect.Effect<string>,
+  options?: {
+    readonly bidiTimeout?: Duration.Input | undefined
+    readonly defaultTimeout?: Duration.Input | undefined
+    readonly openTimeout?: Duration.Input | undefined
+    readonly capabilities?: Session.CapabilityRequest | undefined
+    readonly downloadsPath?: string | undefined
+    readonly headers?: Page.HeadersInput | undefined
+    readonly highWaterMark?: number | undefined
+    readonly protocols?: string | Array<string> | undefined
+    readonly upgradeHttp?: boolean | undefined
+  } | undefined
+): Effect.Effect<Browser.Browser, BrowserError.BrowserError, Scope.Scope | Socket.WebSocketConstructor> =>
+  Effect.gen(function*() {
+    const upgradeHttp = options?.upgradeHttp === true
+    const resolvedUrl = typeof endpoint === "string"
+      ? normalizeBidiEndpoint(endpoint, upgradeHttp)
+      : Effect.map(endpoint, (url) => normalizeBidiEndpoint(url, upgradeHttp))
+    const transport = yield* BidiTransport.makeWebSocket(resolvedUrl, {
+      openTimeout: options?.openTimeout,
+      protocols: options?.protocols,
+      headers: InternalEncoding.headerRecordFromInput(options?.headers),
+      highWaterMark: options?.highWaterMark
+    }).pipe(BidiErrors.mapBidiError)
+    const client = yield* BidiClient.make({ timeout: options?.bidiTimeout }).pipe(
+      Effect.provideService(BidiTransport.BidiTransport, transport)
+    )
+    return yield* makeBrowser({
+      defaultTimeout: options?.defaultTimeout,
+      capabilities: options?.capabilities,
+      downloadsPath: options?.downloadsPath,
+      explicitDownloadsPath: options?.downloadsPath !== undefined
+    }).pipe(Effect.provideService(BidiClient.BidiClient, client))
+  })
+
+/** @internal */
+export const bidiClientAccessor: Effect.Effect<
+  BidiClient.BidiClient,
+  BrowserError.BrowserError,
+  Browser.Browser
+> = Effect.flatMap(InternalServices.Browser, (browser) => {
+  const client = InternalDrivers.getBrowserDriver(browser).bidiClient
+  return client !== undefined
+    ? Effect.succeed(client)
+    : Effect.fail(
+      InternalErrors.fromReason(
+        new BrowserError.UnsupportedError({
+          feature: "bidi",
+          description: "BiDi client is not available on this browser backend"
+        })
+      )
+    )
+})
+
+/** @internal */
+export const bidiContextAccessor: Effect.Effect<
+  BrowsingContext.BrowsingContext,
+  BrowserError.BrowserError,
+  Frame.Frame
+> = Effect.flatMap(InternalServices.Frame, (frame) => {
+  const ctx = InternalDrivers.getFrameDriver(frame).bidiContext
+  return ctx !== undefined
+    ? Effect.succeed(ctx)
+    : Effect.fail(
+      InternalErrors.fromReason(
+        new BrowserError.UnsupportedError({
+          feature: "bidiContext",
+          description: "BiDi browsing context is not available on this frame backend"
+        })
+      )
+    )
+})
+
+/** @internal */
+export const sendBidiCommand = <Method extends string, Params, Result>(
+  command: Bidi.Command<Method, Params, Result>,
+  ...args: BidiClient.CommandArgs<Params>
+): Effect.Effect<Result, BrowserError.BrowserError, Frame.Frame> =>
+  Effect.flatMap(InternalServices.Frame, (frame) => {
+    const client = InternalDrivers.getFrameDriver(frame).bidiClient
+    return client !== undefined
+      ? client.send(command, ...args).pipe(BidiErrors.mapBidiError)
+      : Effect.fail(
+        InternalErrors.fromReason(
+          new BrowserError.UnsupportedError({
+            feature: "bidi",
+            description: "BiDi client is not available on this frame backend"
+          })
+        )
+      )
+  })

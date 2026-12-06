@@ -74,6 +74,23 @@ export const ignoreUnsupported = <A, R>(
     )
   )
 
+/** @internal */
+export const mapUnsupported =
+  (feature: string, description: string) =>
+  <A, R>(effect: Effect.Effect<A, BrowserError.BrowserError, R>): Effect.Effect<A, BrowserError.BrowserError, R> =>
+    effect.pipe(
+      Effect.catch((error) =>
+        isUnsupportedProtocolError(error)
+          ? InternalErrors.fromReason(
+            new BrowserError.UnsupportedError({
+              feature,
+              description
+            })
+          )
+          : Effect.fail(error)
+      )
+    )
+
 const describeRemoteException = (value: Script.RemoteValue): string | undefined => {
   switch (value.type) {
     case "string":

@@ -118,7 +118,7 @@ describe("Browser & BrowserContext", () => {
             colorScheme: "dark",
             extraHeaders: { "X-Test": "1" },
             proxy: { server: "http://proxy.internal:8080", bypass: ["localhost", "*.internal"] },
-            ignoreHTTPSErrors: true,
+            ignoreHttpsErrors: true,
             offline: true,
             permissions: ["camera", "accelerometer", "gyroscope"]
           })
@@ -769,16 +769,25 @@ describe("Browser & BrowserContext", () => {
           const aliceCtx1 = yield* BrowserContext.id.pipe(sessions.withContext("alice"))
           const bobCtx = yield* BrowserContext.id.pipe(sessions.withContext("bob"))
           assert.notStrictEqual(aliceCtx1, bobCtx)
+          assert.isTrue(Browser.isSessions(sessions))
+          assert.deepStrictEqual(sessions.toJSON(), { _id: "ibsen/Browser/Sessions" })
 
-          const alicePage1 = yield* Page.goto("https://chat.test/alice").pipe(
-            Effect.andThen(Page.id),
-            sessions.withPage("alice")
-          )
+          // sessions.withPage provides the persona's own BrowserContext (shadowing any outer context)
+          const [alicePage1, alicePageCtx] = yield* Effect.gen(function*() {
+            yield* Page.goto("https://chat.test/alice")
+            return [yield* Page.id, yield* BrowserContext.id] as const
+          }).pipe(sessions.withPage("alice"), sessions.withContext("bob"))
+          assert.strictEqual(alicePageCtx, aliceCtx1)
           const [alicePage2, aliceUrl] = yield* Effect.gen(function*() {
             return [yield* Page.id, yield* Page.url] as const
           }).pipe(sessions.withPage("alice"))
           assert.strictEqual(alicePage1, alicePage2)
           assert.strictEqual(aliceUrl, "https://chat.test/alice")
+
+          // Prototype keys must not leak Object.prototype properties as ContextOptions
+          const widened: Browser.Sessions<string> = sessions as unknown as Browser.Sessions<string>
+          const protoCtx = yield* BrowserContext.id.pipe(widened.withContext("toString"))
+          assert.isDefined(protoCtx)
 
           // Invalidate alice -> next access creates a fresh context & page
           yield* sessions.invalidate("alice")
@@ -786,6 +795,18 @@ describe("Browser & BrowserContext", () => {
           assert.notStrictEqual(aliceCtx2, aliceCtx1)
         })
       ).pipe(Effect.provide(mock.layer))
+
+      // 3. Page.makeTabs / Page.layerTabs / Page.isTabs / Page.invalidateTab
+      yield* Effect.gen(function*() {
+        const tabs = yield* Page.Tabs
+        assert.isTrue(Page.isTabs(tabs))
+        assert.deepStrictEqual(tabs.toJSON(), { _id: "ibsen/Page/Tabs" })
+        const firstId = yield* Page.inTab(Page.id, "work")
+        assert.strictEqual(yield* Page.inTab(Page.id, "work"), firstId)
+        yield* Page.invalidateTab("work")
+        const secondId = yield* Page.inTab(Page.id, "work")
+        assert.notStrictEqual(secondId, firstId)
+      }).pipe(Effect.provide(Page.layerTabs), BrowserContext.withNew(), Effect.provide(mock.layer))
 
       const cmds = yield* mock.sentCommands
       const uaOverrides = cmds

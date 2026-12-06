@@ -13,7 +13,6 @@ import type * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as BrowserError from "../../BrowserError.ts"
 import type * as Frame from "../../Frame.ts"
-import type * as Locator from "../../Locator.ts"
 import type * as InternalDrivers from "../drivers.ts"
 import * as InternalEncoding from "../encoding.ts"
 import * as InternalErrors from "../errors.ts"
@@ -234,6 +233,11 @@ export const waitForContextLoadState = (options: {
     )
   })
 
+const stripUrlFragment = (url: string): string => {
+  const hashIdx = url.indexOf("#")
+  return hashIdx === -1 ? url : url.slice(0, hashIdx)
+}
+
 /** @internal */
 export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
   readonly bidi: BidiClient.BidiClient
@@ -258,11 +262,13 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
     : undefined
 
   let latestResponse: Frame.NavigationResponse | undefined = undefined
+  let fallbackResponse: Frame.NavigationResponse | undefined = undefined
   const bufferedResponses: Array<{
     readonly navigation: BrowsingContext.Navigation | null
     readonly response: Frame.NavigationResponse
   }> = []
   let expectedNavigation: BrowsingContext.Navigation | null | undefined = undefined
+  let expectedUrl: string | undefined = undefined
   const committedDone = yield* Deferred.make<void, BrowserError.BrowserError>()
   const bufferedCommitted: Array<BrowsingContext.Navigation | null> = []
   const bufferedFailures: Array<{
@@ -293,6 +299,8 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
           }
           if (expectedNavigation !== null && ev.navigation === expectedNavigation) {
             latestResponse = mapped
+          } else if (expectedUrl !== undefined && stripUrlFragment(mapped.url) === expectedUrl) {
+            fallbackResponse = mapped
           }
           return Effect.void
         }
@@ -345,6 +353,7 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
 
   const navResult = yield* trigger
   expectedNavigation = navResult.navigation
+  expectedUrl = navResult.url.length > 0 ? stripUrlFragment(navResult.url) : undefined
   setUrl?.(navResult.url)
 
   // Replay pre-reply buffered responses first so any newer queued responses drained
@@ -353,6 +362,8 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
     for (const entry of bufferedResponses) {
       if (entry.navigation === expectedNavigation) {
         latestResponse = entry.response
+      } else if (expectedUrl !== undefined && stripUrlFragment(entry.response.url) === expectedUrl) {
+        fallbackResponse = entry.response
       }
     }
   } else if (bufferedResponses.length > 0) {
@@ -383,7 +394,7 @@ export const runNavigationWithTracking = Effect.fnUntraced(function*(options: {
 
   return {
     navResult,
-    response: Option.fromNullishOr(latestResponse)
+    response: Option.fromNullishOr(latestResponse ?? fallbackResponse)
   }
 })
 
@@ -740,57 +751,30 @@ export const makeFrame = (state: FrameState): Frame.Frame => {
 
   let frameImpl!: Frame.Frame
 
-  const resolveChildFrame = (
-    iframeLocator: Locator.Locator
-  ): Effect.Effect<Frame.Frame, BrowserError.BrowserError> => {
-    const label = InternalLocator.getDescription(iframeLocator)
-    return state.ensureOpen.pipe(
-      Effect.andThen(
-        InternalJs.pollOption(
-          withStrictHandle(
-            iframeLocator,
-            "resolveChildFrame",
-            (handle) =>
-              handle.callFunctionRaw(extractIframeWindow, []).pipe(
-                Effect.flatMap(
-                  (res): Effect.Effect<Option.Option<BrowsingContext.BrowsingContext>, BrowserError.BrowserError> => {
-                    if (res.type === "window" && typeof res.value?.context === "string") {
-                      return Effect.succeed(Option.some(res.value.context))
-                    }
-                    if (res.type === "null" || res.type === "undefined") {
-                      return Effect.succeed(Option.none())
-                    }
-                    const decoded = BidiRuntime.decodeRemoteValue(res) as
-                      | { readonly __notFrame?: unknown; readonly tag?: unknown }
-                      | undefined
-                    if (decoded?.__notFrame === true) {
-                      const tag = typeof decoded.tag === "string" ? decoded.tag : "element"
-                      const detail = `element <${tag}> is not an <iframe> or <frame>`
-                      return Effect.fail(
-                        InternalErrors.fromReason(
-                          new BrowserError.ActionabilityError({
-                            selector: iframeLocator.selector,
-                            action: "resolveChildFrame",
-                            description: label !== undefined ? `[${label}] ${detail}` : detail
-                          })
-                        )
-                      )
-                    }
-                    return Effect.succeed(Option.none())
-                  }
-                ),
-                Effect.catch((error) =>
-                  InternalErrors.isTransientEvaluationError(error)
-                    ? Effect.succeed(Option.none<BrowsingContext.BrowsingContext>())
-                    : Effect.fail(error)
-                )
-              )
-          )
-        ).pipe(InternalErrors.withDefaultTimeout("resolveChildFrame", iframeLocator.selector, state.defaultTimeout))
+  const resolveChildFrame = InternalLocator.makeResolveChildFrame({
+    ensureOpen: state.ensureOpen,
+    defaultTimeout: state.defaultTimeout,
+    withStrictHandle,
+    probeHandle: (handle) =>
+      handle.callFunctionRaw(extractIframeWindow, []).pipe(
+        Effect.map((res): InternalLocator.ChildFrameProbe<BrowsingContext.BrowsingContext> => {
+          if (res.type === "window" && typeof res.value?.context === "string") {
+            return { _tag: "Found", id: res.value.context }
+          }
+          if (res.type === "null" || res.type === "undefined") {
+            return { _tag: "Retry" }
+          }
+          const decoded = BidiRuntime.decodeRemoteValue(res) as
+            | { readonly __notFrame?: unknown; readonly tag?: unknown }
+            | undefined
+          if (decoded?.__notFrame === true) {
+            return { _tag: "NotFrame", tagName: typeof decoded.tag === "string" ? decoded.tag : "element" }
+          }
+          return { _tag: "Retry" }
+        })
       ),
-      Effect.flatMap((childContext) => state.resolveFrameById(childContext, frameImpl))
-    )
-  }
+    resolveById: (childContext) => state.resolveFrameById(childContext, frameImpl)
+  })
 
   const driver: InternalDrivers.FrameDriver = {
     id: state.id,

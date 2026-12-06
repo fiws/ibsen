@@ -13,7 +13,7 @@ import type * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
-import type * as Inspectable from "effect/Inspectable"
+import * as Inspectable from "effect/Inspectable"
 import * as Layer from "effect/Layer"
 import * as LayerMap from "effect/LayerMap"
 import * as Predicate from "effect/Predicate"
@@ -320,6 +320,22 @@ export const withPageSetup: {
 )
 
 /**
+ * Runtime type identifier for {@link Sessions} registries.
+ *
+ * @stability experimental
+ * @category type IDs
+ * @since 4.1.6
+ */
+export const SessionsTypeId = "~ibsen/Browser/Sessions" as const
+
+const SessionsProto: object = {
+  ...Inspectable.BaseProto,
+  toJSON(): unknown {
+    return { _id: "ibsen/Browser/Sessions" }
+  }
+}
+
+/**
  * Keyed registry of isolated multi-persona browser sessions backed by
  * `LayerMap` with `idleTimeToLive: Duration.infinity`.
  *
@@ -327,11 +343,14 @@ export const withPageSetup: {
  * @category models
  * @since 4.1.6
  */
-export interface Sessions<K extends string = string> {
+export interface Sessions<K extends string = string> extends Inspectable.Inspectable {
+  readonly [SessionsTypeId]: typeof SessionsTypeId
   /** Layer providing the isolated {@link BrowserContext.BrowserContext} for `name`. */
   readonly context: (name: K) => Layer.Layer<BrowserContext.BrowserContext, BrowserError.BrowserError>
-  /** Layer providing the primary {@link Page.Page} and {@link Frame.Frame} for `name`. */
-  readonly page: (name: K) => Layer.Layer<Page.Page | Frame.Frame, BrowserError.BrowserError>
+  /** Layer providing the isolated {@link BrowserContext.BrowserContext}, primary {@link Page.Page}, and {@link Frame.Frame} for `name`. */
+  readonly page: (
+    name: K
+  ) => Layer.Layer<BrowserContext.BrowserContext | Page.Page | Frame.Frame, BrowserError.BrowserError>
   /** Runs `effect` with the isolated {@link BrowserContext.BrowserContext} for `name`. */
   readonly withContext: {
     (name: K): <A, E, R>(
@@ -342,19 +361,36 @@ export interface Sessions<K extends string = string> {
       name: K
     ): Effect.Effect<A, E | BrowserError.BrowserError, Exclude<R, BrowserContext.BrowserContext>>
   }
-  /** Runs `effect` with the primary {@link Page.Page} and {@link Frame.Frame} for `name`. */
+  /** Runs `effect` with the isolated {@link BrowserContext.BrowserContext}, primary {@link Page.Page}, and {@link Frame.Frame} for `name`. */
   readonly withPage: {
     (name: K): <A, E, R>(
       effect: Effect.Effect<A, E, R>
-    ) => Effect.Effect<A, E | BrowserError.BrowserError, Exclude<R, Page.Page | Frame.Frame>>
+    ) => Effect.Effect<
+      A,
+      E | BrowserError.BrowserError,
+      Exclude<R, BrowserContext.BrowserContext | Page.Page | Frame.Frame>
+    >
     <A, E, R>(
       effect: Effect.Effect<A, E, R>,
       name: K
-    ): Effect.Effect<A, E | BrowserError.BrowserError, Exclude<R, Page.Page | Frame.Frame>>
+    ): Effect.Effect<
+      A,
+      E | BrowserError.BrowserError,
+      Exclude<R, BrowserContext.BrowserContext | Page.Page | Frame.Frame>
+    >
   }
   /** Disposes the cached context and page for `name` so the next access creates a fresh session. */
   readonly invalidate: (name: K) => Effect.Effect<void>
 }
+
+/**
+ * Returns whether a value is a {@link Sessions} registry.
+ *
+ * @stability experimental
+ * @category guards
+ * @since 4.1.6
+ */
+export const isSessions = (u: unknown): u is Sessions<any> => Predicate.hasProperty(u, SessionsTypeId)
 
 /**
  * Creates a scoped {@link Sessions} registry of isolated incognito personas
@@ -388,7 +424,7 @@ export const makeSessions: {
     const resolveOptions = (name: string): BrowserContext.ContextOptions | undefined => {
       if (lookupOrConfigs === undefined) return undefined
       if (typeof lookupOrConfigs === "function") return lookupOrConfigs(name)
-      return lookupOrConfigs[name]
+      return Object.hasOwn(lookupOrConfigs, name) ? lookupOrConfigs[name] : undefined
     }
 
     const contextMap = yield* LayerMap.make(
@@ -397,7 +433,7 @@ export const makeSessions: {
     )
 
     const pageMap = yield* LayerMap.make(
-      (name: string) => Layer.fresh(Page.layer).pipe(Layer.provide(contextMap.get(name))),
+      (name: string) => Layer.fresh(Page.layer).pipe(Layer.provideMerge(contextMap.get(name))),
       { idleTimeToLive: Duration.infinity }
     )
 
@@ -415,15 +451,19 @@ export const makeSessions: {
       <A, E, R>(
         effect: Effect.Effect<A, E, R>,
         name: string
-      ): Effect.Effect<A, E | BrowserError.BrowserError, Exclude<R, Page.Page | Frame.Frame>> =>
-        Effect.provide(effect, pageMap.get(name))
+      ): Effect.Effect<
+        A,
+        E | BrowserError.BrowserError,
+        Exclude<R, BrowserContext.BrowserContext | Page.Page | Frame.Frame>
+      > => Effect.provide(effect, pageMap.get(name))
     )
 
-    return {
+    return Object.assign(Object.create(SessionsProto), {
+      [SessionsTypeId]: SessionsTypeId,
       context: (name: string) => contextMap.get(name),
       page: (name: string) => pageMap.get(name),
       withContext,
       withPage,
       invalidate: (name: string) => pageMap.invalidate(name).pipe(Effect.andThen(contextMap.invalidate(name)))
-    }
+    })
   })) as any

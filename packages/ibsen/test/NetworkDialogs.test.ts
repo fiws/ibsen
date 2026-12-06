@@ -1,7 +1,20 @@
 import { Browser, BrowserContext, BrowserError, Intercept, Page } from "ibsen"
 import { Dialogs, Expect, Network, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Option, Schema, SchemaTransformation } from "effect"
+import {
+  Cause,
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Schema,
+  SchemaTransformation,
+  Scope
+} from "effect"
 import * as TestClock from "effect/testing/TestClock"
 import { makeMockBrowser } from "./fixtures.ts"
 
@@ -1337,8 +1350,11 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
                       fireOn(popupSession, popId, "pop-job", "https://app.test/api/jobs"),
                       "fire popup job"
                     )
-                    yield* popup.network.expectExact([JobReq, JobReq])
+                    yield* popup.network.expectExact([JobReq])
+                    assert.strictEqual(popup.network.pending.length, 1)
+                    assert.strictEqual(play.network.pending.length, 1)
                     yield* popup.network.keepPending(JobReq)
+                    yield* popup.network.expectNone()
                   })
               )
 
@@ -1723,6 +1739,894 @@ describe("ibsen/testing Network & Dialogs ergonomics", () => {
             })
           )
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
+
+  describe("HeldRequest handles (Fix #2)", () => {
+    it.effect("resolves and fulfills concurrent requests out of order, avoids double body decoding, drops DecodingServices, and fails fast on settled/resolving/foreign handles", () =>
+      Effect.gen(function*() {
+        const events: Array<{ readonly kind: string; readonly requestId: string; readonly body?: string }> = []
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Fetch.fulfillRequest") {
+            events.push({
+              kind: "fulfill",
+              requestId: String(cmd.params?.requestId ?? ""),
+              body: decodeBase64Utf8(cmd.params?.body)
+            })
+            return { result: {} }
+          }
+          if (cmd.method === "Fetch.failRequest") {
+            events.push({ kind: "fail", requestId: String(cmd.params?.requestId ?? "") })
+            return { result: {} }
+          }
+          return undefined
+        })
+
+        let decodeCount = 0
+        const CountingBody = Schema.Struct({
+          query: Schema.String.pipe(
+            Schema.decodeTo(
+              Schema.String,
+              SchemaTransformation.transformEffect({
+                decode: (s) =>
+                  Effect.map(DecoderConfig, (cfg) => {
+                    decodeCount += 1
+                    return `${cfg.prefix}:${s}`
+                  }),
+                encode: (s) => Effect.succeed(s)
+              })
+            )
+          )
+        })
+
+        const SearchReq = Network.define("SearchReq", {
+          method: "POST",
+          url: "**/api/search",
+          body: CountingBody,
+          response: ContextualResponse
+        })
+
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          const fireSearch = (requestId: string, query: string) =>
+            Effect.sync(() => {
+              mock.pushEvent(
+                "Fetch.requestPaused",
+                {
+                  requestId,
+                  request: {
+                    url: "https://app.test/api/search",
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    postData: JSON.stringify({ query })
+                  },
+                  frameId: pageId,
+                  resourceType: "Fetch"
+                },
+                sessionId
+              )
+            })
+
+          // 1. Out-of-order fulfillJson + zero double-decoding + DecodingServices not needed when fulfilling by HeldRequest
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SearchReq], record: [SearchReq] })
+              yield* play.run(
+                Effect.all([fireSearch("s-1", "a"), fireSearch("s-2", "ab")], { discard: true }),
+                "fire concurrent searches"
+              )
+
+              const [first, second] = yield* Effect.all([
+                play.network.expect(SearchReq),
+                play.network.expect(SearchReq)
+              ]).pipe(Effect.provideService(DecoderConfig, { prefix: "Q" }))
+
+              assert.isTrue(Network.isHeldRequest(first))
+              assert.isTrue(Network.isHeldRequest(second))
+              assert.isFalse(Network.isHeldRequest({ url: first.url }))
+              assert.strictEqual(first.body.query, "Q:a")
+              assert.strictEqual(second.body.query, "Q:ab")
+              assert.strictEqual(decodeCount, 2)
+
+              // expectRecorded and recorded still return plain MatchedRequest (not HeldRequest)
+              const rec = yield* play.network.expectRecorded(SearchReq).pipe(
+                Effect.provideService(DecoderConfig, { prefix: "R" })
+              )
+              assert.isFalse(Network.isHeldRequest(rec))
+              const allRec = yield* play.network.recorded(SearchReq).pipe(
+                Effect.provideService(DecoderConfig, { prefix: "R" })
+              )
+              assert.isFalse(Network.isHeldRequest(allRec[0]))
+
+              const beforeResolveDecodes = decodeCount
+
+              // Fulfill SECOND before FIRST without DecoderConfig in scope; EncoderConfig still runs!
+              yield* play.network.fulfillJson(second, (req) => ({ tag: `res-${req.body.query}` })).pipe(
+                Effect.provideService(EncoderConfig, { suffix: "E" })
+              )
+              yield* play.network.fulfillJson(first, (req) => ({ tag: `res-${req.body.query}` })).pipe(
+                Effect.provideService(EncoderConfig, { suffix: "E" })
+              )
+              assert.strictEqual(decodeCount, beforeResolveDecodes)
+              yield* play.network.expectNone()
+
+              // Resolving / fulfilling / keepPending an already-resolved HeldRequest fails fast without waiting
+              const againFulfill = yield* play.network.fulfillJson(
+                first,
+                { tag: "late" }
+              ).pipe(Effect.provideService(EncoderConfig, { suffix: "E" }), Effect.flip)
+              assert.include(
+                expectAssertionError(againFulfill.cause).actual ?? "",
+                "already resolved, aborted, or closed"
+              )
+
+              const againResolve = yield* play.network.resolve(
+                second,
+                Intercept.empty()
+              ).pipe(Effect.flip)
+              assert.include(
+                expectAssertionError(againResolve.cause).actual ?? "",
+                "already resolved, aborted, or closed"
+              )
+
+              const againKeep = yield* play.network.keepPending(first).pipe(Effect.flip)
+              assert.include(expectAssertionError(againKeep.cause).actual ?? "", "already resolved, aborted, or closed")
+            })
+          )
+
+          assert.deepStrictEqual(events, [
+            { kind: "fulfill", requestId: "s-2", body: JSON.stringify({ tag: "res-Q:ab:E" }) },
+            { kind: "fulfill", requestId: "s-1", body: JSON.stringify({ tag: "res-Q:a:E" }) }
+          ])
+
+          // 2. Single-def expectExact returns HeldRequest; resolve(held, cb) reuses decoded body; failed callback/schema leaves entry recoverable; concurrent resolve(held) fails fast
+          events.length = 0
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SearchReq] })
+              yield* play.run(fireSearch("s-3", "exact"), "fire s-3")
+              const exactHeld = yield* play.network.expectExact(SearchReq).pipe(
+                Effect.provideService(DecoderConfig, { prefix: "X" })
+              )
+              assert.isTrue(Network.isHeldRequest(exactHeld))
+              const decBefore = decodeCount
+
+              // Bad static schema payload fails lazily and releases resolving claim
+              const badResp = yield* play.network.fulfillJson(exactHeld, { tag: 123 as any }).pipe(
+                Effect.provideService(EncoderConfig, { suffix: "E" }),
+                Effect.flip
+              )
+              assert.include(expectAssertionError(badResp.cause).expected, "response body matching schema")
+
+              // Concurrent resolve of the same HeldRequest fails fast with "already being resolved"
+              const entered = yield* Deferred.make<void>()
+              const release = yield* Deferred.make<void>()
+              const firstFiber = yield* play.network.resolve(exactHeld, (req) =>
+                Effect.gen(function*() {
+                  yield* Deferred.succeed(entered, undefined)
+                  yield* Deferred.await(release)
+                  return Intercept.text(`ok:${req.body.query}`)
+                })).pipe(Effect.forkChild)
+              yield* Deferred.await(entered)
+              const dupErr = yield* play.network.resolve(exactHeld, Intercept.abort()).pipe(Effect.flip)
+              assert.include(expectAssertionError(dupErr.cause).actual ?? "", "already being resolved")
+              yield* Deferred.succeed(release, undefined)
+              yield* Fiber.join(firstFiber)
+              assert.strictEqual(decodeCount, decBefore)
+              yield* play.network.expectNone()
+
+              // Aborted entry fails fast on subsequent resolve
+              yield* play.run(fireSearch("s-4", "abort"), "fire s-4")
+              const abortHeld = yield* play.network.expect(SearchReq).pipe(
+                Effect.provideService(DecoderConfig, { prefix: "A" })
+              )
+              yield* play.network.resolve(abortHeld, Intercept.abort())
+              const afterAbort = yield* play.network.resolve(abortHeld, Intercept.empty()).pipe(Effect.flip)
+              assert.include(
+                expectAssertionError(afterAbort.cause).actual ?? "",
+                "already resolved, aborted, or closed"
+              )
+            })
+          )
+          assert.deepStrictEqual(events, [
+            { kind: "fulfill", requestId: "s-3", body: "ok:X:exact" },
+            { kind: "fail", requestId: "s-4" }
+          ])
+
+          // 3. Per-entry keepPending(held) marks only that entry; foreign & forged HeldRequests fail cleanly & atomically
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const playA = yield* Play.make({ hold: [SearchReq] })
+              const playB = yield* Play.make()
+              yield* playA.run(
+                Effect.all([fireSearch("s-a1", "keep"), fireSearch("s-a2", "resolve")], { discard: true }),
+                "fire pair on playA"
+              )
+              const [h1, h2] = yield* Effect.all([
+                playA.network.expect(SearchReq),
+                playA.network.expect(SearchReq)
+              ]).pipe(Effect.provideService(DecoderConfig, { prefix: "K" }))
+
+              // Foreign HeldRequest from playA rejected by playB without touching playA's entry
+              const foreignResolve = yield* playB.network.resolve(h1, Intercept.empty()).pipe(Effect.flip)
+              assert.include(expectAssertionError(foreignResolve.cause).actual ?? "", "belongs to a different Play")
+              const foreignFulfill = yield* playB.network.fulfillJson(h1, { tag: "x" }).pipe(
+                Effect.provideService(EncoderConfig, { suffix: "E" }),
+                Effect.flip
+              )
+              assert.include(expectAssertionError(foreignFulfill.cause).actual ?? "", "belongs to a different Play")
+              const foreignKeep = yield* playB.network.keepPending(h1).pipe(Effect.flip)
+              assert.include(expectAssertionError(foreignKeep.cause).actual ?? "", "belongs to a different Play")
+              assert.strictEqual(playA.network.pending.length, 2)
+              assert.isFalse(playA.network.pending[0].kept)
+
+              // Forged HeldRequest rejected cleanly and atomically
+              const forged = { [Network.HeldRequestTypeId]: {} } as unknown as Network.HeldRequest
+              const forgedErr = yield* playA.network.keepPending(h1, forged).pipe(Effect.flip)
+              assert.include(expectAssertionError(forgedErr.cause).actual ?? "", "invalid or foreign")
+              assert.isFalse(playA.network.pending[0].kept)
+
+              // Mark only h1 kept; h2 stays unkept and is the sole visible request to expectExact
+              yield* playA.network.keepPending(h1)
+              assert.isTrue(playA.network.pending[0].kept)
+              assert.isFalse(playA.network.pending[1].kept)
+
+              // Resolving h2 succeeds; atomic keepPending(h1, h2) now fails because h2 is resolved
+              yield* playA.network.resolve(h2, Intercept.empty())
+              const atomicSettled = yield* playA.network.keepPending(SearchReq, h2).pipe(Effect.flip)
+              assert.include(
+                expectAssertionError(atomicSettled.cause).actual ?? "",
+                "already resolved, aborted, or closed"
+              )
+            })
+          )
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
+
+  describe("keepPending exclusion in expectExact & expectNone (Fix #3)", () => {
+    it.effect("excludes kept entries by default, supports includeKept: true, reports kept diagnostics, and allows explicit def/handle targeting", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeMockBrowser()
+        const StreamReq = Network.define("StreamReq", { url: "**/api/stream" })
+        const OrderReq = Network.define("OrderReq", { method: "POST", url: "**/api/order" })
+        const OtherReq = Network.define("OtherReq", { url: "**/api/other" })
+
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          const fire = (requestId: string, url: string, method = "GET") =>
+            Effect.sync(() => {
+              mock.pushEvent(
+                "Fetch.requestPaused",
+                {
+                  requestId,
+                  request: { url, method, headers: {} },
+                  frameId: pageId,
+                  resourceType: "Fetch"
+                },
+                sessionId
+              )
+            })
+
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [StreamReq, OrderReq, OtherReq] })
+              yield* play.run(fire("st-1", "https://app.test/api/stream"), "fire stream")
+              const streamHeld = yield* play.network.expect(StreamReq)
+              yield* play.network.keepPending(streamHeld)
+
+              // pending still surfaces kept entries with kept: true
+              assert.strictEqual(play.network.pending.length, 1)
+              assert.isTrue(play.network.pending[0].kept)
+
+              // expectNone() and expectExact([]) pass by default when only kept entries exist
+              yield* play.network.expectNone()
+              yield* play.network.expectExact([])
+
+              // includeKept: true fails on both
+              const noneIncErr = yield* play.network.expectNone({ includeKept: true }).pipe(Effect.flip)
+              assert.include(expectAssertionError(noneIncErr.cause).actual ?? "", "StreamReq")
+              const emptyIncErr = yield* play.network.expectExact([], { includeKept: true }).pipe(Effect.flip)
+              assert.include(expectAssertionError(emptyIncErr.cause).actual ?? "", "StreamReq")
+
+              // expectExact(OrderReq) waits reactively instead of waking immediately on kept StreamReq
+              const waitFiber = yield* play.network.expectExact(OrderReq, { timeout: "1 second" }).pipe(
+                Effect.forkChild
+              )
+              yield* Effect.yieldNow
+              yield* play.run(fire("ord-1", "https://app.test/api/order", "POST"), "fire delayed order")
+              const orderHeld = yield* Fiber.join(waitFiber)
+              assert.strictEqual(orderHeld.url, "https://app.test/api/order")
+
+              // expectNone() fails with unkept entry AND appends (kept: StreamReq ...)
+              const noneDiag = yield* play.network.expectNone().pipe(Effect.flip)
+              const noneActual = expectAssertionError(noneDiag.cause).actual ?? ""
+              assert.include(noneActual, "OrderReq")
+              assert.include(noneActual, "(kept: StreamReq")
+
+              // expectExact([OrderReq, OtherReq]) ignores kept StreamReq and waits for OtherReq
+              const multiFiber = yield* play.network.expectExact([OrderReq, OtherReq], { timeout: "1 second" }).pipe(
+                Effect.forkChild
+              )
+              yield* Effect.yieldNow
+              yield* play.run(fire("oth-1", "https://app.test/api/other"), "fire other")
+              yield* Fiber.join(multiFiber)
+
+              // expectExact(OrderReq, { includeKept: true }) fails when kept StreamReq is also present
+              yield* play.network.resolve(OtherReq, Intercept.empty())
+              const incMismatch = yield* play.network.expectExact(OrderReq, { includeKept: true }).pipe(Effect.flip)
+              const incActual = expectAssertionError(incMismatch.cause).actual ?? ""
+              assert.include(incActual, "StreamReq")
+              assert.include(incActual, "OrderReq")
+
+              // Timeout diagnostic on expectExact(OrderReq) reports "none (kept: StreamReq ...)"
+              yield* play.network.resolve(orderHeld, Intercept.empty())
+              const timeoutFiber = yield* play.network.expectExact(OrderReq, { timeout: "30 millis" }).pipe(
+                Effect.flip,
+                Effect.forkChild
+              )
+              yield* Effect.yieldNow
+              yield* TestClock.adjust("40 millis")
+              const timeoutErr = yield* Fiber.join(timeoutFiber)
+              assert.include(expectAssertionError(timeoutErr.cause).actual ?? "", "none (kept: StreamReq")
+
+              // Array expectExact failure appends (kept: ...)
+              const arrFail = yield* play.network.expectExact([OrderReq], { timeout: "0 millis" }).pipe(Effect.flip)
+              assert.include(expectAssertionError(arrFail.cause).actual ?? "", "none (kept: StreamReq")
+
+              // Single-def expectExact(StreamReq, { includeKept: true }) matches the kept entry
+              const matchedKept = yield* play.network.expectExact(StreamReq, { includeKept: true })
+              assert.strictEqual(matchedKept.url, "https://app.test/api/stream")
+
+              // Explicit resolve(def, ...) still targets a kept entry!
+              yield* play.network.fulfillJson(StreamReq, { closed: true })
+              yield* play.network.expectNone({ includeKept: true })
+
+              // Explicit expect(def) also targets an uninspected pre-kept entry
+              yield* play.network.keepPending(StreamReq)
+              yield* play.run(fire("st-2", "https://app.test/api/stream"), "fire pre-kept stream")
+              const preKeptHeld = yield* play.network.expect(StreamReq)
+              assert.isTrue(play.network.pending[0].kept)
+              yield* play.network.expectNone()
+              yield* play.network.resolve(preKeptHeld, Intercept.empty())
+            })
+          )
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
+
+  describe("Relative baseUrl resolution & native pushdown (Fix #4)", () => {
+    it.effect("resolves relative Network.define url patterns against BrowserContext.baseUrl, preserves globs/escapes, keeps native Fetch.enable pushdown, and isolates contexts", () =>
+      Effect.gen(function*() {
+        const fetchEnableParams: Array<Record<string, unknown>> = []
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Fetch.enable") {
+            fetchEnableParams.push(cmd.params ?? {})
+            return { result: {} }
+          }
+          return undefined
+        })
+
+        const RootExact = Network.define("RootExact", { method: "POST", url: "/api/orders", resourceType: "fetch" })
+        const RootWild = Network.define("RootWild", { url: "/api/orders/*" })
+        const RootQuery = Network.define("RootQuery", { url: "/api/items?page=*" })
+        const RootBrace = Network.define("RootBrace", { url: "/api/{a,b}" })
+        const RootEscaped = Network.define("RootEscaped", { url: "/api/raw\\?literal=1" })
+        const RootEncoded = Network.define("RootEncoded", { url: "/api/%7Bid%7D" })
+        const RootDoubleStar = Network.define("RootDoubleStar", { url: "/api/deep/**" })
+        const BareRel = Network.define("BareRel", { url: "orders/list" })
+        const DotRel = Network.define("DotRel", { url: "./orders/detail" })
+        const ParentRel = Network.define("ParentRel", { url: "../shared/info" })
+        const SentinelRel = Network.define("SentinelRel", { url: "/api/EFFGLOB/{x,y}" })
+        const AbsUrl = Network.define("AbsUrl", { url: "https://other.test/api/abs" })
+        const ProtoRel = Network.define("ProtoRel", { url: "//cdn.test/lib.js" })
+        const GlobWild = Network.define("GlobWild", { url: "**/api/wild" })
+        const GlobScheme = Network.define("GlobScheme", { url: "http*://any.test/ping" })
+        const QMarkStart = Network.define("QMarkStart", { url: "?lead" })
+        const BraceStart = Network.define("BraceStart", { url: "{http,https}://brace.test/ok" })
+
+        const fireOn = (
+          sessionId: string | undefined,
+          frameId: string,
+          requestId: string,
+          url: string,
+          method = "GET"
+        ) =>
+          Effect.sync(() => {
+            mock.pushEvent(
+              "Fetch.requestPaused",
+              {
+                requestId,
+                request: { url, method, headers: {} },
+                frameId,
+                resourceType: "Fetch"
+              },
+              sessionId
+            )
+          })
+
+        // 1. Subpath baseUrl WITH trailing slash: root-relative vs bare/dot/parent relative, globs, escapes, pushdown
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({
+                hold: [
+                  RootExact,
+                  RootWild,
+                  RootQuery,
+                  RootBrace,
+                  RootEscaped,
+                  RootEncoded,
+                  RootDoubleStar,
+                  BareRel,
+                  DotRel,
+                  ParentRel,
+                  SentinelRel,
+                  AbsUrl,
+                  ProtoRel,
+                  GlobWild,
+                  GlobScheme,
+                  QMarkStart,
+                  BraceStart
+                ],
+                record: [RootExact]
+              })
+
+              const allPatterns = fetchEnableParams.flatMap(
+                (p) => (p.patterns as Array<Record<string, unknown>> | undefined) ?? []
+              )
+              const pushedUrls = allPatterns.map((p) => p.urlPattern).filter((u): u is string => typeof u === "string")
+              assert.include(pushedUrls, "https://app.test/api/orders")
+              assert.include(pushedUrls, "https://app.test/api/orders/*")
+              assert.include(pushedUrls, "https://app.test/api/items?page=*")
+              assert.include(pushedUrls, "https://app.test/app/sub/orders/list")
+              assert.include(pushedUrls, "https://app.test/app/sub/orders/detail")
+              assert.include(pushedUrls, "https://app.test/app/shared/info")
+              assert.include(pushedUrls, "https://other.test/api/abs")
+              assert.include(pushedUrls, "//cdn.test/lib.js")
+              assert.include(pushedUrls, "http*://any.test/ping")
+              assert.include(pushedUrls, "?lead")
+              // Brace expansion & ** do NOT push down urlPattern
+              assert.isFalse(pushedUrls.some((u) => u.includes("{a,b}") || u.includes("%7Ba,b%7D")))
+              assert.isFalse(pushedUrls.some((u) => u.includes("/api/deep/**")))
+
+              yield* play.run(
+                Effect.all([
+                  fireOn(sessionId, pageId, "r-exact", "https://app.test/api/orders", "POST"),
+                  fireOn(sessionId, pageId, "r-wild", "https://app.test/api/orders/42"),
+                  fireOn(sessionId, pageId, "r-query", "https://app.test/api/items?page=3"),
+                  fireOn(sessionId, pageId, "r-brace-a", "https://app.test/api/a"),
+                  fireOn(sessionId, pageId, "r-brace-b", "https://app.test/api/b"),
+                  fireOn(sessionId, pageId, "r-brace-c", "https://app.test/api/c"), // should NOT match
+                  fireOn(sessionId, pageId, "r-esc-ok", "https://app.test/api/raw?literal=1"),
+                  fireOn(sessionId, pageId, "r-esc-no", "https://app.test/api/rawXliteral=1"), // \? must be literal ?
+                  fireOn(sessionId, pageId, "r-enc", "https://app.test/api/%7Bid%7D"),
+                  fireOn(sessionId, pageId, "r-deep", "https://app.test/api/deep/x/y"),
+                  fireOn(sessionId, pageId, "r-bare", "https://app.test/app/sub/orders/list"),
+                  fireOn(sessionId, pageId, "r-dot", "https://app.test/app/sub/orders/detail"),
+                  fireOn(sessionId, pageId, "r-parent", "https://app.test/app/shared/info"),
+                  fireOn(sessionId, pageId, "r-sent", "https://app.test/api/EFFGLOB/y"),
+                  fireOn(sessionId, pageId, "r-abs", "https://other.test/api/abs"),
+                  fireOn(sessionId, pageId, "r-wild-g", "https://third.test/api/wild"),
+                  fireOn(sessionId, pageId, "r-gscheme", "https://any.test/ping"),
+                  fireOn(sessionId, pageId, "r-bstart", "https://brace.test/ok")
+                ], { discard: true }),
+                "fire relative & non-relative requests"
+              )
+
+              yield* play.network.expectExact([
+                RootExact,
+                RootWild,
+                RootQuery,
+                RootBrace,
+                RootBrace,
+                RootEscaped,
+                RootEncoded,
+                RootDoubleStar,
+                BareRel,
+                DotRel,
+                ParentRel,
+                SentinelRel,
+                AbsUrl,
+                GlobWild,
+                GlobScheme,
+                BraceStart
+              ])
+              // record() also resolved RootExact against baseUrl
+              const recExact = yield* play.network.expectRecorded(RootExact)
+              assert.strictEqual(recExact.url, "https://app.test/api/orders")
+
+              yield* play.network.keepPending(
+                RootExact,
+                RootWild,
+                RootQuery,
+                RootBrace,
+                RootEscaped,
+                RootEncoded,
+                RootDoubleStar,
+                BareRel,
+                DotRel,
+                ParentRel,
+                SentinelRel,
+                AbsUrl,
+                GlobWild,
+                GlobScheme,
+                BraceStart
+              )
+            })
+          )
+        }).pipe(Page.withIsolated({ baseUrl: "https://app.test/app/sub/" }), Effect.provide(mock.layer))
+
+        // 2. Reusing the SAME RequestDef in a context with subpath baseUrl WITHOUT trailing slash resolves against parent dir (no mutation of def.matcher!)
+        fetchEnableParams.length = 0
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [RootExact, BareRel] })
+              const pushedUrls = fetchEnableParams
+                .flatMap((p) => (p.patterns as Array<Record<string, unknown>> | undefined) ?? [])
+                .map((p) => p.urlPattern)
+              assert.include(pushedUrls, "https://staging.test/api/orders")
+              assert.include(pushedUrls, "https://staging.test/orders/list")
+              yield* play.run(
+                fireOn(sessionId, pageId, "st-exact", "https://staging.test/api/orders", "POST"),
+                "fire staging"
+              )
+              yield* play.network.expectExact(RootExact)
+              yield* play.network.fulfillJson(RootExact, { ok: true })
+            })
+          )
+        }).pipe(Page.withIsolated({ baseUrl: "https://staging.test/v1" }), Effect.provide(mock.layer))
+
+        // 3. Context WITHOUT baseUrl keeps raw relative pattern unchanged
+        fetchEnableParams.length = 0
+        yield* Effect.gen(function*() {
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              yield* Play.make({ hold: [RootExact] })
+              const pushedUrls = fetchEnableParams
+                .flatMap((p) => (p.patterns as Array<Record<string, unknown>> | undefined) ?? [])
+                .map((p) => p.urlPattern)
+              assert.include(pushedUrls, "/api/orders")
+            })
+          )
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
+
+  describe("Page-scoped network hold operations & cross-page HeldRequest (Fix #6)", () => {
+    it.effect("scopes pending, expect, expectExact, resolve(def), fulfillJson(def), expectNone, and keepPending(def)/preKeptCounts per page while supporting cross-page HeldRequest and global end-checks", () =>
+      Effect.gen(function*() {
+        const fulfilledIds: Array<string> = []
+        const failedIds: Array<string> = []
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Fetch.fulfillRequest") {
+            fulfilledIds.push(String(cmd.params?.requestId ?? ""))
+            return { result: {} }
+          }
+          if (cmd.method === "Fetch.failRequest") {
+            failedIds.push(String(cmd.params?.requestId ?? ""))
+            return { result: {} }
+          }
+          return undefined
+        })
+
+        const JobReq = Network.define("JobReq", { url: "**/api/jobs*" })
+
+        const fireOn = (sessionId: string | undefined, frameId: string, requestId: string, url: string) =>
+          Effect.sync(() => {
+            mock.pushEvent(
+              "Fetch.requestPaused",
+              {
+                requestId,
+                request: { url, method: "GET", headers: {} },
+                frameId,
+                resourceType: "Fetch"
+              },
+              sessionId
+            )
+          })
+
+        // 1. withTabs / inTab: isolated pending, expectNone, expectExact, expect/resolve timeout, keepPending validation, preKeptCounts, and cross-page HeldRequest
+        yield* Effect.gen(function*() {
+          const mainPageId = yield* Page.id
+          const mainSession = mock.sessionForTarget(mainPageId)
+
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [JobReq] })
+              yield* play.run(
+                fireOn(mainSession, mainPageId, "main-1", "https://app.test/api/jobs?p=main"),
+                "fire main"
+              )
+              const mainHeld = yield* play.network.expectExact(JobReq)
+
+              // Child cursor sharing the same page (withTimeout) sees main page's pending requests
+              yield* play.withTimeout("1 second", (timed) =>
+                Effect.sync(() => {
+                  assert.strictEqual(timed.network.pending.length, 1)
+                }))
+
+              yield* play.withTabs((tabs) =>
+                tabs.inTab("worker", (tab) =>
+                  Effect.gen(function*() {
+                    const tabPageId = yield* Page.id
+                    const tabSession = mock.sessionForTarget(tabPageId)
+
+                    // Before holding on tab: pending is empty, expectNone passes, keepPending(JobReq) fails
+                    assert.strictEqual(tab.network.pending.length, 0)
+                    yield* tab.network.expectNone()
+
+                    const unheldOnTab = yield* tab.network.keepPending(JobReq).pipe(Effect.flip)
+                    assert.include(
+                      expectAssertionError(unheldOnTab.cause).actual ?? "",
+                      "not held on the current page"
+                    )
+
+                    // expect(JobReq) and resolve(JobReq) on tab do NOT steal main's request
+                    const tabExpFiber = yield* tab.network.expect(JobReq, { timeout: "25 millis" }).pipe(
+                      Effect.flip,
+                      Effect.forkChild
+                    )
+                    yield* Effect.yieldNow
+                    yield* TestClock.adjust("30 millis")
+                    const tabExpErr = yield* Fiber.join(tabExpFiber)
+                    assert.isTrue(Play.isPlayError(tabExpErr))
+                    // PlayError.pendingRequests still reports global pending requests across all pages!
+                    assert.strictEqual(tabExpErr.pendingRequests.length, 1)
+
+                    const tabResFiber = yield* tab.network.fulfillJson(JobReq, { x: 1 }, { timeout: "25 millis" }).pipe(
+                      Effect.flip,
+                      Effect.forkChild
+                    )
+                    yield* Effect.yieldNow
+                    yield* TestClock.adjust("30 millis")
+                    assert.isTrue(Play.isPlayError(yield* Fiber.join(tabResFiber)))
+                    assert.strictEqual(play.network.pending.length, 1)
+
+                    // Page-scoped preKeptCounts: pre-keeping JobReq on tab does NOT keep a new JobReq on main!
+                    yield* tab.network.hold(JobReq)
+                    yield* tab.network.keepPending(JobReq)
+                    yield* play.run(
+                      fireOn(mainSession, mainPageId, "main-2", "https://app.test/api/jobs?p=main2"),
+                      "fire main-2"
+                    )
+                    const mainHeld2 = yield* play.network.expect(JobReq)
+                    assert.isFalse(play.network.pending[1].kept)
+
+                    // Subsequent JobReq on tab consumes tab's pre-kept slot
+                    yield* tab.run(
+                      fireOn(tabSession, tabPageId, "tab-1", "https://app.test/api/jobs?p=tab1"),
+                      "fire tab-1"
+                    )
+                    yield* tab.network.expect(JobReq)
+                    assert.strictEqual(tab.network.pending.length, 1)
+                    assert.isTrue(tab.network.pending[0].kept)
+                    yield* tab.network.expectNone()
+
+                    // Explicit cross-page HeldRequest handle works across cursors of the same Play!
+                    yield* tab.network.fulfillJson(mainHeld, { crossPage: true })
+                    yield* tab.network.keepPending(mainHeld2)
+                    assert.strictEqual(play.network.pending.length, 1)
+                    assert.isTrue(play.network.pending[0].kept)
+                  }))
+              )
+
+              // Child-page HeldRequest aborted on inPopup exit fails fast when resolved later from parent cursor
+              const ctxId = yield* BrowserContext.id
+              const escapedPopupHeld = yield* play.inPopup(
+                Effect.sync(() => {
+                  mock.pushEvent("Target.targetCreated", {
+                    targetInfo: {
+                      targetId: "popup-escaped-held",
+                      type: "page",
+                      title: "Popup Escaped",
+                      url: "https://app.test/popup-escaped",
+                      attached: false,
+                      openerId: mainPageId,
+                      browserContextId: ctxId
+                    }
+                  })
+                }),
+                (popup) =>
+                  Effect.gen(function*() {
+                    yield* popup.network.hold(JobReq)
+                    const pId = yield* Page.id
+                    yield* popup.run(
+                      fireOn(mock.sessionForTarget(pId), pId, "pop-escaped-1", "https://app.test/api/jobs?p=pop"),
+                      "fire popup escaped"
+                    )
+                    const held = yield* popup.network.expectExact(JobReq)
+                    yield* popup.network.keepPending(held)
+                    return held
+                  })
+              )
+              const escapedErr = yield* play.network.fulfillJson(
+                escapedPopupHeld,
+                { late: true }
+              ).pipe(Effect.flip)
+              assert.include(
+                expectAssertionError(escapedErr.cause).actual ?? "",
+                "already resolved, aborted, or closed"
+              )
+
+              // Direct route-handler interruption mid-callback (closing the page scope directly runs
+              // interceptManager.close -> stopListener, completing entry.released without completing entry.decision)
+              const pageScope = yield* Scope.make()
+              const closingPage = Context.get(
+                yield* Layer.build(Page.layer).pipe(Scope.provide(pageScope)),
+                Page.Page
+              )
+              const midInterruptErr = yield* Effect.scoped(
+                Effect.gen(function*() {
+                  const isolatedPlay = yield* Play.make({ hold: [JobReq] })
+                  const pId = yield* Page.id
+                  yield* isolatedPlay.run(
+                    fireOn(mock.sessionForTarget(pId), pId, "page-mid-1", "https://app.test/api/jobs?p=mid"),
+                    "fire page mid"
+                  )
+                  const held = yield* isolatedPlay.network.expectExact(JobReq)
+                  const entered = yield* Deferred.make<void>()
+                  const release = yield* Deferred.make<void>()
+                  const resolveFiber = yield* isolatedPlay.network.resolve(held, () =>
+                    Effect.gen(function*() {
+                      yield* Deferred.succeed(entered, undefined)
+                      yield* Deferred.await(release)
+                      return Intercept.empty()
+                    })).pipe(Effect.flip, Effect.forkChild)
+                  yield* Deferred.await(entered)
+                  yield* Scope.close(pageScope, Exit.void)
+                  yield* Deferred.succeed(release, undefined)
+                  return yield* Fiber.join(resolveFiber)
+                })
+              ).pipe(Effect.provideService(Page.Page, closingPage))
+              assert.isTrue(Play.isPlayError(midInterruptErr))
+              assert.include(
+                expectAssertionError(midInterruptErr.cause).actual ?? "",
+                "closed or aborted before resolution"
+              )
+            })
+          )
+        }).pipe(Page.withNew, BrowserContext.withNew(), Effect.provide(mock.layer))
+
+        assert.deepStrictEqual(fulfilledIds, ["main-1"])
+        assert.isTrue(failedIds.includes("tab-1"))
+        assert.isTrue(failedIds.includes("main-2"))
+        assert.isTrue(failedIds.includes("pop-escaped-1"))
+
+        // 2. asPersona: Alice & Bob queues are isolated per page, and unkept request on Alice still fails checkEndOfPlay!
+        failedIds.length = 0
+        const personaExit = yield* Effect.gen(function*() {
+          const sessions = yield* Browser.makeSessions({ alice: {}, bob: {} })
+          return yield* Effect.exit(
+            Effect.scoped(
+              Effect.gen(function*() {
+                const play = yield* Play.make()
+                yield* play.asPersona(sessions, "alice", (alice) =>
+                  Effect.gen(function*() {
+                    yield* alice.network.hold(JobReq)
+                    const aId = yield* Page.id
+                    yield* alice.run(
+                      fireOn(mock.sessionForTarget(aId), aId, "alice-job", "https://app.test/api/jobs?u=alice"),
+                      "fire alice job"
+                    )
+                    yield* alice.network.expectExact(JobReq)
+                  }))
+                yield* play.asPersona(sessions, "bob", (bob) =>
+                  Effect.gen(function*() {
+                    assert.strictEqual(bob.network.pending.length, 0)
+                    yield* bob.network.expectNone()
+                  }))
+                assert.strictEqual(play.network.pending.length, 0)
+                yield* play.network.expectNone()
+              })
+            )
+          ).pipe(Page.withIsolated())
+        }).pipe(Effect.scoped, Effect.provide(mock.layer))
+        assert.isTrue(Exit.isFailure(personaExit))
+        if (Exit.isFailure(personaExit)) {
+          const squashed = Cause.squash(personaExit.cause)
+          assert.isTrue(Play.isPlayError(squashed))
+          if (Play.isPlayError(squashed)) {
+            assert.strictEqual(squashed.stepLabel, "play end-check (network)")
+            assert.include(squashed.message, "1 unresolved: JobReq")
+          }
+        }
+        assert.deepStrictEqual(failedIds, ["alice-job"])
+      }))
+
+    it.effect("rejects Promise-returning network and dialog check callbacks at runtime", () =>
+      Effect.gen(function*() {
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method === "Page.handleJavaScriptDialog") return { result: {} }
+          return undefined
+        })
+        const Ping = Network.define("Ping", { url: "/api/ping" })
+
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+          const fireReq = (requestId: string) =>
+            Effect.sync(() => {
+              mock.pushEvent(
+                "Fetch.requestPaused",
+                {
+                  requestId,
+                  request: { url: "https://app.test/api/ping", method: "GET", headers: {} },
+                  frameId: pageId,
+                  resourceType: "Fetch"
+                },
+                sessionId
+              )
+            })
+          const fireDialog = Effect.sync(() => {
+            mock.pushEvent(
+              "Page.javascriptDialogOpening",
+              { url: "https://app.test", message: "Confirm?", type: "confirm", defaultPrompt: "" },
+              sessionId
+            )
+          }).pipe(Effect.andThen(Effect.yieldNow), Effect.andThen(Effect.yieldNow))
+
+          // Standalone Dialogs.during rejects async check
+          const duringErr = yield* fireDialog.pipe(
+            Dialogs.during({
+              action: Dialogs.dismiss,
+              check: (async () => {
+                throw new Error("should not go unhandled")
+              }) as any
+            }),
+            Effect.flip
+          )
+          const duringAssertion = expectAssertionError(duringErr)
+          assert.include(duringAssertion.actual ?? "", "must not return a Promise")
+
+          yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [Ping] })
+              yield* play.run(fireReq("p-1"), "fire p-1")
+              const netErr1 = yield* play.network.expect(
+                Ping,
+                (async () => {
+                  throw new Error("rejected async network check")
+                }) as any
+              ).pipe(Effect.flip)
+              assert.include(netErr1.message, "Network check callback must not return a Promise")
+
+              // Effect succeeding with a rejected Promise is also rejected
+              const netErr2 = yield* play.network.expect(
+                Ping,
+                (() => Effect.sync((): unknown => Promise.reject(new Error("yielded rejected promise")))) as any
+              ).pipe(Effect.flip)
+              assert.include(netErr2.message, "Network check callback must not return a Promise")
+
+              yield* play.network.resolve(Ping, Intercept.empty())
+
+              // play.dialogs.expect rejects async check
+              yield* play.dialogs.expect({
+                action: Dialogs.dismiss,
+                check: (async () => {
+                  throw new Error("rejected async dialog check")
+                }) as any
+              })
+              const dlgErr = yield* play.run(fireDialog, "trigger dialog").pipe(Effect.flip)
+              assert.include(dlgErr.message, "Dialog check callback must not return a Promise")
+
+              // play.dialogs.expect also rejects Effect yielding a rejected Promise
+              yield* play.dialogs.expect({
+                action: Dialogs.dismiss,
+                check: (() => Effect.sync((): unknown => Promise.reject(new Error("yielded dialog promise")))) as any
+              })
+              const dlgErr2 = yield* play.run(fireDialog, "trigger dialog 2").pipe(Effect.flip)
+              assert.include(dlgErr2.message, "Dialog check callback must not return a Promise")
+            })
+          )
+        }).pipe(Page.withIsolated({ baseUrl: "https://app.test" }), Effect.provide(mock.layer))
       }))
   })
 })

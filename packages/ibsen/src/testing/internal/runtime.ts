@@ -14,6 +14,9 @@ import * as InternalJs from "../../internal/js.ts"
 import type * as Page from "../../Page.ts"
 
 /** @internal */
+export const MatcherResolverSymbol = Symbol.for("ibsen/testing/Network/matcherResolver")
+
+/** @internal */
 export const StepLabelRegistry = new WeakMap<object, string>()
 
 /** @internal */
@@ -140,6 +143,11 @@ export type RecordedWaitResult =
   }
 
 /** @internal */
+export type KeepPendingTarget =
+  | { readonly _tag: "Def"; readonly defKey: object; readonly defName: string }
+  | { readonly _tag: "Entry"; readonly entry: HeldRequestEntry }
+
+/** @internal */
 export interface NetworkController {
   readonly hold: (
     defKey: object,
@@ -152,7 +160,11 @@ export interface NetworkController {
     matcher: Intercept.Matcher
   ) => Effect.Effect<void, BrowserError.BrowserError, Page.Page>
   readonly mock: <R>(route: Intercept.Route<R>) => Effect.Effect<void, BrowserError.BrowserError, Page.Page | R>
-  readonly keepPending: (defs: ReadonlyArray<object>, page?: Page.Page | undefined) => object | undefined
+  readonly keepPending: (
+    targets: ReadonlyArray<KeepPendingTarget>,
+    page: Page.Page
+  ) => { readonly expected: string; readonly actual: string } | undefined
+  readonly claimEntry: (entry: HeldRequestEntry) => "claimed" | "resolving" | "settled"
   readonly getUnkeptPending: (
     predicate?: ((entry: HeldRequestEntry) => boolean) | undefined
   ) => ReadonlyArray<HeldRequestEntry>
@@ -160,6 +172,7 @@ export interface NetworkController {
     defKey: object,
     defName: string,
     options?: {
+      readonly page?: Page.Page | undefined
       readonly timeout?: Duration.Input | undefined
       readonly includeInspected?: boolean | undefined
       readonly claim?: "inspect" | "resolve" | undefined
@@ -178,9 +191,10 @@ export interface NetworkController {
   readonly waitForPending: (
     predicate: (pending: ReadonlyArray<HeldRequestEntry>) => boolean,
     timeout?: Duration.Input | undefined,
-    restore?: Restore | undefined
+    restore?: Restore | undefined,
+    page?: Page.Page | undefined
   ) => Effect.Effect<PendingWaitResult>
-  readonly getPending: () => ReadonlyArray<HeldRequestEntry>
+  readonly getPending: (page?: Page.Page | undefined) => ReadonlyArray<HeldRequestEntry>
   readonly notifyWaiters: () => Effect.Effect<void>
   readonly removeAndResolve: (
     entry: HeldRequestEntry,
@@ -216,6 +230,9 @@ export interface FailureHookContext {
   readonly stepIndex: number
   readonly stepLabel: string
   readonly transcript: ReadonlyArray<StepRecord>
+  readonly pendingRequests: ReadonlyArray<string>
+  readonly pageErrors: ReadonlyArray<string>
+  readonly consoleErrors: ReadonlyArray<string>
   readonly error: unknown
 }
 
@@ -362,15 +379,45 @@ export const toDialogMismatch = (cause: Cause.Cause<unknown>): DialogMismatch =>
 }
 
 /** @internal */
+export const rejectThenable = (value: unknown, message: string): Effect.Effect<never> | undefined => {
+  if ((typeof value !== "object" || value === null) && typeof value !== "function") {
+    return undefined
+  }
+  let then: unknown
+  try {
+    then = (value as { readonly then?: unknown }).then
+  } catch {
+    return undefined
+  }
+  if (typeof then !== "function") return undefined
+  try {
+    Reflect.apply(then, value, [() => {}, () => {}])
+  } catch {
+    // Ignore errors from custom `.then` implementations while suppressing unhandled rejections.
+  }
+  return Effect.die(new TypeError(message))
+}
+
+const PROMISE_DIALOG_CHECK_ERROR = "Dialog check callback must not return a Promise; return void or an Effect instead"
+
+/** @internal */
 export const runDialogCheck = <R>(
   dialog: Dialog.Dialog,
-  check: (dialog: Dialog.Dialog) => void | Effect.Effect<void, unknown, R>
+  check: (dialog: Dialog.Dialog) => unknown
 ): Effect.Effect<DialogMismatch | undefined, never, R> =>
   Effect.flatMap(
     Effect.exit(
       Effect.suspend(() => {
         const result = check(dialog)
-        return Effect.isEffect(result) ? result : Effect.void
+        const directRejected = rejectThenable(result, PROMISE_DIALOG_CHECK_ERROR)
+        if (directRejected !== undefined) return directRejected
+        if (Effect.isEffect(result)) {
+          return Effect.flatMap(result as Effect.Effect<unknown, unknown, R>, (value) => {
+            const yieldedRejected = rejectThenable(value, PROMISE_DIALOG_CHECK_ERROR)
+            return yieldedRejected !== undefined ? yieldedRejected : Effect.void
+          })
+        }
+        return Effect.void
       })
     ),
     (exit) => {

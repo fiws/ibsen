@@ -19,6 +19,7 @@
     "bidi",
     "chromium",
     "firefox",
+    "tinybrowser",
     "automation"
   ],
   "sideEffects": [],
@@ -72,6 +73,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "tinybrowser": "^0.0.17"
   }
 }

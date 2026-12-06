@@ -1,7 +1,7 @@
 import { Browser, BrowserContext, BrowserError, Locator, Page } from "ibsen"
 import { Expect, Play } from "ibsen/testing"
 import { assert, describe, it } from "@effect/vitest"
-import { Cause, Duration, Effect, Exit, Fiber } from "effect"
+import { Cause, Context, Deferred, Duration, Effect, Exit, Fiber, Schema } from "effect"
 import * as TestClock from "effect/testing/TestClock"
 import { expectBrowserReason, makeMockBrowser } from "./fixtures.ts"
 
@@ -1556,6 +1556,714 @@ describe("ibsen/testing/Expect", () => {
           assert.include(failErr.actual ?? "", "disabled:")
           assert.include(failErr.actual ?? "", "data-id:")
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+  })
+
+  describe("Expect.poll effectful checks and Promise rejection", () => {
+    class ExpectedThreshold extends Context.Service<ExpectedThreshold, number>()("test/ExpectedThreshold") {}
+
+    it.effect("supports sync boolean/void, effectful boolean/void, service propagation, and sync|Effect union callbacks", () =>
+      Effect.gen(function*() {
+        // Sync boolean & void/throwing assert (data-first and data-last)
+        let syncCount = 0
+        const syncBoolFiber = yield* Expect.poll(
+          Effect.sync(() => ++syncCount),
+          (n) => n === 2,
+          { interval: "25 millis", label: "sync-bool" }
+        ).pipe(Effect.forkChild)
+        yield* TestClock.adjust("25 millis")
+        yield* Fiber.join(syncBoolFiber)
+        assert.strictEqual(syncCount, 2)
+
+        let syncAssertCount = 0
+        const syncAssertFiber = yield* Effect.sync(() => ++syncAssertCount).pipe(
+          Expect.poll((n) => {
+            assert.strictEqual(n, 2)
+          }, { interval: "25 millis" }),
+          Effect.forkChild
+        )
+        yield* TestClock.adjust("25 millis")
+        yield* Fiber.join(syncAssertFiber)
+        assert.strictEqual(syncAssertCount, 2)
+
+        const syncThrowErr = expectAssertionError(
+          yield* Expect.poll(
+            Effect.succeed(1),
+            () => {
+              throw new Error("sync assert failed")
+            },
+            { timeout: "0 millis" }
+          ).pipe(Effect.flip)
+        )
+        assert.strictEqual(syncThrowErr.actual, "sync assert failed")
+        assert.instanceOf(syncThrowErr.cause, Error)
+
+        // Effectful boolean (retries false -> true; timeout omits cause)
+        let effBoolCount = 0
+        const effBoolFiber = yield* Expect.poll(
+          Effect.sync(() => ++effBoolCount),
+          (n) => Effect.map(ExpectedThreshold, (threshold) => n >= threshold),
+          { interval: "25 millis", label: "eff-bool" }
+        ).pipe(Effect.provideService(ExpectedThreshold, 3), Effect.forkChild)
+        yield* TestClock.adjust("25 millis")
+        yield* TestClock.adjust("25 millis")
+        yield* Fiber.join(effBoolFiber)
+        assert.strictEqual(effBoolCount, 3)
+
+        const effBoolTimeout = expectAssertionError(
+          yield* Effect.succeed({ count: 1 }).pipe(
+            Expect.poll(() => Effect.succeed(false), { timeout: "0 millis", label: "eff-false" }),
+            Effect.flip
+          )
+        )
+        assert.strictEqual(effBoolTimeout.assertion, "eff-false")
+        assert.strictEqual(effBoolTimeout.actual, "{\"count\":1}")
+        assert.strictEqual(effBoolTimeout.cause, undefined)
+
+        // Effectful void & data-last service propagation
+        let voidChecked = false
+        yield* Effect.succeed(7).pipe(
+          Expect.poll((n) =>
+            Effect.gen(function*() {
+              const threshold = yield* ExpectedThreshold
+              assert.strictEqual(n, threshold)
+              voidChecked = true
+            })
+          ),
+          Effect.provideService(ExpectedThreshold, 7)
+        )
+        assert.isTrue(voidChecked)
+
+        // Conditional union sync | Effect callback across sync false, Effect.fail, Effect.succeed(true), and sync undefined
+        let unionCount = 0
+        const unionFiber = yield* Expect.poll(
+          Effect.sync(() => ++unionCount),
+          (n) => {
+            if (n === 1) return false
+            if (n === 2) return Effect.fail("not-ready-yet" as const)
+            return Effect.map(ExpectedThreshold, (t) => n >= t)
+          },
+          { interval: "20 millis" }
+        ).pipe(Effect.provideService(ExpectedThreshold, 3), Effect.forkChild)
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(unionFiber)
+        assert.strictEqual(unionCount, 3)
+
+        yield* Expect.poll(
+          Effect.succeed(0),
+          (n) => {
+            if (n === 0) return
+            return Effect.asVoid(ExpectedThreshold)
+          }
+        ).pipe(Effect.provideService(ExpectedThreshold, 1))
+      }))
+
+    it.effect("retries effectful typed failures and defects with cause, propagates interruption and BrowserError semantics", () =>
+      Effect.gen(function*() {
+        // Effect.fail retries until success
+        let failCalls = 0
+        const failRecoverFiber = yield* Expect.poll(
+          Effect.sync(() => ++failCalls),
+          (n) => n < 3 ? Effect.fail(`attempt-${n}`) : Effect.void,
+          { interval: "20 millis" }
+        ).pipe(Effect.forkChild)
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(failRecoverFiber)
+        assert.strictEqual(failCalls, 3)
+
+        // Effect.fail timeout preserves actual and cause
+        const domainErr = new Error("order still pending")
+        const failTimeoutFiber = yield* Expect.poll(
+          Effect.succeed("pending"),
+          () => Effect.fail(domainErr),
+          { timeout: "60 millis", interval: "20 millis", label: "order-ready" }
+        ).pipe(Effect.flip, Effect.forkChild)
+        yield* TestClock.adjust("70 millis")
+        const failTimeoutErr = expectAssertionError(yield* Fiber.join(failTimeoutFiber))
+        assert.strictEqual(failTimeoutErr.assertion, "order-ready")
+        assert.strictEqual(failTimeoutErr.actual, "order still pending")
+        assert.strictEqual(failTimeoutErr.cause, domainErr)
+        assert.strictEqual(failTimeoutErr.duration, "60ms")
+
+        // String typed failure preserves string in actual and cause
+        const strFailErr = expectAssertionError(
+          yield* Expect.poll(
+            Effect.succeed(1),
+            () => Effect.fail("still-loading" as const),
+            { timeout: "0 millis" }
+          ).pipe(Effect.flip)
+        )
+        assert.strictEqual(strFailErr.actual, "still-loading")
+        assert.strictEqual(strFailErr.cause, "still-loading")
+
+        // SchemaError in check is treated as a retryable Mismatch (and counts as Mismatch under Expect.not)
+        const schemaErr = Schema.decodeUnknownExit(Schema.Int)("bad").pipe(
+          Exit.match({ onFailure: (c) => Cause.squash(c), onSuccess: () => undefined })
+        )
+        const schemaMismatch = expectAssertionError(
+          yield* Expect.poll(Effect.succeed("bad"), () => Effect.fail(schemaErr), { timeout: "0 millis" }).pipe(
+            Effect.flip
+          )
+        )
+        assert.strictEqual(schemaMismatch.cause, schemaErr)
+        yield* Expect.not(
+          Expect.poll(Effect.succeed("bad"), () => Effect.fail(schemaErr), { timeout: "5 seconds" })
+        )
+
+        // Effectful defects (Effect.die and throw inside Effect.gen) retry until success and capture cause on timeout
+        let defectCalls = 0
+        const defectRecoverFiber = yield* Expect.poll(
+          Effect.sync(() => ++defectCalls),
+          (n) =>
+            Effect.gen(function*() {
+              assert.strictEqual(n, 3)
+            }),
+          { interval: "20 millis" }
+        ).pipe(Effect.forkChild)
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(defectRecoverFiber)
+        assert.strictEqual(defectCalls, 3)
+
+        const dieErr = new Error("effectful defect")
+        const dieTimeoutErr = expectAssertionError(
+          yield* Expect.poll(Effect.succeed(1), () => Effect.die(dieErr), { timeout: "0 millis" }).pipe(Effect.flip)
+        )
+        assert.strictEqual(dieTimeoutErr.actual, "effectful defect")
+        assert.strictEqual(dieTimeoutErr.cause, dieErr)
+
+        // Interruption inside check propagates immediately without retrying
+        let interruptCalls = 0
+        const interruptExit = yield* Effect.exit(
+          Expect.poll(
+            Effect.sync(() => ++interruptCalls),
+            () => Effect.interrupt,
+            { timeout: "5 seconds" }
+          )
+        )
+        assert.isTrue(Exit.isFailure(interruptExit))
+        if (Exit.isFailure(interruptExit)) {
+          assert.isTrue(Cause.hasInterruptsOnly(interruptExit.cause))
+        }
+        assert.strictEqual(interruptCalls, 1)
+
+        // External fiber interruption while check is suspended propagates immediately without retrying
+        let extInterruptCalls = 0
+        const entered = yield* Deferred.make<void>()
+        const extFiber = yield* Expect.poll(
+          Effect.sync(() => ++extInterruptCalls),
+          () => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
+          { timeout: "5 seconds" }
+        ).pipe(Effect.forkChild)
+        yield* Deferred.await(entered)
+        yield* Fiber.interrupt(extFiber)
+        const extExit = yield* Fiber.await(extFiber)
+        assert.isTrue(Exit.isFailure(extExit))
+        if (Exit.isFailure(extExit)) {
+          assert.isTrue(Cause.hasInterruptsOnly(extExit.cause))
+        }
+        assert.strictEqual(extInterruptCalls, 1)
+
+        // Hanging effectful check still honors poll timeout
+        const hangFiber = yield* Expect.poll(
+          Effect.succeed(1),
+          () => Effect.never,
+          { timeout: "60 millis", label: "hanging-check" }
+        ).pipe(Effect.flip, Effect.forkChild)
+        yield* TestClock.adjust("70 millis")
+        const hangErr = expectAssertionError(yield* Fiber.join(hangFiber))
+        assert.strictEqual(hangErr.assertion, "hanging-check")
+        assert.strictEqual(hangErr.duration, "60ms")
+
+        // Non-retryable BrowserError in check fails fast immediately and is NOT inverted by Expect.not
+        const closedErr = new BrowserError.BrowserError({
+          reason: new BrowserError.ClosedError({ target: "page" })
+        })
+        let closedCalls = 0
+        const closedResult = yield* Expect.poll(
+          Effect.sync(() => ++closedCalls),
+          () => Effect.fail(closedErr),
+          { timeout: "5 seconds" }
+        ).pipe(Effect.flip)
+        assert.strictEqual(closedResult, closedErr)
+        assert.strictEqual(closedCalls, 1)
+
+        let negClosedCalls = 0
+        const negClosedResult = yield* Expect.not(
+          Expect.poll(
+            Effect.sync(() => ++negClosedCalls),
+            () => Effect.fail(closedErr),
+            { timeout: "5 seconds" }
+          )
+        ).pipe(Effect.flip)
+        assert.strictEqual(negClosedResult, closedErr)
+        assert.strictEqual(negClosedCalls, 1)
+
+        // Retryable BrowserError in check retries in positive mode and does NOT falsely pass under Expect.not
+        const transientErr = new BrowserError.BrowserError({
+          reason: new BrowserError.ProtocolError({
+            method: "Runtime.callFunctionOn",
+            description: "Cannot find context with specified id"
+          })
+        })
+        let transientCalls = 0
+        const transientFiber = yield* Expect.poll(
+          Effect.sync(() => ++transientCalls),
+          (n) => n < 3 ? Effect.fail(transientErr) : Effect.succeed(true),
+          { interval: "20 millis", timeout: "1 second" }
+        ).pipe(Effect.forkChild)
+        yield* TestClock.adjust("20 millis")
+        yield* TestClock.adjust("20 millis")
+        yield* Fiber.join(transientFiber)
+        assert.strictEqual(transientCalls, 3)
+
+        const negTransientFiber = yield* Expect.not(
+          Expect.poll(
+            Effect.succeed(1),
+            () => Effect.fail(transientErr),
+            { interval: "20 millis", timeout: "50 millis" }
+          )
+        ).pipe(Effect.flip, Effect.forkChild)
+        yield* TestClock.adjust("60 millis")
+        const negTransientErr = expectAssertionError(yield* Fiber.join(negTransientFiber))
+        assert.strictEqual(negTransientErr.assertion, "Expect.not(Expect.poll)")
+        assert.strictEqual(negTransientErr.cause, transientErr)
+
+        // Multi-failure Causes inspect all Fail reasons (non-retryable BrowserError beats earlier mismatch/retryable/defect)
+        let multiClosedCalls = 0
+        const multiClosed = yield* Expect.poll(
+          Effect.sync(() => ++multiClosedCalls),
+          () => Effect.failCause(Cause.combine(Cause.fail("other" as const), Cause.fail(closedErr))),
+          { timeout: "5 seconds" }
+        ).pipe(Effect.flip)
+        assert.strictEqual(multiClosed, closedErr)
+        assert.strictEqual(multiClosedCalls, 1)
+
+        let multiNegClosedCalls = 0
+        const multiNegClosed = yield* Expect.not(
+          Expect.poll(
+            Effect.sync(() => ++multiNegClosedCalls),
+            () => Effect.failCause(Cause.combine(Cause.fail("other" as const), Cause.fail(closedErr))),
+            { timeout: "5 seconds" }
+          )
+        ).pipe(Effect.flip)
+        assert.strictEqual(multiNegClosed, closedErr)
+        assert.strictEqual(multiNegClosedCalls, 1)
+
+        let multiTransientThenClosedCalls = 0
+        const multiTransientThenClosed = yield* Expect.poll(
+          Effect.sync(() => ++multiTransientThenClosedCalls),
+          () => Effect.failCause(Cause.combine(Cause.fail(transientErr), Cause.fail(closedErr))),
+          { timeout: "5 seconds" }
+        ).pipe(Effect.flip)
+        assert.strictEqual(multiTransientThenClosed, closedErr)
+        assert.strictEqual(multiTransientThenClosedCalls, 1)
+
+        let multiDieThenClosedCalls = 0
+        const multiDieThenClosed = yield* Expect.poll(
+          Effect.sync(() => ++multiDieThenClosedCalls),
+          () => Effect.failCause(Cause.combine(Cause.die(new Error("defect")), Cause.fail(closedErr))),
+          { timeout: "5 seconds" }
+        ).pipe(Effect.flip)
+        assert.strictEqual(multiDieThenClosed, closedErr)
+        assert.strictEqual(multiDieThenClosedCalls, 1)
+
+        const multiNegTransientFiber = yield* Expect.not(
+          Expect.poll(
+            Effect.succeed(1),
+            () => Effect.failCause(Cause.combine(Cause.fail("other" as const), Cause.fail(transientErr))),
+            { interval: "20 millis", timeout: "50 millis" }
+          )
+        ).pipe(Effect.flip, Effect.forkChild)
+        yield* TestClock.adjust("60 millis")
+        const multiNegTransientErr = expectAssertionError(yield* Fiber.join(multiNegTransientFiber))
+        assert.strictEqual(multiNegTransientErr.assertion, "Expect.not(Expect.poll)")
+        assert.strictEqual(multiNegTransientErr.cause, transientErr)
+      }))
+
+    it.effect("preserves Expect.not semantics and NegationRef isolation for effectful Expect.poll checks", () =>
+      Effect.gen(function*() {
+        let bannerChecks = 0
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method !== "Runtime.callFunctionOn") return undefined
+          const body = probeBody(String(cmd.params?.functionDeclaration ?? ""))
+          const args = (cmd.params?.arguments as Array<{ value?: { selector?: string } }>) ?? []
+          const selector = args[0]?.value?.selector
+          if (body.includes("anyVisible")) {
+            if (selector === ".banner") {
+              bannerChecks++
+              return okObj({ count: 1, anyVisible: bannerChecks === 1 })
+            }
+            if (selector === ".always-hidden") {
+              return okObj({ count: 1, anyVisible: false })
+            }
+          }
+          return undefined
+        })
+
+        yield* Effect.gen(function*() {
+          // Effect.succeed(true) -> Effect.succeed(false)
+          let boolCalls = 0
+          const boolNegFiber = yield* Expect.not(
+            Expect.poll(
+              Effect.sync(() => ++boolCalls),
+              (n) => Effect.succeed(n === 1),
+              { timeout: "5 seconds", interval: "25 millis" }
+            )
+          ).pipe(Effect.forkChild)
+          yield* TestClock.adjust("25 millis")
+          yield* Fiber.join(boolNegFiber)
+          assert.strictEqual(boolCalls, 2)
+
+          // Effect.void -> Effect.fail passes under Expect.not
+          let failCalls = 0
+          const failNegFiber = yield* Expect.not(
+            Expect.poll(
+              Effect.sync(() => ++failCalls),
+              (n) => n === 1 ? Effect.void : Effect.fail("no-longer-holds"),
+              { timeout: "5 seconds", interval: "25 millis" }
+            )
+          ).pipe(Effect.forkChild)
+          yield* TestClock.adjust("25 millis")
+          yield* Fiber.join(failNegFiber)
+          assert.strictEqual(failCalls, 2)
+
+          // Effect.void -> Effect.die passes under Expect.not
+          yield* Expect.not(
+            Expect.poll(Effect.succeed(1), () => Effect.die(new Error("boom")), { timeout: "5 seconds" })
+          )
+
+          // NegationRef isolation: inner Expect.visible runs in positive mode (not double-negated!)
+          const isolatedFiber = yield* Expect.not(
+            Expect.poll(
+              Effect.succeed(".banner"),
+              (sel) => Expect.visible(Locator.css(sel), { timeout: "0 millis" }),
+              { timeout: "5 seconds", interval: "25 millis", label: "banner-visible" }
+            )
+          ).pipe(Effect.forkChild)
+          yield* TestClock.adjust("25 millis")
+          yield* Fiber.join(isolatedFiber)
+          assert.strictEqual(bannerChecks, 2)
+
+          // Inner Expect.not inside effectful check remains negated
+          const innerNegErr = expectAssertionError(
+            yield* Expect.not(
+              Expect.poll(
+                Effect.succeed(".always-hidden"),
+                (sel) => Expect.not(Expect.visible(Locator.css(sel), { timeout: "0 millis" })),
+                { timeout: "0 millis", label: "hidden-check" }
+              )
+            ).pipe(Effect.flip)
+          )
+          assert.strictEqual(innerNegErr.assertion, "Expect.not(hidden-check)")
+          assert.strictEqual(innerNegErr.expected, "polled check not to pass")
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
+    it.effect("fails fast on Promise/thenable returns without retrying, inverting, or unhandled rejections", () =>
+      Effect.gen(function*() {
+        const unhandled: Array<unknown> = []
+        const onUnhandled = (reason: unknown) => {
+          unhandled.push(reason)
+        }
+        process.on("unhandledRejection", onUnhandled)
+
+        const assertPromiseDefect = Effect.fnUntraced(function*(
+          effect: Effect.Effect<void, unknown>,
+          expectedAttempts: () => number
+        ) {
+          const exit = yield* Effect.exit(effect)
+          assert.isTrue(Exit.isFailure(exit))
+          if (Exit.isFailure(exit)) {
+            assert.isTrue(Cause.hasDies(exit.cause))
+            const defect = Cause.squash(exit.cause)
+            assert.instanceOf(defect, TypeError)
+            assert.include(defect.message, "must not return a Promise")
+          }
+          assert.strictEqual(expectedAttempts(), 1)
+        })
+
+        yield* Effect.gen(function*() {
+          // 1. async returning resolved boolean
+          let a1 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a1),
+              (async () => true) as unknown as (n: number) => boolean,
+              { timeout: "5 seconds" }
+            ),
+            () => a1
+          )
+
+          // 2. async throwing (rejected Promise)
+          let a2 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a2),
+              (async () => {
+                throw new Error("async boom")
+              }) as unknown as (n: number) => void,
+              { timeout: "5 seconds" }
+            ),
+            () => a2
+          )
+
+          // 3. Direct Promise.reject
+          let a3 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a3),
+              (() => Promise.reject(new Error("direct reject"))) as unknown as (n: number) => void,
+              { timeout: "5 seconds" }
+            ),
+            () => a3
+          )
+
+          // 4. Custom thenable reads `.then` once and suppresses rejection
+          let a4 = 0
+          let thenGetterReads = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a4),
+              (() => ({
+                // oxlint-disable-next-line unicorn/no-thenable -- testing thenable rejection
+                get then() {
+                  thenGetterReads++
+                  return (_onOk: unknown, onErr: (reason: unknown) => void) => {
+                    onErr(new Error("thenable boom"))
+                  }
+                }
+              })) as unknown as (n: number) => void,
+              { timeout: "5 seconds" }
+            ),
+            () => a4
+          )
+          assert.strictEqual(thenGetterReads, 1)
+
+          // 5. Hostile thenable whose `.then` throws synchronously
+          let a5 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a5),
+              (() => ({
+                // oxlint-disable-next-line unicorn/no-thenable -- testing thenable rejection
+                then() {
+                  throw new Error("hostile then")
+                }
+              })) as unknown as (n: number) => void,
+              { timeout: "5 seconds" }
+            ),
+            () => a5
+          )
+
+          // 6. Callable function thenable
+          let a6 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a6),
+              // oxlint-disable-next-line unicorn/no-thenable -- testing thenable rejection
+              (() => Object.assign(() => {}, { then: () => {} })) as unknown as (n: number) => void,
+              { timeout: "5 seconds" }
+            ),
+            () => a6
+          )
+
+          // 7. Effect succeeding with resolved Promise
+          let a7 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a7),
+              // @effect-diagnostics-next-line promiseInEffectSuccess:off intentionally testing runtime Promise rejection
+              (() => Effect.succeed(Promise.resolve(true))) as unknown as (n: number) => Effect.Effect<boolean>,
+              { timeout: "5 seconds" }
+            ),
+            () => a7
+          )
+
+          // 8. Effect succeeding with rejected Promise
+          let a8 = 0
+          yield* assertPromiseDefect(
+            Expect.poll(
+              Effect.sync(() => ++a8),
+              // @effect-diagnostics-next-line promiseInEffectSuccess:off intentionally testing runtime Promise rejection
+              (() => Effect.succeed(Promise.reject(new Error("inner reject")))) as unknown as (
+                n: number
+              ) => Effect.Effect<void>,
+              { timeout: "5 seconds" }
+            ),
+            () => a8
+          )
+
+          // 9. Expect.not does NOT invert Promise defect into a pass
+          let a9 = 0
+          yield* assertPromiseDefect(
+            Expect.not(
+              Expect.poll(
+                Effect.sync(() => ++a9),
+                (async () => true) as unknown as (n: number) => boolean,
+                { timeout: "5 seconds" }
+              )
+            ),
+            () => a9
+          )
+
+          // 10. Non-thenable `{ then: 123 }` and throwing `.then` getter do not raise unhandled errors
+          // oxlint-disable-next-line unicorn/no-thenable -- testing non-callable then property
+          yield* Expect.poll(Effect.succeed(1), (() => ({ then: 123 })) as unknown as (n: number) => void)
+          yield* Expect.poll(
+            Effect.succeed(1),
+            (() => ({
+              // oxlint-disable-next-line unicorn/no-thenable -- testing throwing then getter
+              get then() {
+                throw new Error("getter error")
+              }
+            })) as unknown as (n: number) => void
+          )
+
+          // Flush microtasks/turn so any unhandledRejection would have fired
+          yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
+          assert.deepStrictEqual(unhandled, [])
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              process.off("unhandledRejection", onUnhandled)
+            })
+          )
+        )
+      }))
+
+    it.effect("supports effectful checks, Page/Frame elimination, and Promise rejection in play.expect.poll", () =>
+      Effect.gen(function*() {
+        let countCalls = 0
+        const mock = yield* makeMockBrowser((cmd) => {
+          if (cmd.method !== "Runtime.callFunctionOn") return undefined
+          const decl = String(cmd.params?.functionDeclaration ?? "")
+          if (decl.includes("document.title")) {
+            return okStr("Orders")
+          }
+          if (decl.includes("els.length")) {
+            countCalls++
+            return { result: { result: { type: "number", value: countCalls >= 2 ? 3 : 1 } } }
+          }
+          return undefined
+        })
+
+        const unhandled: Array<unknown> = []
+        const onUnhandled = (reason: unknown) => {
+          unhandled.push(reason)
+        }
+        process.on("unhandledRejection", onUnhandled)
+
+        yield* Effect.gen(function*() {
+          const play = yield* Play.make()
+
+          // Effectful check using Page.title, Locator.count (Frame), and custom ExpectedThreshold service
+          const fiber = yield* play.expect.poll(
+            Effect.succeed("Orders"),
+            (expectedTitle) =>
+              Effect.gen(function*() {
+                const title = yield* Page.title
+                const items = yield* Locator.count(Locator.css(".row"))
+                const threshold = yield* ExpectedThreshold
+                return title === expectedTitle && items >= threshold
+              }),
+            { interval: "25 millis", label: "orders-ready" }
+          ).pipe(Effect.provideService(ExpectedThreshold, 3), Effect.forkChild)
+          yield* TestClock.adjust("25 millis")
+          yield* Fiber.join(fiber)
+          assert.strictEqual(countCalls, 2)
+
+          // Union sync | Effect callback on play.expect.poll
+          let unionStep = 0
+          const unionFiber = yield* play.expect.poll(
+            Effect.sync(() => ++unionStep),
+            (n) => n === 1 ? false : Page.title.pipe(Effect.map((t) => t === "Orders")),
+            { interval: "20 millis" }
+          ).pipe(Effect.forkChild)
+          yield* TestClock.adjust("20 millis")
+          yield* Fiber.join(unionFiber)
+          assert.strictEqual(unionStep, 2)
+
+          // Effect.fail timeout wraps AssertionError + cause inside PlayError with step label
+          const innerErr = new Error("still syncing")
+          const failFiber = yield* play.expect.poll(
+            Effect.succeed("sync"),
+            () => Effect.fail(innerErr),
+            { timeout: "40 millis", interval: "20 millis", label: "sync-done" }
+          ).pipe(Effect.flip, Effect.forkChild)
+          yield* TestClock.adjust("50 millis")
+          const playFail = yield* Fiber.join(failFiber)
+          assert.isTrue(Play.isPlayError(playFail))
+          assert.strictEqual(playFail.stepLabel, "sync-done")
+          const assertionErr = expectAssertionError(playFail.cause)
+          assert.strictEqual(assertionErr.cause, innerErr)
+
+          // Non-retryable BrowserError in check fails fast on attempt 1 wrapped in PlayError
+          const closedErr = new BrowserError.BrowserError({
+            reason: new BrowserError.ClosedError({ target: "page" })
+          })
+          let closedAttempts = 0
+          const closedFail = yield* play.expect.poll(
+            Effect.sync(() => ++closedAttempts),
+            () => Effect.fail(closedErr),
+            { timeout: "5 seconds" }
+          ).pipe(Effect.flip)
+          assert.isTrue(Play.isPlayError(closedFail))
+          assert.strictEqual(closedFail.cause, closedErr)
+          assert.strictEqual(closedAttempts, 1)
+
+          // Interruption propagates cleanly (not wrapped in PlayError)
+          let intAttempts = 0
+          const intExit = yield* Effect.exit(
+            play.expect.poll(Effect.sync(() => ++intAttempts), () => Effect.interrupt, { timeout: "5 seconds" })
+          )
+          assert.isTrue(Exit.isFailure(intExit))
+          if (Exit.isFailure(intExit)) {
+            assert.isTrue(Cause.hasInterruptsOnly(intExit.cause))
+          }
+          assert.strictEqual(intAttempts, 1)
+
+          // Promise / Effect<Promise> fails fast on attempt 1 wrapped in PlayError with TypeError cause & no unhandled rejection
+          let asyncAttempts = 0
+          const asyncFail = yield* play.expect.poll(
+            Effect.sync(() => ++asyncAttempts),
+            (async () => {
+              throw new Error("play async boom")
+            }) as unknown as (n: number) => void,
+            { timeout: "5 seconds" }
+          ).pipe(Effect.flip)
+          assert.isTrue(Play.isPlayError(asyncFail))
+          assert.instanceOf(asyncFail.cause, TypeError)
+          assert.include(asyncFail.cause.message, "must not return a Promise")
+          assert.strictEqual(asyncAttempts, 1)
+
+          let innerPromiseAttempts = 0
+          const innerPromiseFail = yield* play.expect.poll(
+            Effect.sync(() => ++innerPromiseAttempts),
+            // @effect-diagnostics-next-line promiseInEffectSuccess:off intentionally testing runtime Promise rejection
+            (() => Effect.succeed(Promise.reject(new Error("play inner reject")))) as unknown as (
+              n: number
+            ) => Effect.Effect<void>,
+            { timeout: "5 seconds" }
+          ).pipe(Effect.flip)
+          assert.isTrue(Play.isPlayError(innerPromiseFail))
+          assert.instanceOf(innerPromiseFail.cause, TypeError)
+          assert.strictEqual(innerPromiseAttempts, 1)
+
+          yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)))
+          assert.deepStrictEqual(unhandled, [])
+        }).pipe(
+          Effect.scoped,
+          Page.withIsolated(),
+          Effect.provide(mock.layer),
+          Effect.ensuring(
+            Effect.sync(() => {
+              process.off("unhandledRejection", onUnhandled)
+            })
+          )
+        )
       }))
   })
 })

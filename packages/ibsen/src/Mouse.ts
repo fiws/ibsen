@@ -227,13 +227,16 @@ export const drag: {
   InternalStoryRecorder.withRecord(
     Effect.gen(function*() {
       const fromPoint = Locator.isLocator(from) ? yield* resolveDragPoint(from) : from
-      const toPoint = Locator.isLocator(to) ? yield* resolveDragPoint(to) : to
       const page = yield* Page.Page
       const m = InternalDrivers.getPageDriver(page).mouse
       yield* m.move(fromPoint.x, fromPoint.y)
       yield* Effect.acquireUseRelease(
         m.down({ button: options?.button }),
-        () => m.move(toPoint.x, toPoint.y, { steps: options?.steps }),
+        () =>
+          Effect.gen(function*() {
+            const toPoint = Locator.isLocator(to) ? yield* resolveDragPoint(to) : to
+            yield* m.move(toPoint.x, toPoint.y, { steps: options?.steps })
+          }),
         () => m.up({ button: options?.button }).pipe(Effect.ignore)
       )
     }),

@@ -1,8 +1,9 @@
 import {
   type Browser,
+  type BrowserClock,
+  BrowserContext,
   type BrowserError,
   type BrowserPool,
-  type Clock,
   type Dialog,
   type Frame,
   Intercept,
@@ -184,12 +185,12 @@ describe("ibsen/testing types", () => {
         play.network.mock(Intercept.route("**/me", () => Effect.map(ApiToken, (t) => Intercept.jsonUnsafe({ t }))))
       ).type.toBe<Effect.Effect<void, Play.PlayError, ApiToken>>()
 
-      // expect: raw vs schema, sync vs effectful check, returns MatchedRequest<Body> and propagates RDef
+      // expect: raw vs schema, sync vs effectful check, returns HeldRequest<Body> and propagates RDef
       expect(
         play.network.expect(RawReq, (req) => {
           expect(req.body).type.toBe<Option.Option<string>>()
         })
-      ).type.toBe<Effect.Effect<Network.MatchedRequest<Option.Option<string>>, Play.PlayError>>()
+      ).type.toBe<Effect.Effect<Network.HeldRequest<Option.Option<string>>, Play.PlayError>>()
 
       expect(
         play.network.expect(CtxReq, (req) => {
@@ -197,12 +198,12 @@ describe("ibsen/testing types", () => {
           return Effect.flatMap(CheckDep, (ok) => ok ? Effect.void : Effect.fail("check-err" as const))
         })
       ).type.toBe<
-        Effect.Effect<Network.MatchedRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
+        Effect.Effect<Network.HeldRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
       >()
 
-      // expectExact: single with options returns MatchedRequest<Body>, array multiset returns void (no RDef)
+      // expectExact: single with options returns HeldRequest<Body>, array multiset returns void (no RDef)
       expect(play.network.expectExact(CtxReq, { timeout: "1 second" })).type.toBe<
-        Effect.Effect<Network.MatchedRequest<{ readonly code: string }>, Play.PlayError, DecoderDep>
+        Effect.Effect<Network.HeldRequest<{ readonly code: string }>, Play.PlayError, DecoderDep>
       >()
       expect(play.network.expectExact([RawReq, CtxReq], { timeout: "1 second" })).type.toBe<
         Effect.Effect<void, Play.PlayError>
@@ -344,15 +345,26 @@ describe("ibsen/testing types", () => {
         )
       ).type.toBe<Effect.Effect<void, Play.PlayError, DecoderDep>>()
 
-      // onFailure eliminates Page.Page | Frame.Frame and keeps custom R
+      // onFailure eliminates Page.Page | Frame.Frame, keeps custom R, and exposes FailureContext snapshots
+      expect<Play.FailureContext["pendingRequests"]>().type.toBe<Play.PlayError["pendingRequests"]>()
+      expect<Play.FailureContext["pageErrors"]>().type.toBe<Play.PlayError["pageErrors"]>()
+      expect<Play.FailureContext["consoleErrors"]>().type.toBe<Play.PlayError["consoleErrors"]>()
       expect(
-        play.onFailure(() =>
-          Effect.gen(function*() {
+        play.onFailure((ctx) => {
+          expect(ctx).type.toBe<Play.FailureContext>()
+          expect(ctx.stepIndex).type.toBe<number>()
+          expect(ctx.stepLabel).type.toBe<string>()
+          expect(ctx.transcript).type.toBe<ReadonlyArray<Play.StepRecord>>()
+          expect(ctx.pendingRequests).type.toBe<ReadonlyArray<string>>()
+          expect(ctx.pageErrors).type.toBe<ReadonlyArray<string>>()
+          expect(ctx.consoleErrors).type.toBe<ReadonlyArray<string>>()
+          expect(ctx.error).type.toBe<unknown>()
+          return Effect.gen(function*() {
             yield* Page.title
             yield* Locator.count(btn)
             yield* ApiToken
           })
-        )
+        })
       ).type.toBe<Effect.Effect<void, never, ApiToken>>()
 
       // Clock sub-controller
@@ -360,7 +372,7 @@ describe("ibsen/testing types", () => {
       expect(play.clock.pause()).type.toBe<Effect.Effect<void, Play.PlayError>>()
       expect(play.clock.resume()).type.toBe<Effect.Effect<void, Play.PlayError>>()
       expect(play.clock.currentTimeMillis()).type.toBe<Effect.Effect<number, Play.PlayError>>()
-      expect(play.clock.state()).type.toBe<Effect.Effect<Clock.ClockState, Play.PlayError>>()
+      expect(play.clock.state()).type.toBe<Effect.Effect<BrowserClock.ClockState, Play.PlayError>>()
       expect(play.clock.isInstalled()).type.toBe<Effect.Effect<boolean, Play.PlayError>>()
 
       // Scoped child cursors preserve return value A, error union E | PlayError, and custom R
@@ -420,6 +432,7 @@ describe("ibsen/testing types", () => {
       expect(
         play.asPersona(sessions, "admin", (admin) =>
           Effect.gen(function*() {
+            yield* BrowserContext.BrowserContext
             yield* admin.expect.title("Admin")
             return yield* ApiToken
           }))

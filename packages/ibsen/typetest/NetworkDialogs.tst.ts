@@ -127,11 +127,11 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
           timeout: "1 second"
         })
       ).type.toBe<
-        Effect.Effect<Network.MatchedRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
+        Effect.Effect<Network.HeldRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
       >()
 
       expect(play.network.expect(RawReq, { timeout: "500 millis" })).type.toBe<
-        Effect.Effect<Network.MatchedRequest<Option.Option<string>>, Play.PlayError>
+        Effect.Effect<Network.HeldRequest<Option.Option<string>>, Play.PlayError>
       >()
 
       expect(
@@ -143,7 +143,7 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
           timeout: "1 second"
         })
       ).type.toBe<
-        Effect.Effect<Network.MatchedRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
+        Effect.Effect<Network.HeldRequest<{ readonly code: string }>, Play.PlayError, DecoderDep | CheckDep>
       >()
 
       // Callbacks reading Page.Page | Frame.Frame eliminate Page | Frame from R
@@ -153,7 +153,7 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
             yield* Page.title
             yield* Locator.count(Locator.css(".item"))
           }))
-      ).type.toBe<Effect.Effect<Network.MatchedRequest<Option.Option<string>>, Play.PlayError>>()
+      ).type.toBe<Effect.Effect<Network.HeldRequest<Option.Option<string>>, Play.PlayError>>()
 
       expect(
         play.network.mock(
@@ -171,8 +171,17 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
       expect(play.network.expectExact([RawReq, CtxReq], { timeout: "1 second" })).type.toBe<
         Effect.Effect<void, Play.PlayError>
       >()
+      expect(play.network.expectExact(RawReq, { includeKept: true })).type.toBe<
+        Effect.Effect<Network.HeldRequest<Option.Option<string>>, Play.PlayError>
+      >()
+      expect(play.network.expectExact([RawReq], { includeKept: false })).type.toBe<
+        Effect.Effect<void, Play.PlayError>
+      >()
+      expect(play.network.expectNone()).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      expect(play.network.expectNone({ includeKept: true })).type.toBe<Effect.Effect<void, Play.PlayError>>()
 
-      // Rejects passing check callback for array form and removed 3-arg (def, check, options) forms
+      // Rejects includeKept on expect, check callback for array form, and removed 3-arg forms
+      expect(play.network.expect).type.not.toBeCallableWith(RawReq, { includeKept: true })
       expect(play.network.expectExact).type.not.toBeCallableWith([RawReq], { check: () => {} })
       expect(play.network.expect).type.not.toBeCallableWith(RawReq, () => {}, { timeout: "1 second" })
       expect(play.network.expectExact).type.not.toBeCallableWith(RawReq, () => {}, { timeout: "1 second" })
@@ -277,6 +286,189 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
         () => Effect.succeed({ orderId: "1", status: "bad" })
       )
       expect(play.network.fulfillJson).type.not.toBeCallableWith(RawReq, Effect.succeed({ a: 1 }))
+    }
+    void check
+  })
+
+  it("types HeldRequest handles, covariance, guard, RDef omission, and response schema propagation", () => {
+    const RawReq = Network.define("RawReq", { url: "/api/raw" })
+    const TypedOrder = Network.define("TypedOrder", {
+      method: "POST",
+      url: "/api/orders",
+      body: OrderBody,
+      response: OrderResponse
+    })
+    const CtxEncoder = Network.define("CtxEncoder", {
+      method: "POST",
+      url: "/api/ctx-enc",
+      body: ContextualBody,
+      response: ContextualResponse
+    })
+
+    // Variance (covariant Body & REnc, contravariant Response) & assignability to MatchedRequest<Body>
+    expect<
+      Network.HeldRequest<{ readonly code: string }, { readonly tag: string }, EncoderDep>
+    >().type.toBeAssignableTo<Network.MatchedRequest<{ readonly code: string }>>()
+    expect<Network.HeldRequest<never, unknown, never>>().type.toBeAssignableTo<
+      Network.HeldRequest<unknown, { readonly a: number }, EncoderDep>
+    >()
+    expect<Network.HeldRequest<never, { readonly a: number; readonly b: string }, never>>().type.not.toBeAssignableTo<
+      Network.HeldRequest<never, { readonly a: number }, never>
+    >()
+    expect<
+      Network.RequestDef<never, never, { readonly a: number; readonly b: string }, never>
+    >().type.not.toBeAssignableTo<
+      Network.RequestDef<never, never, { readonly a: number }, never>
+    >()
+    expect<Network.RequestDef<never, never, { readonly a: number }, never>>().type.toBeAssignableTo<
+      Network.RequestDef<unknown, unknown, { readonly a: number; readonly b: string }, EncoderDep>
+    >()
+    expect<Network.MatchedRequest<{ readonly code: string }>>().type.not.toBeAssignableTo<
+      Network.HeldRequest<{ readonly code: string }>
+    >()
+
+    const u: unknown = null
+    if (Network.isHeldRequest(u)) {
+      expect(u).type.toBe<Network.HeldRequest<any, any, any>>()
+    }
+
+    const check = (
+      play: Play.Play,
+      rawHeld: Network.HeldRequest<Option.Option<string>>,
+      orderHeld: Network.HeldRequest<typeof OrderBody.Type, typeof OrderResponse.Type>,
+      ctxHeld: Network.HeldRequest<typeof ContextualBody.Type, typeof ContextualResponse.Type, EncoderDep>,
+      recorded: Network.MatchedRequest<typeof ContextualBody.Type>
+    ) => {
+      // expect & single-def expectExact preserve Response & REnc in HeldRequest without adding REnc to R
+      expect(play.network.expect(CtxEncoder)).type.toBe<
+        Effect.Effect<
+          Network.HeldRequest<typeof ContextualBody.Type, typeof ContextualResponse.Type, EncoderDep>,
+          Play.PlayError,
+          DecoderDep
+        >
+      >()
+      expect(play.network.expectExact(CtxEncoder)).type.toBe<
+        Effect.Effect<
+          Network.HeldRequest<typeof ContextualBody.Type, typeof ContextualResponse.Type, EncoderDep>,
+          Play.PlayError,
+          DecoderDep
+        >
+      >()
+
+      // resolve(held, ...) drops BOTH RDef (already decoded) and REnc
+      expect(play.network.resolve(ctxHeld, Intercept.empty({ status: 204 }))).type.toBe<
+        Effect.Effect<void, Play.PlayError>
+      >()
+      expect(
+        play.network.resolve(ctxHeld, (req) => {
+          expect(req.body.code).type.toBe<string>()
+          return Intercept.text(req.body.code)
+        })
+      ).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      expect(
+        play.network.resolve(ctxHeld, (req) =>
+          Effect.gen(function*() {
+            yield* Page.id
+            yield* Frame.id
+            const tok = yield* ApiToken
+            return Intercept.text(`${tok}:${req.body.code}`)
+          }))
+      ).type.toBe<Effect.Effect<void, Play.PlayError, ApiToken>>()
+
+      // fulfillJson(held, ...) drops RDef while keeping REnc, callback R, and response schema checks
+      expect(play.network.fulfillJson(ctxHeld, { tag: "ok" })).type.toBe<
+        Effect.Effect<void, Play.PlayError, EncoderDep>
+      >()
+      expect(
+        play.network.fulfillJson(ctxHeld, (req) => {
+          expect(req.body.code).type.toBe<string>()
+          return { tag: req.body.code }
+        })
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep>>()
+      expect(
+        play.network.fulfillJson(ctxHeld, (req) => Effect.map(ApiToken, (tok) => ({ tag: `${tok}:${req.body.code}` })))
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep | ApiToken>>()
+
+      const flag = true as boolean
+      expect(
+        play.network.fulfillJson(
+          ctxHeld,
+          (req) => flag ? { tag: req.body.code } : Effect.map(ApiToken, (tok) => ({ tag: tok }))
+        )
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep | ApiToken>>()
+      expect(
+        play.network.fulfillJson(ctxHeld, () => {
+          throw new Error("boom")
+        })
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep>>()
+
+      // keepPending accepts HeldRequest and mixed RequestDef + HeldRequest
+      expect(play.network.keepPending(ctxHeld)).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      expect(play.network.keepPending(TypedOrder, ctxHeld, RawReq)).type.toBe<Effect.Effect<void, Play.PlayError>>()
+
+      // Response options allowed on HeldRequest fulfillJson; { timeout } allowed on RequestDef
+      expect(
+        play.network.fulfillJson(ctxHeld, { tag: "ok" }, { status: 201, headers: { "x-id": "1" } })
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep>>()
+      expect(
+        play.network.fulfillJson(ctxHeld, (req) => ({ tag: req.body.code }), { status: 201 })
+      ).type.toBe<Effect.Effect<void, Play.PlayError, EncoderDep>>()
+      expect(
+        play.network.resolve(TypedOrder, Intercept.empty(), { timeout: "1 second" })
+      ).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      expect(
+        play.network.fulfillJson(
+          TypedOrder,
+          { orderId: "1", status: "created" },
+          { status: 201, timeout: "1 second" }
+        )
+      ).type.toBe<Effect.Effect<void, Play.PlayError>>()
+
+      // Union targets require intersection of response schemas; single def with union response schema stays a union
+      const DefA = Network.define("DefA", { url: "/a", response: Schema.Struct({ a: Schema.String }) })
+      const DefB = Network.define("DefB", { url: "/b", response: Schema.Struct({ b: Schema.Number }) })
+      const UnionRespDef = Network.define("UnionRespDef", {
+        url: "/u",
+        response: Schema.Union([Schema.Struct({ a: Schema.String }), Schema.Struct({ b: Schema.Number })])
+      })
+      const unionTarget = flag ? DefA : DefB
+      expect(play.network.fulfillJson(unionTarget, { a: "ok", b: 1 })).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(unionTarget, { a: "only-a" })
+      expect(play.network.fulfillJson(UnionRespDef, { a: "only-a" })).type.toBe<Effect.Effect<void, Play.PlayError>>()
+      const defOrHeld = flag ? CtxEncoder : ctxHeld
+      expect(play.network.fulfillJson(defOrHeld, { tag: "ok" })).type.toBe<
+        Effect.Effect<void, Play.PlayError, EncoderDep>
+      >()
+
+      // Rejections: { timeout } on HeldRequest, response mismatch, excess props, bare Effect, and plain MatchedRequest handles
+      expect(play.network.resolve).type.not.toBeCallableWith(ctxHeld, Intercept.empty(), { timeout: "1 second" })
+      expect(play.network.resolve).type.not.toBeCallableWith(ctxHeld, () => Intercept.empty(), { timeout: "1 second" })
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(ctxHeld, { tag: "ok" }, { timeout: "1 second" })
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(
+        ctxHeld,
+        { tag: "ok" },
+        { status: 200, timeout: "1 second" }
+      )
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(
+        ctxHeld,
+        () => ({ tag: "ok" }),
+        { timeout: "1 second" }
+      )
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(orderHeld, { orderId: "1", status: "bad" })
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(orderHeld, {
+        orderId: "1",
+        status: "created",
+        extra: 1
+      })
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(orderHeld, () => ({ orderId: "1", status: "bad" }))
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(
+        orderHeld,
+        () => Effect.succeed({ orderId: "1", status: "bad" })
+      )
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(rawHeld, Effect.succeed({ a: 1 }))
+      expect(play.network.resolve).type.not.toBeCallableWith(recorded, Intercept.empty())
+      expect(play.network.fulfillJson).type.not.toBeCallableWith(recorded, { tag: "ok" })
+      expect(play.network.keepPending).type.not.toBeCallableWith(recorded)
     }
     void check
   })
@@ -411,6 +603,35 @@ describe("ibsen/testing Network & Dialogs ergonomic types", () => {
       expect(play.dialogs.expect).type.not.toBeCallableWith({ match: { type: "modal" }, action: Dialogs.dismiss })
       expect(play.dialogs.expect).type.not.toBeCallableWith({ match: { type: "confirm" } })
       expect(play.dialogs.expect).type.not.toBeCallableWith({ type: "confirm" }, Dialogs.dismiss)
+
+      // Reject Promise-returning check callbacks at compile time
+      const Ping = Network.define("Ping", { url: "/api/ping" })
+      expect(play.network.expect).type.not.toBeCallableWith(Ping, async () => {})
+      expect(play.network.expect).type.not.toBeCallableWith(Ping, { check: async () => {} })
+      // @effect-diagnostics-next-line promiseInEffectSuccess:off intentionally testing type-level Promise rejection
+      expect(play.network.expect).type.not.toBeCallableWith(Ping, () => Effect.succeed(Promise.resolve()))
+      expect(play.network.expectExact).type.not.toBeCallableWith(Ping, async () => {})
+      expect(play.network.expectExact).type.not.toBeCallableWith(Ping, { check: async () => {} })
+      expect(play.network.expectRecorded).type.not.toBeCallableWith(Ping, async () => {})
+      expect(play.network.expectRecorded).type.not.toBeCallableWith(Ping, { check: async () => {} })
+      expect(play.dialogs.expect).type.not.toBeCallableWith({ action: Dialogs.dismiss, check: async () => {} })
+      expect(play.dialogs.expect).type.not.toBeCallableWith({
+        action: Dialogs.dismiss,
+        // @effect-diagnostics-next-line promiseInEffectSuccess:off intentionally testing type-level Promise rejection
+        check: () => Effect.succeed(Promise.resolve())
+      })
+      expect(play.dialogs.during).type.not.toBeCallableWith(trigger, {
+        action: Dialogs.dismiss,
+        check: async () => {}
+      })
+      expect(Dialogs.during).type.not.toBeCallableWith(trigger, {
+        action: Dialogs.dismiss,
+        check: async () => {}
+      })
+      expect(Dialogs.during).type.not.toBeCallableWith({
+        action: Dialogs.dismiss,
+        check: async () => {}
+      })
     }
     void checkPlay
   })

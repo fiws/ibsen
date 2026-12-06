@@ -140,8 +140,8 @@ export const install = (
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).install(options)),
     () =>
       options?.time !== undefined
-        ? `Clock.install(${InternalClock.formatTimeInput(options.time)})`
-        : "Clock.install()"
+        ? `BrowserClock.install(${InternalClock.formatTimeInput(options.time)})`
+        : "BrowserClock.install()"
   )
 
 /**
@@ -151,8 +151,8 @@ export const install = (
  *
  * **When to use**
  *
- * Use with `BrowserPool.withPageSetup(Clock.layer(...))` or
- * `Browser.withPageSetup(Clock.layer(...))` to install a deterministic clock on
+ * Use with `BrowserPool.withPageSetup(BrowserClock.layer(...))` or
+ * `Browser.withPageSetup(BrowserClock.layer(...))` to install a deterministic clock on
  * every checked-out page before navigation.
  *
  * @see {@link install} for the scoped `Effect` variant
@@ -174,14 +174,14 @@ export const layer = (
  * **Example** (Testing a delayed toast deterministically)
  *
  * ```ts
- * import { Clock, Locator, Page } from "ibsen"
+ * import { BrowserClock, Locator, Page } from "ibsen"
  * import { Effect } from "effect"
  *
  * const program = Effect.gen(function*() {
  *   yield* Page.goto("http://localhost:3000/dashboard")
- *   yield* Clock.adjust("5 minutes")
+ *   yield* BrowserClock.adjust("5 minutes")
  *   yield* Locator.waitFor(Locator.text("Session expired"))
- * }).pipe(Clock.withClock({ time: "2026-01-01T00:00:00Z" }))
+ * }).pipe(BrowserClock.withClock({ time: "2026-01-01T00:00:00Z" }))
  * ```
  *
  * @see {@link install} for the scoped `Effect` variant
@@ -241,7 +241,7 @@ export const adjust = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).adjust(duration)),
-    () => `Clock.adjust(${InternalClock.formatDurationLabel(duration)})`
+    () => `BrowserClock.adjust(${InternalClock.formatDurationLabel(duration)})`
   )
 
 /**
@@ -270,7 +270,7 @@ export const fastForward = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).fastForward(duration)),
-    () => `Clock.fastForward(${InternalClock.formatDurationLabel(duration)})`
+    () => `BrowserClock.fastForward(${InternalClock.formatDurationLabel(duration)})`
   )
 
 /**
@@ -296,7 +296,7 @@ export const setTime = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setTime(time)),
-    () => `Clock.setTime(${InternalClock.formatTimeInput(time)})`
+    () => `BrowserClock.setTime(${InternalClock.formatTimeInput(time)})`
   )
 
 /**
@@ -313,7 +313,7 @@ export const setTime = (
  */
 export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStoryRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).pause),
-  () => "Clock.pause"
+  () => "BrowserClock.pause"
 )
 
 /**
@@ -332,7 +332,7 @@ export const pauseAt = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).pauseAt(time)),
-    () => `Clock.pauseAt(${InternalClock.formatTimeInput(time)})`
+    () => `BrowserClock.pauseAt(${InternalClock.formatTimeInput(time)})`
   )
 
 /**
@@ -348,7 +348,7 @@ export const pauseAt = (
  */
 export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStoryRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).resume),
-  () => "Clock.resume"
+  () => "BrowserClock.resume"
 )
 
 /**
@@ -379,7 +379,7 @@ export const setSystemTime = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setSystemTime(time)),
-    () => `Clock.setSystemTime(${InternalClock.formatTimeInput(time)})`
+    () => `BrowserClock.setSystemTime(${InternalClock.formatTimeInput(time)})`
   )
 
 /**
@@ -404,7 +404,7 @@ export const setFixedTime = (
 ): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).setFixedTime(time)),
-    () => `Clock.setFixedTime(${InternalClock.formatTimeInput(time)})`
+    () => `BrowserClock.setFixedTime(${InternalClock.formatTimeInput(time)})`
   )
 
 /**

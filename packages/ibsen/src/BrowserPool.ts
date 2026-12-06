@@ -212,6 +212,11 @@ export const withPage: {
   ): <A, E, R>(
     effect: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, Page.Page | Frame.Frame>>
+  (
+    options?: BrowserContext.ContextOptions | undefined
+  ): <A, E, R>(
+    effect: Effect.Effect<A, E, R>
+  ) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, Page.Page | Frame.Frame>>
   <A, E, R>(
     effect: Effect.Effect<A, E, R>,
     url: string,
@@ -226,11 +231,6 @@ export const withPage: {
     effect: Effect.Effect<A, E, R>,
     options?: BrowserContext.ContextOptions | undefined
   ): Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, Page.Page | Frame.Frame>>
-  (
-    options?: BrowserContext.ContextOptions | undefined
-  ): <A, E, R>(
-    effect: Effect.Effect<A, E, R>
-  ) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, Page.Page | Frame.Frame>>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R>(
@@ -264,15 +264,15 @@ export const withPage: {
  * @since 4.1.6
  */
 export const withContext: {
-  <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    options?: BrowserContext.ContextOptions | undefined
-  ): Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, BrowserContext.BrowserContext>>
   (
     options?: BrowserContext.ContextOptions | undefined
   ): <A, E, R>(
     effect: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, BrowserContext.BrowserContext>>
+  <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    options?: BrowserContext.ContextOptions | undefined
+  ): Effect.Effect<A, E | BrowserError.BrowserError, BrowserPool | Exclude<R, BrowserContext.BrowserContext>>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R>(

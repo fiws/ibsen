@@ -54,7 +54,7 @@ export const getRemovedHeaders = (action: unknown): ReadonlyArray<string> =>
     : []
 
 /** @internal */
-export const markRemovedHeaders = <A extends Intercept.RequestOverrides>(
+export const markRemovedHeaders = <A extends object>(
   action: A,
   names: ReadonlyArray<string>
 ): A =>
@@ -135,123 +135,102 @@ interface CompiledMatcherParts extends CompiledMatcher {
 
 const escapeRegex = (ch: string): string => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-const findBraceExpansion = (
-  pattern: string,
-  openIndex: number,
-  glob: boolean
-): { readonly end: number; readonly alternatives: ReadonlyArray<string> } | undefined => {
-  const alternatives: Array<string> = []
-  let current = ""
-  let i = openIndex + 1
-  while (i < pattern.length) {
-    const ch = pattern[i]
-    if (ch === "\\" && i + 1 < pattern.length) {
-      current += escapeRegex(pattern[i + 1])
-      i += 2
-    } else if (ch === ",") {
-      alternatives.push(current)
-      current = ""
-      i += 1
-    } else if (ch === "}") {
-      alternatives.push(current)
-      return alternatives.length >= 2 ? { end: i, alternatives } : undefined
-    } else if (ch === "*") {
-      if (glob && pattern[i + 1] === "*") {
-        if (pattern[i + 2] === "/") {
-          current += "(?:.*/)?"
-          i += 3
-        } else {
-          current += ".*"
-          i += 2
-        }
-      } else {
-        current += glob ? "[^/]*" : ".*"
-        i += 1
-      }
-    } else if (ch === "?") {
-      current += "."
-      i += 1
-    } else if (ch === "{") {
-      const nested = findBraceExpansion(pattern, i, glob)
-      if (nested !== undefined) {
-        current += `(?:${nested.alternatives.join("|")})`
-        i = nested.end + 1
-      } else {
-        current += "\\{"
-        i += 1
-      }
-    } else {
-      current += escapeRegex(ch)
-      i += 1
-    }
-  }
-  return undefined
+const ANY_DIR = "(?:.*/)?"
+const ANY_SLASH = ".*/"
+
+interface BraceFrame {
+  readonly alternatives: Array<string>
+  current: string
+  lastToken: "other" | "any" | "anySlash" | "anyDir"
 }
 
-const patternToRegExp = (pattern: string, glob: boolean): RegExp => {
-  let regex = "^"
+const appendAny = (frame: BraceFrame): void => {
+  if (frame.lastToken === "anyDir") {
+    frame.current = `${frame.current.slice(0, -ANY_DIR.length)}.*`
+  } else if (frame.lastToken === "anySlash") {
+    frame.current = `${frame.current.slice(0, -ANY_SLASH.length)}[^/\\n]*/.*`
+  } else {
+    frame.current += ".*"
+  }
+  frame.lastToken = "any"
+}
+
+const compileUrlPattern = (pattern: string): { readonly re: RegExp; readonly canPushDown: boolean } => {
+  const glob = pattern.includes("**")
+  const stack: Array<BraceFrame> = [{ alternatives: [], current: "", lastToken: "other" }]
+  let hasBrace = false
   let i = 0
   while (i < pattern.length) {
+    const frame = stack[stack.length - 1]
     const ch = pattern[i]
     if (ch === "\\" && i + 1 < pattern.length) {
-      regex += escapeRegex(pattern[i + 1])
+      frame.current += escapeRegex(pattern[i + 1])
+      frame.lastToken = "other"
       i += 2
     } else if (ch === "*") {
-      if (glob && pattern[i + 1] === "*") {
-        if (pattern[i + 2] === "/") {
-          regex += "(?:.*/)?"
-          i += 3
-        } else {
-          regex += ".*"
-          i += 2
+      const start = i
+      while (pattern[i] === "*") i += 1
+      const starCount = i - start
+      if (glob && starCount === 2 && pattern[i] === "/") {
+        if (frame.lastToken === "other") {
+          frame.current += ANY_DIR
+          frame.lastToken = "anyDir"
         }
-      } else {
-        regex += glob ? "[^/]*" : ".*"
         i += 1
+      } else if (!glob || starCount >= 2) {
+        appendAny(frame)
+      } else {
+        frame.current += "[^/]*"
+        frame.lastToken = "other"
       }
+    } else if (ch === "/") {
+      frame.current += "/"
+      frame.lastToken = frame.lastToken === "any" ? "anySlash" : "other"
+      i += 1
     } else if (ch === "?") {
-      regex += "."
+      frame.current += "."
+      frame.lastToken = "other"
       i += 1
     } else if (ch === "{") {
-      const expansion = findBraceExpansion(pattern, i, glob)
-      if (expansion !== undefined) {
-        regex += `(?:${expansion.alternatives.join("|")})`
-        i = expansion.end + 1
+      stack.push({ alternatives: [], current: "", lastToken: "other" })
+      i += 1
+    } else if (ch === "," && stack.length > 1) {
+      frame.alternatives.push(frame.current)
+      frame.current = ""
+      frame.lastToken = "other"
+      i += 1
+    } else if (ch === "}" && stack.length > 1) {
+      stack.pop()
+      frame.alternatives.push(frame.current)
+      const parent = stack[stack.length - 1]
+      if (frame.alternatives.length >= 2) {
+        hasBrace = true
+        parent.current += `(?:${frame.alternatives.join("|")})`
       } else {
-        regex += "\\{"
-        i += 1
+        parent.current += `\\{${frame.alternatives[0]}\\}`
       }
+      parent.lastToken = "other"
+      i += 1
     } else {
-      regex += escapeRegex(ch)
+      frame.current += escapeRegex(ch)
+      frame.lastToken = "other"
       i += 1
     }
   }
-  regex += "$"
-  return new RegExp(regex)
-}
-
-const hasBraceExpansion = (pattern: string): boolean => {
-  let i = 0
-  while (i < pattern.length) {
-    const ch = pattern[i]
-    if (ch === "\\" && i + 1 < pattern.length) {
-      i += 2
-    } else if (ch === "{") {
-      if (findBraceExpansion(pattern, i, false) !== undefined) return true
-      i += 1
-    } else {
-      i += 1
-    }
+  while (stack.length > 1) {
+    const frame = stack.pop()!
+    frame.alternatives.push(frame.current)
+    stack[stack.length - 1].current += `\\{${frame.alternatives.join(",")}`
   }
-  return false
+  return {
+    re: new RegExp(`^${stack[0].current}$`),
+    canPushDown: !hasBrace && !glob
+  }
 }
-
-const compileUrlPattern = (pattern: string): RegExp => patternToRegExp(pattern, pattern.includes("**"))
 
 const compileMatcherParts = (matcher: Intercept.Matcher): CompiledMatcherParts => {
   if (typeof matcher === "string") {
-    const canPushDown = !hasBraceExpansion(matcher) && !matcher.includes("**")
-    const re = compileUrlPattern(matcher)
+    const { canPushDown, re } = compileUrlPattern(matcher)
     const unstagedMatches = (request: Intercept.InterceptedRequest): boolean => re.test(request.url)
     return {
       pattern: canPushDown ? { urlPattern: matcher } : {},
@@ -291,9 +270,9 @@ const compileMatcherParts = (matcher: Intercept.Matcher): CompiledMatcherParts =
 
   const stage = matcher.stage ?? "request"
   const rawUrlPattern = matcher.urlPattern
-  const urlCanPushDown = rawUrlPattern === undefined ||
-    (!hasBraceExpansion(rawUrlPattern) && !rawUrlPattern.includes("**"))
-  const urlRe = rawUrlPattern === undefined ? undefined : compileUrlPattern(rawUrlPattern)
+  const compiledUrl = rawUrlPattern === undefined ? undefined : compileUrlPattern(rawUrlPattern)
+  const urlCanPushDown = compiledUrl === undefined || compiledUrl.canPushDown
+  const urlRe = compiledUrl?.re
 
   const resourceTypes: ReadonlyArray<Intercept.ResourceType> | undefined = matcher.resourceType === undefined
     ? undefined
@@ -337,6 +316,7 @@ export interface InterceptorEntry {
 export interface PausedRequest {
   readonly request: Intercept.InterceptedRequest
   readonly responseStatusCode?: number | undefined
+  readonly responseHeaderEntries?: ReadonlyArray<InternalEncoding.HeaderEntry> | undefined
 }
 
 /** @internal */
@@ -369,8 +349,10 @@ export interface InterceptDriver {
     response: {
       readonly status: number
       readonly statusText?: string | undefined
-      readonly headers: Headers.Headers
+      readonly headers: ReadonlyArray<InternalEncoding.HeaderEntry>
       readonly bodyBase64?: string | undefined
+      readonly stage: Intercept.RequestStage
+      readonly responseStatusCode?: number | undefined
     }
   ) => Effect.Effect<void>
   readonly failRequest: (
@@ -443,24 +425,23 @@ const mergeOverrides = (
   const baseReplaces = hasReplaceHeaders(base)
   const baseRemoved = getRemovedHeaders(base)
   const nextRemoved = getRemovedHeaders(next)
-  const nextHeaders = next.headers !== undefined ? InternalEncoding.headersFromInput(next.headers) : undefined
-  let headers: Headers.Headers | undefined = nextHeaders !== undefined
+  const nextHeaders = next.headers !== undefined ? InternalEncoding.headerEntriesFromInput(next.headers) : undefined
+  let headers: Array<InternalEncoding.HeaderEntry> | undefined = nextHeaders !== undefined
     ? nextReplaces || base.headers === undefined
       ? nextHeaders
-      : Headers.merge(InternalEncoding.headersFromInput(base.headers), nextHeaders)
+      : InternalEncoding.mergeHeaderEntries(InternalEncoding.headerEntriesFromInput(base.headers), nextHeaders)
     : nextReplaces
     ? undefined
     : base.headers !== undefined
-    ? InternalEncoding.headersFromInput(base.headers)
+    ? InternalEncoding.headerEntriesFromInput(base.headers)
     : undefined
   if (headers !== undefined && nextRemoved.length > 0) {
-    for (const name of nextRemoved) {
-      headers = Headers.remove(headers, name)
-    }
+    const removedNow = new Set(nextRemoved)
+    headers = headers.filter(([name]) => !removedNow.has(name))
   }
   const removedSet = new Set<string>(nextReplaces ? [] : baseRemoved)
   if (nextHeaders !== undefined) {
-    for (const key of Object.keys(nextHeaders)) {
+    for (const [key] of nextHeaders) {
       removedSet.delete(key)
     }
   }
@@ -484,41 +465,48 @@ const mergeOverrides = (
 
 const resolveEffectiveHeaders = (
   request: Intercept.InterceptedRequest,
-  overrides: Intercept.RequestOverrides
-): Headers.Headers | undefined => {
+  overrides: Intercept.RequestOverrides,
+  responseHeaderEntries?: ReadonlyArray<InternalEncoding.HeaderEntry> | undefined
+): ReadonlyArray<InternalEncoding.HeaderEntry> | undefined => {
   const replaceHeaders = hasReplaceHeaders(overrides)
   const removed = getRemovedHeaders(overrides)
   if (overrides.headers === undefined && removed.length === 0) {
     return undefined
   }
-  const baseHeaders = replaceHeaders
-    ? Headers.empty
+  const baseHeaders: ReadonlyArray<InternalEncoding.HeaderEntry> = replaceHeaders
+    ? []
     : request.stage === "response"
-    ? Option.getOrElse(request.responseHeaders, () => Headers.empty)
-    : request.headers
+    ? responseHeaderEntries ??
+      (Option.isSome(request.responseHeaders)
+        ? InternalEncoding.headerEntriesFromInput(request.responseHeaders.value)
+        : [])
+    : InternalEncoding.headerEntriesFromInput(request.headers)
   let resolved = overrides.headers !== undefined
-    ? Headers.merge(baseHeaders, InternalEncoding.headersFromInput(overrides.headers))
+    ? InternalEncoding.mergeHeaderEntries(baseHeaders, InternalEncoding.headerEntriesFromInput(overrides.headers))
     : baseHeaders
-  for (const name of removed) {
-    resolved = Headers.remove(resolved, name)
+  if (removed.length > 0) {
+    const removedSet = new Set(removed)
+    resolved = resolved.filter(([name]) => !removedSet.has(name))
   }
   return resolved
 }
 
 const resolveContinueOverrides = (
   request: Intercept.InterceptedRequest,
-  overrides: Intercept.RequestOverrides
+  overrides: Intercept.RequestOverrides,
+  responseHeaderEntries?: ReadonlyArray<InternalEncoding.HeaderEntry> | undefined
 ): Intercept.RequestOverrides => {
-  const effectiveHeaders = resolveEffectiveHeaders(request, overrides)
+  const effectiveHeaders = resolveEffectiveHeaders(request, overrides, responseHeaderEntries)
   if (effectiveHeaders === undefined) return overrides
   return { ...overrides, headers: effectiveHeaders }
 }
 
 const applyOverridesToRequest = (
   request: Intercept.InterceptedRequest,
-  overrides: Intercept.RequestOverrides
+  overrides: Intercept.RequestOverrides,
+  responseHeaderEntries?: ReadonlyArray<InternalEncoding.HeaderEntry> | undefined
 ): Intercept.InterceptedRequest => {
-  const effectiveHeaders = resolveEffectiveHeaders(request, overrides)
+  const effectiveHeaders = resolveEffectiveHeaders(request, overrides, responseHeaderEntries)
   if (
     overrides.url === undefined &&
     overrides.method === undefined &&
@@ -527,12 +515,13 @@ const applyOverridesToRequest = (
   ) {
     return request
   }
+  const normalizedHeaders = effectiveHeaders !== undefined ? Headers.fromInput(effectiveHeaders) : undefined
   return {
     ...request,
     url: overrides.url ?? request.url,
     method: overrides.method ?? request.method,
-    headers: request.stage === "request" && effectiveHeaders !== undefined
-      ? effectiveHeaders
+    headers: request.stage === "request" && normalizedHeaders !== undefined
+      ? normalizedHeaders
       : request.headers,
     postData: overrides.postData !== undefined
       ? Option.some(
@@ -541,8 +530,8 @@ const applyOverridesToRequest = (
           : InternalEncoding.decodeUtf8(overrides.postData)
       )
       : request.postData,
-    responseHeaders: request.stage === "response" && effectiveHeaders !== undefined
-      ? Option.some(effectiveHeaders)
+    responseHeaders: request.stage === "response" && normalizedHeaders !== undefined
+      ? Option.some(normalizedHeaders)
       : request.responseHeaders
   }
 }
@@ -620,12 +609,14 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
   let externalEntries: ReadonlyArray<InterceptorEntry> = options.initialExternal ?? []
   let enabled = false
   let listenerScope: Scope.Closeable | undefined = undefined
-  const inFlight = new Map<Intercept.RequestId, {
+  interface InFlightEntry {
+    readonly requestId: Intercept.RequestId
     readonly stage: Intercept.RequestStage
     readonly responseStatusCode?: number | undefined
     settledBy: "handler" | "release" | undefined
     readonly done: Deferred.Deferred<void>
-  }>()
+  }
+  const inFlight = new Set<InFlightEntry>()
 
   const allEntries = (): ReadonlyArray<InterceptorEntry> => [...externalEntries, ...localEntries]
 
@@ -645,20 +636,23 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
       : driver.continueRequest(requestId, overrides)
 
   const handlePaused = Effect.fnUntraced(function*(paused: PausedRequest) {
-    const { request, responseStatusCode } = paused
+    const { request, responseHeaderEntries, responseStatusCode } = paused
     const { requestId, stage } = request
     const done = yield* Deferred.make<void>()
-    const info: {
-      readonly stage: Intercept.RequestStage
-      readonly responseStatusCode?: number | undefined
-      settledBy: "handler" | "release" | undefined
-      readonly done: Deferred.Deferred<void>
-    } = { stage, responseStatusCode, settledBy: undefined, done }
-    inFlight.set(requestId, info)
+    const info: InFlightEntry = { requestId, stage, responseStatusCode, settledBy: undefined, done }
+    inFlight.add(info)
 
     const entries = evaluationEntries()
     let overrides: Intercept.RequestOverrides = {}
     let currentRequest = request
+
+    const continueWith = (next: Intercept.RequestOverrides): Effect.Effect<void> =>
+      continuePaused(
+        requestId,
+        stage,
+        resolveContinueOverrides(request, next, responseHeaderEntries),
+        responseStatusCode
+      )
 
     const settle = (effect: Effect.Effect<void>): Effect.Effect<void> =>
       Effect.suspend(() => {
@@ -676,7 +670,7 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
         const action = yield* entry.handler(currentRequest)
         if (action._tag === "Fallback") {
           overrides = mergeOverrides(overrides, action)
-          currentRequest = applyOverridesToRequest(request, overrides)
+          currentRequest = applyOverridesToRequest(request, overrides, responseHeaderEntries)
           continue
         }
 
@@ -695,33 +689,37 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
             return
           }
           const encoded = encodedExit.value
-          let headers = action.headers !== undefined
-            ? InternalEncoding.headersFromInput(action.headers)
-            : Headers.empty
-          if (encoded.contentType !== undefined && !Predicate.hasProperty(headers, "content-type")) {
-            headers = Headers.set(headers, "content-type", encoded.contentType)
+          const headers = action.headers !== undefined
+            ? InternalEncoding.headerEntriesFromInput(action.headers)
+            : []
+          const removedHeaders = getRemovedHeaders(action)
+          if (
+            encoded.contentType !== undefined &&
+            !removedHeaders.includes("content-type") &&
+            !headers.some(([name]) => name === "content-type")
+          ) {
+            headers.push(["content-type", encoded.contentType])
           }
           yield* settle(
             driver.fulfillRequest(requestId, {
               status: action.status,
               statusText: action.statusText,
               headers,
-              bodyBase64: encoded.base64
+              bodyBase64: encoded.base64,
+              stage,
+              responseStatusCode
             })
           )
           return
         }
 
         if (action._tag === "Proceed") {
-          const finalOverrides = mergeOverrides(overrides, action)
-          yield* settle(
-            continuePaused(requestId, stage, resolveContinueOverrides(request, finalOverrides), responseStatusCode)
-          )
+          yield* settle(continueWith(mergeOverrides(overrides, action)))
           return
         }
       }
 
-      yield* settle(continuePaused(requestId, stage, resolveContinueOverrides(request, overrides), responseStatusCode))
+      yield* settle(continueWith(overrides))
     }).pipe(
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
@@ -729,10 +727,10 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
           : Effect.logDebug("Intercept handler failed; continuing paused request", cause)
       ),
       Effect.ensuring(
-        settle(continuePaused(requestId, stage, resolveContinueOverrides(request, overrides), responseStatusCode)).pipe(
+        settle(continueWith(overrides)).pipe(
           Effect.ensuring(
             Effect.suspend(() => {
-              inFlight.delete(requestId)
+              inFlight.delete(info)
               return Deferred.succeed(done, undefined).pipe(Effect.asVoid)
             })
           )
@@ -743,8 +741,8 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
 
   const releaseAllInFlight = Effect.suspend(() =>
     Effect.forEach(
-      Array.from(inFlight.entries()),
-      ([requestId, info]) => {
+      Array.from(inFlight),
+      (info) => {
         if (info.settledBy === "handler") {
           return Deferred.await(info.done)
         }
@@ -752,9 +750,9 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
           return Effect.void
         }
         info.settledBy = "release"
-        return continuePaused(requestId, info.stage, {}, info.responseStatusCode).pipe(
+        return continuePaused(info.requestId, info.stage, {}, info.responseStatusCode).pipe(
           Effect.ensuring(Effect.sync(() => {
-            inFlight.delete(requestId)
+            inFlight.delete(info)
           }))
         )
       },
@@ -769,15 +767,25 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
     return Scope.close(current, Exit.void)
   })
 
+  const disableAndDrain: Effect.Effect<void> = Effect.gen(function*() {
+    if (!enabled && listenerScope === undefined && inFlight.size === 0) return
+    yield* releaseAllInFlight
+    if (enabled) {
+      enabled = false
+      yield* driver.disable
+    }
+    yield* Effect.yieldNow
+    while (inFlight.size > 0) {
+      yield* releaseAllInFlight
+      yield* Effect.yieldNow
+    }
+    yield* stopListener
+  })
+
   const reconcileLocked = Effect.fnUntraced(function*(): Effect.fn.Return<void, BrowserError.BrowserError> {
     const entries = allEntries()
     if (entries.length === 0) {
-      if (enabled) {
-        enabled = false
-        yield* releaseAllInFlight
-        yield* driver.disable
-      }
-      yield* stopListener
+      yield* disableAndDrain
       return
     }
 
@@ -789,7 +797,7 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
       )
       yield* Stream.runForEach(
         stream,
-        (paused) => Effect.forkIn(handlePaused(paused), childScope).pipe(Effect.asVoid)
+        (paused) => Effect.forkIn(handlePaused(paused), childScope, { startImmediately: true }).pipe(Effect.asVoid)
       ).pipe(
         Effect.ignore,
         Effect.forkIn(childScope)
@@ -801,7 +809,7 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
         )
         yield* Stream.runForEach(
           extraStream,
-          (paused) => Effect.forkIn(handlePaused(paused), childScope).pipe(Effect.asVoid)
+          (paused) => Effect.forkIn(handlePaused(paused), childScope, { startImmediately: true }).pipe(Effect.asVoid)
         ).pipe(
           Effect.ignore,
           Effect.forkIn(childScope)
@@ -818,12 +826,7 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
     Effect.gen(function*() {
       localEntries.length = 0
       externalEntries = []
-      yield* releaseAllInFlight
-      if (enabled) {
-        enabled = false
-        yield* driver.disable
-      }
-      yield* stopListener
+      yield* disableAndDrain
     })
   )
 

@@ -126,11 +126,11 @@ export const makePlayExpect = (
     return wrapAssertion(Expect.all(...(unwrapped as any)), site)
   }
 
-  const poll = <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    check: (value: A) => boolean | void,
+  const poll = (
+    effect: Effect.Effect<any, any, any>,
+    check: (value: any) => any,
     options?: (Expect.ExpectOptions & { readonly label?: string | undefined }) | undefined
-  ): Effect.Effect<void, Play.PlayError, Exclude<R, Page.Page | Frame.Frame>> => {
+  ): Effect.Effect<void, Play.PlayError, any> => {
     const site = Runtime.callSite(poll)
     return wrapAssertion(Expect.poll(effect, check, options), site)
   }

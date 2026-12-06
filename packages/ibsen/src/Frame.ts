@@ -371,7 +371,8 @@ export const evaluate: {
 export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   fn: (...args: Types.NoInfer<Args>) => R | Promise<R>,
   ...args: Args
-): Effect.Effect<NonNullable<Awaited<R>>, BrowserError.BrowserError, Frame> =>
+  // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
+): Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError, Frame> =>
   InternalStoryRecorder.withRecord(
     Effect.flatMap(Frame, (frame) => InternalDrivers.getFrameDriver(frame).waitForFunction(fn, ...args)),
     () => "Frame.waitForFunction"

@@ -242,7 +242,7 @@ export interface ContextOptions {
     readonly server: string
     readonly bypass?: ReadonlyArray<string> | undefined
   } | undefined
-  readonly ignoreHTTPSErrors?: boolean | undefined
+  readonly ignoreHttpsErrors?: boolean | undefined
   readonly geolocation?: {
     readonly latitude: number
     readonly longitude: number
@@ -373,15 +373,15 @@ export const layerDefault: Layer.Layer<BrowserContext, never, Browser.Browser> =
  * @since 4.1.6
  */
 export const withNew: {
-  <A, E, R>(
-    effect: Effect.Effect<A, E, R>,
-    options?: ContextOptions | undefined
-  ): Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, BrowserContext>>
   (
     options?: ContextOptions | undefined
   ): <A, E, R>(
     effect: Effect.Effect<A, E, R>
   ) => Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, BrowserContext>>
+  <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    options?: ContextOptions | undefined
+  ): Effect.Effect<A, E | BrowserError.BrowserError, Browser.Browser | Exclude<R, BrowserContext>>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R>(
@@ -467,15 +467,15 @@ export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
  * @since 4.1.6
  */
 export const withInitScript: {
+  <Args extends ReadonlyArray<unknown>>(
+    fn: (...args: Types.NoInfer<Args>) => void,
+    ...args: Args
+  ): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserContext | R>
   <A, E, R, Args extends ReadonlyArray<unknown>>(
     effect: Effect.Effect<A, E, R>,
     fn: (...args: Types.NoInfer<Args>) => void,
     ...args: Args
   ): Effect.Effect<A, E | BrowserError.BrowserError, BrowserContext | R>
-  <Args extends ReadonlyArray<unknown>>(
-    fn: (...args: Types.NoInfer<Args>) => void,
-    ...args: Args
-  ): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E | BrowserError.BrowserError, BrowserContext | R>
 } = Function.dual(
   (args) => Effect.isEffect(args[0]),
   <A, E, R, Args extends ReadonlyArray<unknown>>(

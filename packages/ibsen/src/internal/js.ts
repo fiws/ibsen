@@ -155,8 +155,7 @@ const matchesUrl = (matcher: string | RegExp | ((url: URL) => boolean), urlStr: 
   }
 }
 
-/** @internal */
-export const cookieMatchesUrl = (cookie: BrowserContext.Cookie, url: URL): boolean => {
+const cookieMatchesUrl = (cookie: BrowserContext.Cookie, url: URL): boolean => {
   const host = url.hostname.toLowerCase()
   const domain = cookie.domain.toLowerCase()
   const domainMatch = domain.startsWith(".")
@@ -262,7 +261,7 @@ const WAIT_FUNCTION_SLICE_MS = 1000
  * used by both locator auto-waiting (`internal/locator.ts`) and
  * `waitForFunction` (`makeWaitForFunction`).
  *
- * Uses unpatched native timers stored by `Clock` when installed so paused
+ * Uses unpatched native timers stored by `BrowserClock` when installed so paused
  * browser clocks never deadlock automation waits.
  *
  * @internal
@@ -364,7 +363,8 @@ export const makeWaitForFunction = (options: {
 <Args extends ReadonlyArray<unknown>, R>(
   fn: (...args: Args) => R | Promise<R>,
   ...args: Args
-): Effect.Effect<NonNullable<Awaited<R>>, BrowserError.BrowserError> => {
+  // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
+): Effect.Effect<NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>, BrowserError.BrowserError> => {
   const functionDeclaration = wrapWaitForFunctionDeclaration(fn)
   return pollOption(
     options.ensureOpen.pipe(
@@ -374,7 +374,40 @@ export const makeWaitForFunction = (options: {
           ? Effect.succeed(undefined as Awaited<R>)
           : Effect.fail(error)
       ),
-      Effect.map((result) => result ? Option.some(result as NonNullable<Awaited<R>>) : Option.none())
+      Effect.map((result) =>
+        // oxlint-disable-next-line effect/no-bigint-literals -- type-level literal only
+        result ? Option.some(result as NonNullable<Exclude<Awaited<R>, false | 0 | 0n | "">>) : Option.none()
+      )
     )
   ).pipe(InternalErrors.withDefaultTimeout("waitForFunction", undefined, options.defaultTimeout))
 }
+
+/** @internal */
+export const filterCookiesByUrls = (
+  cookies: ReadonlyArray<BrowserContext.Cookie>,
+  urls?: ReadonlyArray<string> | undefined
+): ReadonlyArray<BrowserContext.Cookie> => {
+  if (urls === undefined || urls.length === 0) return cookies
+  const parsedUrls: Array<URL> = []
+  for (const u of urls) {
+    try {
+      parsedUrls.push(new URL(u))
+    } catch {
+      // ignore invalid filter URL
+    }
+  }
+  return cookies.filter((cookie) => parsedUrls.some((u) => cookieMatchesUrl(cookie, u)))
+}
+
+/** @internal */
+export const matchesCookieFilter = (
+  cookie: { readonly name: string; readonly domain: string; readonly path: string },
+  filter: {
+    readonly name?: string | RegExp | undefined
+    readonly domain?: string | RegExp | undefined
+    readonly path?: string | RegExp | undefined
+  }
+): boolean =>
+  matchesStringOrRegExp(filter.name, cookie.name) &&
+  matchesStringOrRegExp(filter.domain, cookie.domain) &&
+  matchesStringOrRegExp(filter.path, cookie.path)

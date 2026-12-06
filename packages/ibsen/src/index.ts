@@ -15,6 +15,12 @@ export * as Browser from "./Browser.ts"
  * @stability experimental
  * @since 4.1.6
  */
+export * as BrowserClock from "./BrowserClock.ts"
+
+/**
+ * @stability experimental
+ * @since 4.1.6
+ */
 export * as BrowserContext from "./BrowserContext.ts"
 
 /**
@@ -34,12 +40,6 @@ export * as BrowserPool from "./BrowserPool.ts"
  * @since 4.1.6
  */
 export * as Chromium from "./Chromium.ts"
-
-/**
- * @stability experimental
- * @since 4.1.6
- */
-export * as Clock from "./Clock.ts"
 
 /**
  * @stability experimental
@@ -100,3 +100,9 @@ export * as Mouse from "./Mouse.ts"
  * @since 4.1.6
  */
 export * as Page from "./Page.ts"
+
+/**
+ * @stability experimental
+ * @since 4.1.6
+ */
+export * as TinyBrowser from "./TinyBrowser.ts"

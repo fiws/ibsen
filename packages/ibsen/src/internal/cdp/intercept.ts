@@ -1,6 +1,7 @@
 import * as Fetch from "@ibsen/cdp-protocol/Fetch"
 import type * as Network from "@ibsen/cdp-protocol/Network"
 import type * as CdpClient from "@ibsen/cdp/CdpClient"
+import type * as CdpError from "@ibsen/cdp/CdpError"
 import * as Effect from "effect/Effect"
 import * as Base64 from "effect/encoding/Base64"
 import * as Headers from "effect/http/Headers"
@@ -83,14 +84,34 @@ export const resourceTypeFromCdp = (type: string | undefined): Intercept.Resourc
     ? RESOURCE_TYPE_FROM_CDP[type as Network.ResourceType]
     : "other"
 
-const headersFromEntries = (entries: ReadonlyArray<Fetch.HeaderEntry>): Headers.Headers =>
-  Headers.fromInput(entries.map((entry) => [entry.name, entry.value] as const))
+const entriesToCdp = (entries: ReadonlyArray<InternalEncoding.HeaderEntry>): ReadonlyArray<Fetch.HeaderEntry> =>
+  entries.map(([name, value]) => ({ name, value }))
 
-const headersToEntries = (input: Page.HeadersInput | undefined): ReadonlyArray<Fetch.HeaderEntry> | undefined => {
-  if (input === undefined) return undefined
-  const headers = InternalEncoding.headersFromInput(input)
-  return Object.entries(headers).map(([name, value]) => ({ name, value }))
-}
+const headersToEntries = (input: Page.HeadersInput | undefined): ReadonlyArray<Fetch.HeaderEntry> | undefined =>
+  input === undefined ? undefined : entriesToCdp(InternalEncoding.headerEntriesFromInput(input))
+
+const bareContinue = (
+  session: CdpClient.CdpSession,
+  requestId: Intercept.RequestId,
+  responseStatusCode?: number | undefined
+): Effect.Effect<void> =>
+  (responseStatusCode !== undefined
+    ? session.send(Fetch.continueResponse, { requestId })
+    : session.send(Fetch.continueRequest, { requestId })).pipe(Effect.ignore)
+
+const catchOrContinue = (
+  method: string,
+  requestId: Intercept.RequestId,
+  fallback?: Effect.Effect<void> | undefined
+) =>
+(error: CdpError.CdpError): Effect.Effect<void> =>
+  Effect.logDebug(`CDP ${method} failed`, { requestId, error }).pipe(
+    Effect.andThen(
+      fallback !== undefined && (error.reason._tag === "ProtocolError" || error.reason._tag === "ValidationError")
+        ? fallback
+        : Effect.void
+    )
+  )
 
 const patternsFromEntry = (entry: InternalIntercept.InterceptorEntry): ReadonlyArray<Fetch.RequestPattern> => {
   const { resourceTypes, stage, urlPattern } = entry.compiled.pattern
@@ -112,7 +133,10 @@ const patternsFromEntry = (entry: InternalIntercept.InterceptorEntry): ReadonlyA
 export interface CdpInterceptController {
   readonly driver: InternalIntercept.InterceptDriver
   readonly attachOopifSession: (session: CdpClient.CdpSession) => Effect.Effect<void>
-  readonly onOopifPaused: (session: CdpClient.CdpSession, event: Fetch.RequestPausedEvent) => void
+  readonly onOopifPaused: (
+    session: CdpClient.CdpSession,
+    event: Fetch.RequestPausedEvent
+  ) => Effect.Effect<void> | undefined
   readonly endOopifChannel: () => void
 }
 
@@ -126,7 +150,7 @@ export const makeCdpInterceptDriver = (
   }
 ): CdpInterceptController => {
   let currentPatterns: ReadonlyArray<Fetch.RequestPattern> | undefined = undefined
-  const pausedSessions = new Map<Intercept.RequestId, CdpClient.CdpSession>()
+  const pausedSessions = new Map<Intercept.RequestId, { readonly session: CdpClient.CdpSession; count: number }>()
   const oopifPausedChannel = InternalChannel.makeEventChannel<InternalIntercept.PausedRequest>({
     isClosed: options?.isClosed ?? (() => false),
     ensureOpen: options?.ensureOpen ?? Effect.void
@@ -138,14 +162,24 @@ export const makeCdpInterceptDriver = (
   ): InternalIntercept.PausedRequest => {
     const requestId = event.requestId
     if (session !== cdp) {
-      pausedSessions.set(requestId, session)
+      const existing = pausedSessions.get(requestId)
+      if (existing !== undefined && existing.session === session) {
+        existing.count += 1
+      } else {
+        pausedSessions.set(requestId, { session, count: 1 })
+      }
     }
     const stage: Intercept.RequestStage =
       event.responseStatusCode !== undefined || event.responseErrorReason !== undefined
         ? "response"
         : "request"
+    const responseHeaderEntries = event.responseHeaders?.map((entry): InternalEncoding.HeaderEntry => [
+      entry.name.toLowerCase(),
+      entry.value
+    ])
     return {
       responseStatusCode: event.responseStatusCode,
+      responseHeaderEntries,
       request: {
         requestId,
         url: event.request.url,
@@ -156,8 +190,8 @@ export const makeCdpInterceptDriver = (
         frameId: event.frameId,
         stage,
         responseStatusCode: Option.fromNullishOr(event.responseStatusCode),
-        responseHeaders: event.responseHeaders !== undefined
-          ? Option.some(headersFromEntries(event.responseHeaders))
+        responseHeaders: responseHeaderEntries !== undefined
+          ? Option.some(Headers.fromInput(responseHeaderEntries))
           : Option.none(),
         responseBody: session.send(Fetch.getResponseBody, { requestId }).pipe(
           CdpErrors.mapCdpError,
@@ -172,12 +206,14 @@ export const makeCdpInterceptDriver = (
   }
 
   const takeSession = (requestId: Intercept.RequestId): CdpClient.CdpSession => {
-    const session = pausedSessions.get(requestId)
-    if (session !== undefined) {
+    const entry = pausedSessions.get(requestId)
+    if (entry === undefined) return cdp
+    if (entry.count <= 1) {
       pausedSessions.delete(requestId)
-      return session
+    } else {
+      entry.count -= 1
     }
-    return cdp
+    return entry.session
   }
 
   const driver: InternalIntercept.InterceptDriver = {
@@ -204,7 +240,6 @@ export const makeCdpInterceptDriver = (
     }),
     disable: Effect.suspend(() => {
       currentPatterns = undefined
-      pausedSessions.clear()
       const oopifs = options?.getOopifSessions?.() ?? []
       const tasks: Array<Effect.Effect<void>> = [cdp.send(Fetch.disable).pipe(Effect.ignore)]
       for (const session of oopifs) {
@@ -221,68 +256,115 @@ export const makeCdpInterceptDriver = (
         )
       )
     ),
-    subscribeAdditionalPaused: oopifPausedChannel.subscribe,
+    subscribeAdditionalPaused: oopifPausedChannel.subscribe.pipe(
+      Effect.tap(() => Effect.addFinalizer(() => Effect.sync(() => pausedSessions.clear())))
+    ),
     continueRequest: (requestId, overrides) =>
-      Effect.suspend(() =>
-        takeSession(requestId).send(Fetch.continueRequest, {
+      Effect.suspend(() => {
+        const session = takeSession(requestId)
+        const hasOverrides = overrides.url !== undefined ||
+          overrides.method !== undefined ||
+          overrides.headers !== undefined ||
+          overrides.postData !== undefined
+        return session.send(Fetch.continueRequest, {
           requestId,
           url: overrides.url,
           method: overrides.method,
           headers: headersToEntries(overrides.headers),
           postData: overrides.postData !== undefined ? Base64.encode(overrides.postData) : undefined
         }).pipe(
-          Effect.catch((error) => Effect.logDebug("CDP Fetch.continueRequest failed", { requestId, error }))
+          Effect.catch(
+            catchOrContinue(
+              "Fetch.continueRequest",
+              requestId,
+              hasOverrides ? bareContinue(session, requestId) : undefined
+            )
+          )
         )
-      ),
+      }),
     continueResponse: (requestId, overrides, responseStatusCode) =>
-      Effect.suspend(() =>
-        takeSession(requestId).send(Fetch.continueResponse, {
+      Effect.suspend(() => {
+        const session = takeSession(requestId)
+        // Error-stage pauses (responseErrorReason without responseStatusCode) require continueRequest in CDP.
+        if (responseStatusCode === undefined) {
+          return session.send(Fetch.continueRequest, { requestId }).pipe(
+            Effect.catch(catchOrContinue("Fetch.continueRequest", requestId))
+          )
+        }
+        const hasOverrides = overrides.headers !== undefined
+        return session.send(Fetch.continueResponse, {
           requestId,
-          ...(overrides.headers !== undefined
+          ...(hasOverrides
             ? {
-              responseCode: responseStatusCode ?? 200,
+              responseCode: responseStatusCode,
               responseHeaders: headersToEntries(overrides.headers)
             }
             : {})
         }).pipe(
-          Effect.catch((error) => Effect.logDebug("CDP Fetch.continueResponse failed", { requestId, error }))
+          Effect.catch(
+            catchOrContinue(
+              "Fetch.continueResponse",
+              requestId,
+              hasOverrides ? bareContinue(session, requestId, responseStatusCode) : undefined
+            )
+          )
         )
-      ),
+      }),
     fulfillRequest: (requestId, response) =>
-      Effect.suspend(() =>
-        takeSession(requestId).send(Fetch.fulfillRequest, {
+      Effect.suspend(() => {
+        const session = takeSession(requestId)
+        return session.send(Fetch.fulfillRequest, {
           requestId,
           responseCode: response.status,
           responsePhrase: response.statusText,
-          responseHeaders: headersToEntries(response.headers),
+          responseHeaders: entriesToCdp(response.headers),
           body: response.bodyBase64
         }).pipe(
-          Effect.catch((error) => Effect.logDebug("CDP Fetch.fulfillRequest failed", { requestId, error }))
+          Effect.catch(
+            catchOrContinue(
+              "Fetch.fulfillRequest",
+              requestId,
+              bareContinue(session, requestId, response.responseStatusCode)
+            )
+          )
         )
-      ),
+      }),
     failRequest: (requestId, reason) =>
       Effect.suspend(() =>
         takeSession(requestId).send(Fetch.failRequest, {
           requestId,
           errorReason: ERROR_REASON_TO_CDP[reason]
         }).pipe(
-          Effect.catch((error) => Effect.logDebug("CDP Fetch.failRequest failed", { requestId, error }))
+          Effect.catch(catchOrContinue("Fetch.failRequest", requestId))
         )
       )
   }
 
   return {
     driver,
-    attachOopifSession: (session) =>
-      Effect.suspend(() => {
-        if (currentPatterns === undefined) return Effect.void
-        return session.send(Fetch.enable, { patterns: currentPatterns }).pipe(
-          Effect.catch((error) => Effect.logDebug("CDP OOPIF Fetch.enable failed", { error }))
+    attachOopifSession: Effect.fnUntraced(function*(session) {
+      let applied: ReadonlyArray<Fetch.RequestPattern> | undefined = undefined
+      while (currentPatterns !== applied) {
+        const target: ReadonlyArray<Fetch.RequestPattern> | undefined = currentPatterns
+        if (target === undefined) {
+          yield* session.send(Fetch.disable).pipe(Effect.ignore)
+          applied = undefined
+          continue
+        }
+        const ok = yield* session.send(Fetch.enable, { patterns: target }).pipe(
+          Effect.as(true),
+          Effect.catch((error) => Effect.logDebug("CDP OOPIF Fetch.enable failed", { error }).pipe(Effect.as(false)))
         )
-      }),
+        if (!ok) return
+        applied = target
+      }
+    }),
     onOopifPaused: (session, event) => {
-      if (!oopifPausedChannel.hasSubscribers()) return
+      if (!oopifPausedChannel.hasSubscribers()) {
+        return bareContinue(session, event.requestId, event.responseStatusCode)
+      }
       oopifPausedChannel.publish(mapPausedEvent(session, event))
+      return undefined
     },
     endOopifChannel: oopifPausedChannel.end
   }

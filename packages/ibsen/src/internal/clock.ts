@@ -1081,7 +1081,7 @@ const notInstalledError = (): BrowserError.BrowserError =>
   InternalErrors.fromReason(
     new BrowserError.EvaluationError({
       text:
-        "Browser clock is not installed on this page. Install it first with Clock.install, Clock.layer, or Clock.withClock."
+        "Browser clock is not installed on this page. Install it first with BrowserClock.install, BrowserClock.layer, or BrowserClock.withClock."
     })
   )
 
@@ -1421,38 +1421,44 @@ const makePageClockController = (pageDriver: InternalDrivers.PageDriver): PageCl
   }))
 
   const adjust = (duration: Duration.Input): Effect.Effect<void, BrowserError.BrowserError> =>
-    Effect.flatMap(parseDurationMillis(duration, "Clock.adjust"), (deltaMs) =>
-      runMutation((current, nextGen) => {
-        const nextWall = current.mode === "fixed" ? current.wallTime : current.wallTime + deltaMs
-        return {
-          command: { _tag: "Adjust", deltaMs, generation: nextGen },
-          projected: {
-            mode: current.mode,
-            wallTime: nextWall,
-            wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
-            monotonicTime: current.monotonicTime + deltaMs,
-            pendingTimerCount: current.pendingTimerCount
-          },
-          preUpdateInitScript: true
-        }
-      }))
+    Effect.flatMap(
+      parseDurationMillis(duration, "BrowserClock.adjust"),
+      (deltaMs) =>
+        runMutation((current, nextGen) => {
+          const nextWall = current.mode === "fixed" ? current.wallTime : current.wallTime + deltaMs
+          return {
+            command: { _tag: "Adjust", deltaMs, generation: nextGen },
+            projected: {
+              mode: current.mode,
+              wallTime: nextWall,
+              wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
+              monotonicTime: current.monotonicTime + deltaMs,
+              pendingTimerCount: current.pendingTimerCount
+            },
+            preUpdateInitScript: true
+          }
+        })
+    )
 
   const fastForward = (duration: Duration.Input): Effect.Effect<void, BrowserError.BrowserError> =>
-    Effect.flatMap(parseDurationMillis(duration, "Clock.fastForward"), (deltaMs) =>
-      runMutation((current, nextGen) => {
-        const nextWall = current.mode === "fixed" ? current.wallTime : current.wallTime + deltaMs
-        return {
-          command: { _tag: "FastForward", deltaMs, generation: nextGen },
-          projected: {
-            mode: current.mode,
-            wallTime: nextWall,
-            wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
-            monotonicTime: current.monotonicTime + deltaMs,
-            pendingTimerCount: current.pendingTimerCount
-          },
-          preUpdateInitScript: true
-        }
-      }))
+    Effect.flatMap(
+      parseDurationMillis(duration, "BrowserClock.fastForward"),
+      (deltaMs) =>
+        runMutation((current, nextGen) => {
+          const nextWall = current.mode === "fixed" ? current.wallTime : current.wallTime + deltaMs
+          return {
+            command: { _tag: "FastForward", deltaMs, generation: nextGen },
+            projected: {
+              mode: current.mode,
+              wallTime: nextWall,
+              wallOffsetMs: current.mode === "fixed" ? current.wallOffsetMs : current.wallOffsetMs + deltaMs,
+              monotonicTime: current.monotonicTime + deltaMs,
+              pendingTimerCount: current.pendingTimerCount
+            },
+            preUpdateInitScript: true
+          }
+        })
+    )
 
   const setTime = (time: TimeInput): Effect.Effect<void, BrowserError.BrowserError> =>
     Effect.flatMap(parseTimeInput(time), (targetWallTime) =>

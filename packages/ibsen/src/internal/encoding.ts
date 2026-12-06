@@ -19,6 +19,61 @@ const isHeaderArray = (
 ): value is ReadonlyArray<string | Redacted.Redacted<string>> => Array.isArray(value)
 
 /** @internal */
+export type HeaderEntry = readonly [name: string, value: string]
+
+/** @internal */
+export type RawHeaderEntry = readonly [name: string, value: string | Redacted.Redacted<string>]
+
+/** @internal */
+export const rawHeaderEntriesFromInput = (input: Page.HeadersInput): Array<RawHeaderEntry> => {
+  const entries: Array<RawHeaderEntry> = []
+  if (Symbol.iterator in input) {
+    for (const [k, v] of input) {
+      entries.push([k.toLowerCase(), v])
+    }
+    return entries
+  }
+  for (const [k, v] of Object.entries(input)) {
+    if (v === undefined) continue
+    const lower = k.toLowerCase()
+    if (isHeaderArray(v)) {
+      for (const item of v) {
+        entries.push([lower, item])
+      }
+    } else {
+      entries.push([lower, v])
+    }
+  }
+  return entries
+}
+
+/** @internal */
+export const mergeRawHeaderEntries = (
+  base: ReadonlyArray<RawHeaderEntry>,
+  incoming: ReadonlyArray<RawHeaderEntry>
+): Array<RawHeaderEntry> => {
+  if (incoming.length === 0) return [...base]
+  if (base.length === 0) return [...incoming]
+  const incomingKeys = new Set(incoming.map(([k]) => k))
+  return base.filter(([k]) => !incomingKeys.has(k)).concat(incoming)
+}
+
+/** @internal */
+export const headerEntriesFromInput = (input: Page.HeadersInput): Array<HeaderEntry> =>
+  rawHeaderEntriesFromInput(input).map(([k, v]) => [k, revealSecret(v)])
+
+/** @internal */
+export const mergeHeaderEntries = (
+  base: ReadonlyArray<HeaderEntry>,
+  incoming: ReadonlyArray<HeaderEntry>
+): Array<HeaderEntry> => {
+  if (incoming.length === 0) return [...base]
+  if (base.length === 0) return [...incoming]
+  const incomingKeys = new Set(incoming.map(([k]) => k))
+  return base.filter(([k]) => !incomingKeys.has(k)).concat(incoming)
+}
+
+/** @internal */
 export const headersFromInput = (input: Page.HeadersInput): Headers.Headers => {
   if (Symbol.iterator in input) {
     const entries: Array<readonly [string, string]> = []
@@ -51,14 +106,10 @@ export const headersFromRecord = (record: Readonly<Record<string, unknown>>): He
 
 /** @internal */
 export const headerRecordFromInput = (
-  headers: Readonly<Record<string, string | Redacted.Redacted<string>>> | undefined
+  headers: Page.HeadersInput | undefined
 ): Readonly<Record<string, string>> | undefined => {
   if (headers === undefined) return undefined
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(headers)) {
-    out[k] = revealSecret(v)
-  }
-  return out
+  return headersToRecord(headers)
 }
 
 /** @internal */

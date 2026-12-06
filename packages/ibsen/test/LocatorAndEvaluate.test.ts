@@ -1819,6 +1819,7 @@ describe("Locator & Evaluate", () => {
       const decls: Array<string> = []
       let fillDecl = ""
       let selectDecl = ""
+      const selectArgs: Array<unknown> = []
 
       const mock = yield* makeMockBrowser((cmd) => {
         if (cmd.method === "Runtime.callFunctionOn") {
@@ -1830,6 +1831,10 @@ describe("Locator & Evaluate", () => {
           }
           if (decl.includes("option-not-found")) {
             selectDecl = decl
+            const args = cmd.params?.arguments as ReadonlyArray<{ readonly value?: unknown }> | undefined
+            if (args !== undefined) {
+              selectArgs.push(args.map((a) => a.value))
+            }
             return { result: { result: { type: "object", value: { status: "ok", selected: ["de"] } } } }
           }
           return { result: { result: { type: "number", value: 3 } } }
@@ -1853,17 +1858,31 @@ describe("Locator & Evaluate", () => {
         assert.isAbove(decls[0]!.length, 2000)
         assert.isBelow(decls[1]!.length, 600)
 
-        // 2. Empty selectOption({}) fails immediately with ActionabilityError without spinning
-        const callsBeforeEmpty = decls.length
-        const emptyErr = yield* Locator.selectOption(Locator.css("select#country"), {}).pipe(
-          expectBrowserReason("ActionabilityError")
-        )
-        assert.strictEqual(emptyErr.action, "selectOption")
-        assert.strictEqual(decls.length, callsBeforeEmpty)
+        // Empty object, array containing empty object, and non-object items fail with ActionabilityError
+        for (const invalid of [{}, [{}], [null]] as ReadonlyArray<unknown>) {
+          const callsBeforeEmpty = decls.length
+          const emptyErr = yield* Locator.selectOption(
+            Locator.css("select#country"),
+            invalid as Locator.SelectOption
+          ).pipe(
+            expectBrowserReason("ActionabilityError")
+          )
+          assert.strictEqual(emptyErr.action, "selectOption")
+          assert.strictEqual(decls.length, callsBeforeEmpty)
+        }
 
         // Capture fill and selectOption declarations (executed with helper primed via runCount)
         yield* Locator.fill(Locator.css("input#name"), "Ada")
         yield* Locator.selectOption(Locator.css("select#country"), { value: "de", label: "Germany" })
+        yield* Locator.selectOption(Locator.css("select#country"), [
+          { label: "Germany" },
+          { index: 0 },
+          "us"
+        ])
+        assert.deepStrictEqual(
+          (selectArgs[1] as ReadonlyArray<unknown>)[1],
+          [{ label: "Germany" }, { index: 0 }, { value: "us" }]
+        )
       }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
 
       // 3. Execute captured DOM helpers against mock DOM elements

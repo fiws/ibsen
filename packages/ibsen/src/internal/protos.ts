@@ -1,8 +1,12 @@
+import type * as BidiClient from "@ibsen/bidi/BidiClient"
+import type * as CdpClient from "@ibsen/cdp/CdpClient"
 import * as Effect from "effect/Effect"
 import * as Inspectable from "effect/Inspectable"
 import * as Pipeable from "effect/Pipeable"
+import type * as Scope from "effect/Scope"
 import type * as Browser from "../Browser.ts"
 import type * as BrowserContext from "../BrowserContext.ts"
+import type * as BrowserError from "../BrowserError.ts"
 import type * as BrowserPool from "../BrowserPool.ts"
 import type * as Download from "../Download.ts"
 import type * as FileChooser from "../FileChooser.ts"
@@ -177,4 +181,89 @@ export const wrapContextHandle = (
     newPage
   }
   return makeBrowserContextHandle(wrappedDriver)
+}
+
+/** @internal */
+export interface BrowserViewConfig {
+  readonly defaultContext?: BrowserContext.ContextOptions | undefined
+  readonly contextSetups: ReadonlyArray<InternalDrivers.ContextSetupEffect>
+  readonly pageSetups: ReadonlyArray<InternalDrivers.PageSetupEffect>
+}
+
+/** @internal */
+export const makeBrowserView = (options: {
+  readonly version: Effect.Effect<Browser.BrowserVersion, BrowserError.BrowserError>
+  readonly defaultContext: BrowserContext.BrowserContext
+  readonly contexts: Effect.Effect<ReadonlyArray<BrowserContext.BrowserContext>, BrowserError.BrowserError>
+  readonly contextInfos: Effect.Effect<ReadonlyArray<InternalDrivers.ContextInfoRecord>, BrowserError.BrowserError>
+  readonly createContext: (
+    view: Browser.Browser,
+    config: BrowserViewConfig,
+    contextOptions?: BrowserContext.ContextOptions | undefined
+  ) => Effect.Effect<BrowserContext.BrowserContext, BrowserError.BrowserError, Scope.Scope>
+  readonly cdpClient?: CdpClient.CdpClient | undefined
+  readonly bidiClient?: BidiClient.BidiClient | undefined
+}): Browser.Browser => {
+  const build = (config: BrowserViewConfig, isBase: boolean): Browser.Browser => {
+    let view!: Browser.Browser
+
+    const newContext = (
+      contextOptions?: BrowserContext.ContextOptions | undefined
+    ): Effect.Effect<BrowserContext.BrowserContext, BrowserError.BrowserError, Scope.Scope> =>
+      options.createContext(view, config, contextOptions)
+
+    const newPage = (
+      contextOptions?: BrowserContext.ContextOptions | undefined
+    ): Effect.Effect<Page.Page, BrowserError.BrowserError, Scope.Scope> =>
+      InternalLifecycle.isolateScope(
+        Effect.flatMap(newContext(contextOptions), (ctx) => InternalDrivers.getContextDriver(ctx).newPage)
+      )
+
+    const defaultContext = isBase && config.pageSetups.length === 0
+      ? options.defaultContext
+      : wrapContextHandle(options.defaultContext, {
+        getBrowser: () => view,
+        pageSetups: config.pageSetups
+      })
+
+    const driver: InternalDrivers.BrowserDriver = {
+      version: options.version,
+      defaultContext,
+      contexts: options.contexts,
+      contextInfos: options.contextInfos,
+      newContext,
+      newPage,
+      withDefaultContext: (defaults) =>
+        build(
+          {
+            ...config,
+            defaultContext: InternalDrivers.mergeContextOptions(config.defaultContext, defaults)
+          },
+          false
+        ),
+      withContextSetup: (setup) =>
+        build(
+          {
+            ...config,
+            contextSetups: [...config.contextSetups, setup]
+          },
+          false
+        ),
+      withPageSetup: (setup) =>
+        build(
+          {
+            ...config,
+            pageSetups: [...config.pageSetups, setup]
+          },
+          false
+        ),
+      ...(options.cdpClient !== undefined ? { cdpClient: options.cdpClient } : {}),
+      ...(options.bidiClient !== undefined ? { bidiClient: options.bidiClient } : {})
+    }
+
+    view = makeBrowserHandle(driver)
+    return view
+  }
+
+  return build({ contextSetups: [], pageSetups: [] }, true)
 }

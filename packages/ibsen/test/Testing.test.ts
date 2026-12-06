@@ -3405,6 +3405,364 @@ describe("ibsen/testing", () => {
         }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
       }))
 
+    it.effect("snapshots pendingRequests, pageErrors, and consoleErrors in onFailure FailureContext before releaseAll", () =>
+      Effect.gen(function*() {
+        let failCreateTarget = false
+        let emitNoiseOnRelease = false
+        let nextExceptionId = 1
+
+        const mock = yield* makeMockBrowser((cmd, pushEvent) => {
+          if (cmd.method === "Fetch.failRequest") {
+            if (emitNoiseOnRelease) {
+              pushEvent(
+                "Runtime.exceptionThrown",
+                {
+                  timestamp: 2,
+                  exceptionDetails: {
+                    exceptionId: nextExceptionId++,
+                    text: "Uncaught",
+                    lineNumber: 1,
+                    columnNumber: 1,
+                    exception: { type: "object", description: "TypeError: post-release page noise" }
+                  }
+                },
+                cmd.sessionId
+              )
+              pushEvent(
+                "Runtime.consoleAPICalled",
+                {
+                  type: "error",
+                  args: [{ type: "string", value: "post-release console noise" }],
+                  executionContextId: 1,
+                  timestamp: 2
+                },
+                cmd.sessionId
+              )
+            }
+            return { result: {} }
+          }
+          if (cmd.method === "Target.createTarget" && failCreateTarget) {
+            return { error: { code: -32000, message: "tab-open-failed" } }
+          }
+          if (cmd.method === "Page.navigate" && cmd.params?.url === "https://app.test/setup-fail") {
+            queueMicrotask(() => {
+              pushEvent(
+                "Runtime.exceptionThrown",
+                {
+                  timestamp: 1,
+                  exceptionDetails: {
+                    exceptionId: nextExceptionId++,
+                    text: "Uncaught",
+                    lineNumber: 1,
+                    columnNumber: 1,
+                    exception: { type: "object", description: "TypeError: setup page boom" }
+                  }
+                },
+                cmd.sessionId
+              )
+            })
+            return { result: { frameId: String(cmd.params?.frameId ?? "target-1"), loaderId: "setup-loader" } }
+          }
+          return undefined
+        })
+
+        const SaveReq = Network.define("SaveReq", { method: "POST", url: "**/api/save*" })
+
+        yield* Effect.gen(function*() {
+          const pageId = yield* Page.id
+          const sessionId = mock.sessionForTarget(pageId)
+
+          const seedDiagnostics = Effect.fnUntraced(function*(
+            play: Play.Play,
+            requestId: string,
+            url: string,
+            pageErr: string,
+            consoleErr: string
+          ) {
+            mock.pushEvent(
+              "Fetch.requestPaused",
+              {
+                requestId,
+                request: { url, method: "POST", headers: {} },
+                frameId: pageId,
+                resourceType: "Fetch"
+              },
+              sessionId
+            )
+            mock.pushEvent(
+              "Runtime.exceptionThrown",
+              {
+                timestamp: 1,
+                exceptionDetails: {
+                  exceptionId: nextExceptionId++,
+                  text: "Uncaught",
+                  lineNumber: 1,
+                  columnNumber: 1,
+                  exception: { type: "object", description: pageErr }
+                }
+              },
+              sessionId
+            )
+            mock.pushEvent(
+              "Runtime.consoleAPICalled",
+              {
+                type: "error",
+                args: [{ type: "string", value: consoleErr }],
+                executionContextId: 1,
+                timestamp: 1
+              },
+              sessionId
+            )
+            yield* play.network.expect(SaveReq)
+            yield* Effect.yieldNow
+            yield* Effect.yieldNow
+            assert.strictEqual(play.pageErrors.length, 1)
+            assert.strictEqual(play.consoleErrors.length, 1)
+          })
+
+          const expectSingleContext = (ctxs: ReadonlyArray<Play.FailureContext>): Play.FailureContext => {
+            assert.strictEqual(ctxs.length, 1)
+            return ctxs[0]
+          }
+
+          // 1. Step failure (failStep)
+          const stepContexts: Array<Play.FailureContext> = []
+          let stepPendingInHook = -1
+          const stepErr = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  stepContexts.push(ctx)
+                  stepPendingInHook = play.network.pending.length
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-step",
+                "https://app.test/api/save-step",
+                "TypeError: step page boom",
+                "step console boom"
+              )
+              return yield* play.run(Effect.fail("step-failed"), "boom")
+            })
+          ).pipe(Effect.flip)
+
+          assert.isTrue(Play.isPlayError(stepErr))
+          assert.strictEqual(stepPendingInHook, 0)
+          const stepCtx = expectSingleContext(stepContexts)
+          assert.strictEqual(stepCtx.stepLabel, "boom")
+          assert.strictEqual(stepCtx.error, "step-failed")
+          assert.deepStrictEqual(stepCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-step)"])
+          assert.deepStrictEqual(stepCtx.pageErrors, ["TypeError: step page boom"])
+          assert.deepStrictEqual(stepCtx.consoleErrors, ["step console boom"])
+          assert.deepStrictEqual(stepCtx.pendingRequests, stepErr.pendingRequests)
+          assert.deepStrictEqual(stepCtx.pageErrors, stepErr.pageErrors)
+          assert.deepStrictEqual(stepCtx.consoleErrors, stepErr.consoleErrors)
+
+          // 2. End-of-scope check failure (checkEndOfPlay -> buildEndFailure)
+          const endContexts: Array<Play.FailureContext> = []
+          let endPendingInHook = -1
+          const endExit = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  endContexts.push(ctx)
+                  endPendingInHook = play.network.pending.length
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-end",
+                "https://app.test/api/save-end",
+                "TypeError: end page boom",
+                "end console boom"
+              )
+            })
+          ).pipe(Effect.exit)
+
+          if (!Exit.isFailure(endExit)) {
+            return assert.fail("expected end-of-scope check failure")
+          }
+          const endErr = Cause.squash(endExit.cause)
+          if (!Play.isPlayError(endErr)) {
+            return assert.fail(`expected PlayError, received: ${String(endErr)}`)
+          }
+          assert.strictEqual(endPendingInHook, 0)
+          const endCtx = expectSingleContext(endContexts)
+          assert.strictEqual(endCtx.stepLabel, "play end-check (network)")
+          assert.deepStrictEqual(endCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-end)"])
+          assert.deepStrictEqual(endCtx.pageErrors, ["TypeError: end page boom"])
+          assert.deepStrictEqual(endCtx.consoleErrors, ["end console boom"])
+          assert.deepStrictEqual(endCtx.pendingRequests, endErr.pendingRequests)
+          assert.deepStrictEqual(endCtx.pageErrors, endErr.pageErrors)
+          assert.deepStrictEqual(endCtx.consoleErrors, endErr.consoleErrors)
+
+          // 3a. Raw non-PlayError test-body failure (Effect.fail) snapshots strictly BEFORE releaseAll
+          emitNoiseOnRelease = true
+          const bodyContexts: Array<Play.FailureContext> = []
+          let bodyPendingInHook = -1
+          const bodyErr = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  bodyContexts.push(ctx)
+                  bodyPendingInHook = play.network.pending.length
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-body",
+                "https://app.test/api/save-body",
+                "TypeError: body page boom",
+                "body console boom"
+              )
+              return yield* Effect.fail("raw-body-error")
+            })
+          ).pipe(Effect.flip)
+          emitNoiseOnRelease = false
+
+          assert.strictEqual(bodyErr, "raw-body-error")
+          assert.strictEqual(bodyPendingInHook, 0)
+          const bodyCtx = expectSingleContext(bodyContexts)
+          assert.strictEqual(bodyCtx.stepLabel, "test body")
+          assert.strictEqual(bodyCtx.error, "raw-body-error")
+          assert.deepStrictEqual(bodyCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-body)"])
+          assert.deepStrictEqual(bodyCtx.pageErrors, ["TypeError: body page boom"])
+          assert.deepStrictEqual(bodyCtx.consoleErrors, ["body console boom"])
+
+          // 3b. Raw test-body thrown Error (defect) snapshots BEFORE releaseAll
+          const throwContexts: Array<Play.FailureContext> = []
+          let throwPendingInHook = -1
+          const throwExit = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  throwContexts.push(ctx)
+                  throwPendingInHook = play.network.pending.length
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-throw",
+                "https://app.test/api/save-throw",
+                "TypeError: throw page boom",
+                "throw console boom"
+              )
+              throw new Error("sync-body-throw")
+            })
+          ).pipe(Effect.exit)
+
+          assert.isTrue(Exit.isFailure(throwExit))
+          assert.strictEqual(throwPendingInHook, 0)
+          const throwCtx = expectSingleContext(throwContexts)
+          assert.strictEqual(throwCtx.stepLabel, "test body")
+          assert.instanceOf(throwCtx.error, Error)
+          assert.strictEqual((throwCtx.error as Error).message, "sync-body-throw")
+          assert.deepStrictEqual(throwCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-throw)"])
+          assert.deepStrictEqual(throwCtx.pageErrors, ["TypeError: throw page boom"])
+          assert.deepStrictEqual(throwCtx.consoleErrors, ["throw console boom"])
+
+          // 4. inTab entry failure (failEntry in makeTabbedCursor)
+          failCreateTarget = true
+          const tabContexts: Array<Play.FailureContext> = []
+          let tabPendingInHook = -1
+          const tabErr = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  tabContexts.push(ctx)
+                  tabPendingInHook = play.network.pending.length
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-tab",
+                "https://app.test/api/save-tab",
+                "TypeError: tab page boom",
+                "tab console boom"
+              )
+              return yield* play.withTabs((tabs) => tabs.inTab("broken", (tab) => tab.run(Effect.void, "never")))
+            })
+          ).pipe(Effect.flip)
+          failCreateTarget = false
+
+          assert.isTrue(Play.isPlayError(tabErr))
+          assert.strictEqual(tabErr.stepLabel, "withTabs > inTab(\"broken\")")
+          assert.strictEqual(tabPendingInHook, 0)
+          const tabCtx = expectSingleContext(tabContexts)
+          assert.strictEqual(tabCtx.stepLabel, "withTabs > inTab(\"broken\")")
+          assert.deepStrictEqual(tabCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-tab)"])
+          assert.deepStrictEqual(tabCtx.pageErrors, ["TypeError: tab page boom"])
+          assert.deepStrictEqual(tabCtx.consoleErrors, ["tab console boom"])
+          assert.deepStrictEqual(tabCtx.pendingRequests, tabErr.pendingRequests)
+          assert.deepStrictEqual(tabCtx.pageErrors, tabErr.pageErrors)
+          assert.deepStrictEqual(tabCtx.consoleErrors, tabErr.consoleErrors)
+
+          // 5. Setup failure inside Play.make (cursor.given -> failStep -> lastFailure)
+          const setupContexts: Array<Play.FailureContext> = []
+          const setupErr = yield* Effect.scoped(
+            Play.make({
+              url: "https://app.test/setup-fail",
+              failOnPageError: true,
+              onFailure: (ctx) =>
+                Effect.sync(() => {
+                  setupContexts.push(ctx)
+                })
+            })
+          ).pipe(Effect.flip)
+
+          assert.isTrue(Play.isPlayError(setupErr))
+          const setupCtx = expectSingleContext(setupContexts)
+          assert.strictEqual(setupCtx.stepLabel, setupErr.stepLabel)
+          assert.deepStrictEqual(setupCtx.pageErrors, ["TypeError: setup page boom"])
+          assert.deepStrictEqual(setupCtx.pendingRequests, [])
+          assert.deepStrictEqual(setupCtx.consoleErrors, [])
+
+          // 6. Foreign/manual PlayError preserves this play's pre-release diagnostics in test-body context
+          const manualErr = new Play.PlayError({
+            stepIndex: 99,
+            stepLabel: "manual",
+            transcript: [],
+            pendingRequests: [],
+            pageErrors: [],
+            consoleErrors: [],
+            cause: "manual-cause"
+          })
+          const manualContexts: Array<Play.FailureContext> = []
+          const caughtManual = yield* Effect.scoped(
+            Effect.gen(function*() {
+              const play = yield* Play.make({ hold: [SaveReq] })
+              yield* play.onFailure((ctx) =>
+                Effect.sync(() => {
+                  manualContexts.push(ctx)
+                })
+              )
+              yield* seedDiagnostics(
+                play,
+                "req-manual",
+                "https://app.test/api/save-manual",
+                "TypeError: manual page boom",
+                "manual console boom"
+              )
+              return yield* Effect.fail(manualErr)
+            })
+          ).pipe(Effect.flip)
+
+          assert.strictEqual(caughtManual, manualErr)
+          const manualCtx = expectSingleContext(manualContexts)
+          assert.strictEqual(manualCtx.stepLabel, "test body")
+          assert.strictEqual(manualCtx.error, manualErr)
+          assert.deepStrictEqual(manualCtx.pendingRequests, ["SaveReq (POST https://app.test/api/save-manual)"])
+          assert.deepStrictEqual(manualCtx.pageErrors, ["TypeError: manual page boom"])
+          assert.deepStrictEqual(manualCtx.consoleErrors, ["manual console boom"])
+        }).pipe(Page.withIsolated(), Effect.provide(mock.layer))
+      }))
+
     it.effect("Play.open acquires an isolated page with context options from BrowserPool and closes it cleanly", () =>
       Effect.gen(function*() {
         const mock = yield* makeMockBrowser()
