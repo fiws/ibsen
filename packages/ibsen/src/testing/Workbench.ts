@@ -35,7 +35,7 @@
  * ```
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -66,7 +66,7 @@ type HtmlCaseComponent<C> = 0 extends 1 & ElementsOf<C> ? unknown : BrowserHost.
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/testing/Workbench" as const
 
@@ -82,7 +82,7 @@ export const TypeId = "~ibsen/testing/Workbench" as const
  *
  * @stability experimental
  * @category constants
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const readyLocator: Locator.Locator = Locator.css("#root[data-workbench-ready]")
 
@@ -98,7 +98,7 @@ export const readyLocator: Locator.Locator = Locator.css("#root[data-workbench-r
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CaseInput<C extends Case.AnyComponent = Case.AnyComponent> =
   | string
@@ -110,7 +110,7 @@ export type CaseInput<C extends Case.AnyComponent = Case.AnyComponent> =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CaseOptions<RRoutes = never, RDialogs = never, RFailure = never>
   extends Play.SetupOptions<RRoutes, RDialogs, RFailure>
@@ -135,7 +135,7 @@ export interface CaseOptions<RRoutes = never, RDialogs = never, RFailure = never
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Workbench {
   readonly [TypeId]: typeof TypeId
@@ -149,7 +149,7 @@ export interface Workbench {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Workbench: Context.Service<Workbench, Workbench> = Context.Service<Workbench>(
   "ibsen/testing/Workbench"
@@ -160,7 +160,7 @@ export const Workbench: Context.Service<Workbench, Workbench> = Context.Service<
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isWorkbench = (u: unknown): u is Workbench => Predicate.hasProperty(u, TypeId)
 
@@ -180,7 +180,7 @@ export const isWorkbench = (u: unknown): u is Workbench => Predicate.hasProperty
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = (
   urlOrOptions:
@@ -241,7 +241,7 @@ const buildInitError = (site: Error, cause: unknown): Play.PlayError =>
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const url = <C extends Case.AnyComponent = Case.AnyComponent>(
   target: CaseInput<C>,
@@ -418,7 +418,7 @@ const launchInScopedPlay = <R>(
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make: {
   <C extends Case.AnyComponent, RRoutes = never, RDialogs = never, RFailure = never>(
@@ -484,7 +484,7 @@ export const make: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const open: {
   <C extends Case.AnyComponent, RRoutes = never, RDialogs = never, RFailure = never>(

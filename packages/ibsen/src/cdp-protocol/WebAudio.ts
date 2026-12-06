@@ -5,7 +5,10 @@
  * https://webaudio.github.io/web-audio-api/
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** An unique ID for a graph object (AudioContext, AudioNode, AudioParam) in Web Audio API */
@@ -94,10 +97,10 @@ export interface AudioParam {
 }
 
 /** Enables the WebAudio domain and starts sending context lifetime events. */
-export const enable: Cdp.Command<"WebAudio.enable", void, void> = Cdp.command("WebAudio.enable")
+export const enable: Cdp.Command<"WebAudio.enable", void, void> = /*#__PURE__*/ Cdp.command("WebAudio.enable")
 
 /** Disables the WebAudio domain. */
-export const disable: Cdp.Command<"WebAudio.disable", void, void> = Cdp.command("WebAudio.disable")
+export const disable: Cdp.Command<"WebAudio.disable", void, void> = /*#__PURE__*/ Cdp.command("WebAudio.disable")
 
 /** Parameters for `WebAudio.getRealtimeData`. */
 export interface GetRealtimeDataParams {
@@ -110,7 +113,7 @@ export interface GetRealtimeDataResult {
 }
 
 /** Fetch the realtime data from the registered contexts. */
-export const getRealtimeData: Cdp.Command<"WebAudio.getRealtimeData", GetRealtimeDataParams, GetRealtimeDataResult> = Cdp.command<GetRealtimeDataParams, GetRealtimeDataResult>()("WebAudio.getRealtimeData")
+export const getRealtimeData: Cdp.Command<"WebAudio.getRealtimeData", GetRealtimeDataParams, GetRealtimeDataResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetRealtimeDataParams, GetRealtimeDataResult>())("WebAudio.getRealtimeData")
 
 /** Payload for `WebAudio.contextCreated`. */
 export interface ContextCreatedEvent {
@@ -118,7 +121,7 @@ export interface ContextCreatedEvent {
 }
 
 /** Notifies that a new BaseAudioContext has been created. */
-export const contextCreated: Cdp.Event<"WebAudio.contextCreated", ContextCreatedEvent> = Cdp.event<ContextCreatedEvent>()("WebAudio.contextCreated")
+export const contextCreated: Cdp.Event<"WebAudio.contextCreated", ContextCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ContextCreatedEvent>())("WebAudio.contextCreated")
 
 /** Payload for `WebAudio.contextWillBeDestroyed`. */
 export interface ContextWillBeDestroyedEvent {
@@ -126,7 +129,7 @@ export interface ContextWillBeDestroyedEvent {
 }
 
 /** Notifies that an existing BaseAudioContext will be destroyed. */
-export const contextWillBeDestroyed: Cdp.Event<"WebAudio.contextWillBeDestroyed", ContextWillBeDestroyedEvent> = Cdp.event<ContextWillBeDestroyedEvent>()("WebAudio.contextWillBeDestroyed")
+export const contextWillBeDestroyed: Cdp.Event<"WebAudio.contextWillBeDestroyed", ContextWillBeDestroyedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ContextWillBeDestroyedEvent>())("WebAudio.contextWillBeDestroyed")
 
 /** Payload for `WebAudio.contextChanged`. */
 export interface ContextChangedEvent {
@@ -134,7 +137,7 @@ export interface ContextChangedEvent {
 }
 
 /** Notifies that existing BaseAudioContext has changed some properties (id stays the same).. */
-export const contextChanged: Cdp.Event<"WebAudio.contextChanged", ContextChangedEvent> = Cdp.event<ContextChangedEvent>()("WebAudio.contextChanged")
+export const contextChanged: Cdp.Event<"WebAudio.contextChanged", ContextChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ContextChangedEvent>())("WebAudio.contextChanged")
 
 /** Payload for `WebAudio.audioListenerCreated`. */
 export interface AudioListenerCreatedEvent {
@@ -142,7 +145,7 @@ export interface AudioListenerCreatedEvent {
 }
 
 /** Notifies that the construction of an AudioListener has finished. */
-export const audioListenerCreated: Cdp.Event<"WebAudio.audioListenerCreated", AudioListenerCreatedEvent> = Cdp.event<AudioListenerCreatedEvent>()("WebAudio.audioListenerCreated")
+export const audioListenerCreated: Cdp.Event<"WebAudio.audioListenerCreated", AudioListenerCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioListenerCreatedEvent>())("WebAudio.audioListenerCreated")
 
 /** Payload for `WebAudio.audioListenerWillBeDestroyed`. */
 export interface AudioListenerWillBeDestroyedEvent {
@@ -151,7 +154,7 @@ export interface AudioListenerWillBeDestroyedEvent {
 }
 
 /** Notifies that a new AudioListener has been created. */
-export const audioListenerWillBeDestroyed: Cdp.Event<"WebAudio.audioListenerWillBeDestroyed", AudioListenerWillBeDestroyedEvent> = Cdp.event<AudioListenerWillBeDestroyedEvent>()("WebAudio.audioListenerWillBeDestroyed")
+export const audioListenerWillBeDestroyed: Cdp.Event<"WebAudio.audioListenerWillBeDestroyed", AudioListenerWillBeDestroyedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioListenerWillBeDestroyedEvent>())("WebAudio.audioListenerWillBeDestroyed")
 
 /** Payload for `WebAudio.audioNodeCreated`. */
 export interface AudioNodeCreatedEvent {
@@ -159,7 +162,7 @@ export interface AudioNodeCreatedEvent {
 }
 
 /** Notifies that a new AudioNode has been created. */
-export const audioNodeCreated: Cdp.Event<"WebAudio.audioNodeCreated", AudioNodeCreatedEvent> = Cdp.event<AudioNodeCreatedEvent>()("WebAudio.audioNodeCreated")
+export const audioNodeCreated: Cdp.Event<"WebAudio.audioNodeCreated", AudioNodeCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioNodeCreatedEvent>())("WebAudio.audioNodeCreated")
 
 /** Payload for `WebAudio.audioNodeWillBeDestroyed`. */
 export interface AudioNodeWillBeDestroyedEvent {
@@ -168,7 +171,7 @@ export interface AudioNodeWillBeDestroyedEvent {
 }
 
 /** Notifies that an existing AudioNode has been destroyed. */
-export const audioNodeWillBeDestroyed: Cdp.Event<"WebAudio.audioNodeWillBeDestroyed", AudioNodeWillBeDestroyedEvent> = Cdp.event<AudioNodeWillBeDestroyedEvent>()("WebAudio.audioNodeWillBeDestroyed")
+export const audioNodeWillBeDestroyed: Cdp.Event<"WebAudio.audioNodeWillBeDestroyed", AudioNodeWillBeDestroyedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioNodeWillBeDestroyedEvent>())("WebAudio.audioNodeWillBeDestroyed")
 
 /** Payload for `WebAudio.audioParamCreated`. */
 export interface AudioParamCreatedEvent {
@@ -176,7 +179,7 @@ export interface AudioParamCreatedEvent {
 }
 
 /** Notifies that a new AudioParam has been created. */
-export const audioParamCreated: Cdp.Event<"WebAudio.audioParamCreated", AudioParamCreatedEvent> = Cdp.event<AudioParamCreatedEvent>()("WebAudio.audioParamCreated")
+export const audioParamCreated: Cdp.Event<"WebAudio.audioParamCreated", AudioParamCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioParamCreatedEvent>())("WebAudio.audioParamCreated")
 
 /** Payload for `WebAudio.audioParamWillBeDestroyed`. */
 export interface AudioParamWillBeDestroyedEvent {
@@ -186,7 +189,7 @@ export interface AudioParamWillBeDestroyedEvent {
 }
 
 /** Notifies that an existing AudioParam has been destroyed. */
-export const audioParamWillBeDestroyed: Cdp.Event<"WebAudio.audioParamWillBeDestroyed", AudioParamWillBeDestroyedEvent> = Cdp.event<AudioParamWillBeDestroyedEvent>()("WebAudio.audioParamWillBeDestroyed")
+export const audioParamWillBeDestroyed: Cdp.Event<"WebAudio.audioParamWillBeDestroyed", AudioParamWillBeDestroyedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AudioParamWillBeDestroyedEvent>())("WebAudio.audioParamWillBeDestroyed")
 
 /** Payload for `WebAudio.nodesConnected`. */
 export interface NodesConnectedEvent {
@@ -198,7 +201,7 @@ export interface NodesConnectedEvent {
 }
 
 /** Notifies that two AudioNodes are connected. */
-export const nodesConnected: Cdp.Event<"WebAudio.nodesConnected", NodesConnectedEvent> = Cdp.event<NodesConnectedEvent>()("WebAudio.nodesConnected")
+export const nodesConnected: Cdp.Event<"WebAudio.nodesConnected", NodesConnectedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<NodesConnectedEvent>())("WebAudio.nodesConnected")
 
 /** Payload for `WebAudio.nodesDisconnected`. */
 export interface NodesDisconnectedEvent {
@@ -210,7 +213,7 @@ export interface NodesDisconnectedEvent {
 }
 
 /** Notifies that AudioNodes are disconnected. The destination can be null, and it means all the outgoing connections from the source are disconnected. */
-export const nodesDisconnected: Cdp.Event<"WebAudio.nodesDisconnected", NodesDisconnectedEvent> = Cdp.event<NodesDisconnectedEvent>()("WebAudio.nodesDisconnected")
+export const nodesDisconnected: Cdp.Event<"WebAudio.nodesDisconnected", NodesDisconnectedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<NodesDisconnectedEvent>())("WebAudio.nodesDisconnected")
 
 /** Payload for `WebAudio.nodeParamConnected`. */
 export interface NodeParamConnectedEvent {
@@ -221,7 +224,7 @@ export interface NodeParamConnectedEvent {
 }
 
 /** Notifies that an AudioNode is connected to an AudioParam. */
-export const nodeParamConnected: Cdp.Event<"WebAudio.nodeParamConnected", NodeParamConnectedEvent> = Cdp.event<NodeParamConnectedEvent>()("WebAudio.nodeParamConnected")
+export const nodeParamConnected: Cdp.Event<"WebAudio.nodeParamConnected", NodeParamConnectedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<NodeParamConnectedEvent>())("WebAudio.nodeParamConnected")
 
 /** Payload for `WebAudio.nodeParamDisconnected`. */
 export interface NodeParamDisconnectedEvent {
@@ -232,4 +235,4 @@ export interface NodeParamDisconnectedEvent {
 }
 
 /** Notifies that an AudioNode is disconnected to an AudioParam. */
-export const nodeParamDisconnected: Cdp.Event<"WebAudio.nodeParamDisconnected", NodeParamDisconnectedEvent> = Cdp.event<NodeParamDisconnectedEvent>()("WebAudio.nodeParamDisconnected")
+export const nodeParamDisconnected: Cdp.Event<"WebAudio.nodeParamDisconnected", NodeParamDisconnectedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<NodeParamDisconnectedEvent>())("WebAudio.nodeParamDisconnected")

@@ -4,7 +4,10 @@
  * Audits domain allows investigation of page violations and possible improvements.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Network from "./Network.ts"
 import type * as Page from "./Page.ts"
 import type * as Runtime from "./Runtime.ts"
@@ -548,16 +551,16 @@ export interface GetEncodedResponseResult {
  * Returns the response body and size if it were re-encoded with the specified settings. Only
  * applies to images.
  */
-export const getEncodedResponse: Cdp.Command<"Audits.getEncodedResponse", GetEncodedResponseParams, GetEncodedResponseResult> = Cdp.command<GetEncodedResponseParams, GetEncodedResponseResult>()("Audits.getEncodedResponse")
+export const getEncodedResponse: Cdp.Command<"Audits.getEncodedResponse", GetEncodedResponseParams, GetEncodedResponseResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetEncodedResponseParams, GetEncodedResponseResult>())("Audits.getEncodedResponse")
 
 /** Disables issues domain, prevents further issues from being reported to the client. */
-export const disable: Cdp.Command<"Audits.disable", void, void> = Cdp.command("Audits.disable")
+export const disable: Cdp.Command<"Audits.disable", void, void> = /*#__PURE__*/ Cdp.command("Audits.disable")
 
 /**
  * Enables issues domain, sends the issues collected so far to the client by means of the
  * `issueAdded` event.
  */
-export const enable: Cdp.Command<"Audits.enable", void, void> = Cdp.command("Audits.enable")
+export const enable: Cdp.Command<"Audits.enable", void, void> = /*#__PURE__*/ Cdp.command("Audits.enable")
 
 /** Result for `Audits.checkFormsIssues`. */
 export interface CheckFormsIssuesResult {
@@ -568,11 +571,11 @@ export interface CheckFormsIssuesResult {
  * Runs the form issues check for the target page. Found issues are reported
  * using Audits.issueAdded event.
  */
-export const checkFormsIssues: Cdp.Command<"Audits.checkFormsIssues", void, CheckFormsIssuesResult> = Cdp.command<void, CheckFormsIssuesResult>()("Audits.checkFormsIssues")
+export const checkFormsIssues: Cdp.Command<"Audits.checkFormsIssues", void, CheckFormsIssuesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, CheckFormsIssuesResult>())("Audits.checkFormsIssues")
 
 /** Payload for `Audits.issueAdded`. */
 export interface IssueAddedEvent {
   readonly issue: InspectorIssue
 }
 
-export const issueAdded: Cdp.Event<"Audits.issueAdded", IssueAddedEvent> = Cdp.event<IssueAddedEvent>()("Audits.issueAdded")
+export const issueAdded: Cdp.Event<"Audits.issueAdded", IssueAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<IssueAddedEvent>())("Audits.issueAdded")

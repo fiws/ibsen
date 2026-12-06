@@ -12,7 +12,7 @@
  * `filter`.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -38,7 +38,7 @@ import * as InternalStepRecorder from "./internal/stepRecorder.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalLocator.LocatorTypeId
 
@@ -47,7 +47,7 @@ export const TypeId = InternalLocator.LocatorTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type WaitState = "attached" | "detached" | "visible" | "hidden"
 
@@ -56,7 +56,7 @@ export type WaitState = "attached" | "detached" | "visible" | "hidden"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type MouseButton = "left" | "right" | "middle"
 
@@ -65,7 +65,7 @@ export type MouseButton = "left" | "right" | "middle"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Modifier = "Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift"
 
@@ -74,7 +74,7 @@ export type Modifier = "Alt" | "Control" | "ControlOrMeta" | "Meta" | "Shift"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Point {
   readonly x: number
@@ -86,7 +86,7 @@ export interface Point {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BoundingBox {
   readonly x: number
@@ -100,7 +100,7 @@ export interface BoundingBox {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type AriaRole = Html.AriaRole | (string & {})
 
@@ -120,7 +120,7 @@ export type AriaRole = Html.AriaRole | (string & {})
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FilePayload {
   readonly name: string
@@ -143,7 +143,7 @@ export interface FilePayload {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type FileInput =
   | string
@@ -156,7 +156,7 @@ export type FileInput =
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isFilePayload = (u: unknown): u is FilePayload => InternalFiles.isFilePayload(u)
 
@@ -166,7 +166,7 @@ export const isFilePayload = (u: unknown): u is FilePayload => InternalFiles.isF
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Locator extends Pipeable.Pipeable, Inspectable.Inspectable, Equal.Equal {
   readonly [TypeId]: typeof TypeId
@@ -179,7 +179,7 @@ export interface Locator extends Pipeable.Pipeable, Inspectable.Inspectable, Equ
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isLocator = (u: unknown): u is Locator => Predicate.hasProperty(u, TypeId)
 
@@ -188,7 +188,7 @@ export const isLocator = (u: unknown): u is Locator => Predicate.hasProperty(u, 
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const css = (selector: string): Locator => InternalLocator.css(selector)
 
@@ -198,7 +198,7 @@ export const css = (selector: string): Locator => InternalLocator.css(selector)
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const role = (
   roleName: AriaRole,
@@ -220,7 +220,7 @@ export const role = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const text = (
   matcher: string | RegExp,
@@ -233,7 +233,7 @@ export const text = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const label = (
   matcher: string | RegExp,
@@ -245,7 +245,7 @@ export const label = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const placeholder = (
   matcher: string | RegExp,
@@ -257,7 +257,7 @@ export const placeholder = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const testId = (id: string | RegExp): Locator => InternalLocator.testId(id)
 
@@ -267,7 +267,7 @@ export const testId = (id: string | RegExp): Locator => InternalLocator.testId(i
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const find: {
   (child: Locator): (self: Locator) => Locator
@@ -286,7 +286,7 @@ export const find: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inFrame: {
   (frame: Locator): (self: Locator) => Locator
@@ -299,7 +299,7 @@ export const inFrame: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const filter: {
   (options: {
@@ -336,7 +336,7 @@ export const filter: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const and: {
   (other: Locator): (self: Locator) => Locator
@@ -349,7 +349,7 @@ export const and: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const or: {
   (other: Locator): (self: Locator) => Locator
@@ -362,7 +362,7 @@ export const or: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const nth: {
   (index: number): (self: Locator) => Locator
@@ -374,7 +374,7 @@ export const nth: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const first = (self: Locator): Locator => InternalLocator.nthLocator(self, 0)
 
@@ -383,7 +383,7 @@ export const first = (self: Locator): Locator => InternalLocator.nthLocator(self
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const last = (self: Locator): Locator => InternalLocator.nthLocator(self, -1)
 
@@ -398,7 +398,7 @@ export const last = (self: Locator): Locator => InternalLocator.nthLocator(self,
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const describe: {
   (label: string): (self: Locator) => Locator
@@ -425,7 +425,7 @@ const withRecordedFrameDriver = <A, E, R = never>(
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitFor: {
   (state?: WaitState | undefined): (self: Locator) => Effect.Effect<void, BrowserError.BrowserError, Frame.Frame>
@@ -445,7 +445,7 @@ export const waitFor: {
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const count = (self: Locator): Effect.Effect<number, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.count(self))
@@ -456,7 +456,7 @@ export const count = (self: Locator): Effect.Effect<number, BrowserError.Browser
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const all = (self: Locator): Effect.Effect<ReadonlyArray<Locator>, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.all(self))
@@ -467,7 +467,7 @@ export const all = (self: Locator): Effect.Effect<ReadonlyArray<Locator>, Browse
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isVisible = (self: Locator): Effect.Effect<boolean, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.isVisible(self))
@@ -478,7 +478,7 @@ export const isVisible = (self: Locator): Effect.Effect<boolean, BrowserError.Br
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isHidden = (self: Locator): Effect.Effect<boolean, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.isHidden(self))
@@ -489,7 +489,7 @@ export const isHidden = (self: Locator): Effect.Effect<boolean, BrowserError.Bro
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isEnabled = (self: Locator): Effect.Effect<boolean, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.isEnabled(self))
@@ -500,7 +500,7 @@ export const isEnabled = (self: Locator): Effect.Effect<boolean, BrowserError.Br
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isDisabled = (self: Locator): Effect.Effect<boolean, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.isDisabled(self))
@@ -511,7 +511,7 @@ export const isDisabled = (self: Locator): Effect.Effect<boolean, BrowserError.B
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isChecked = (self: Locator): Effect.Effect<boolean, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.isChecked(self))
@@ -522,7 +522,7 @@ export const isChecked = (self: Locator): Effect.Effect<boolean, BrowserError.Br
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const boundingBox = (
   self: Locator
@@ -535,7 +535,7 @@ export const boundingBox = (
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const textContent = (
   self: Locator
@@ -548,7 +548,7 @@ export const textContent = (
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const innerText = (self: Locator): Effect.Effect<string, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.innerText(self))
@@ -559,7 +559,7 @@ export const innerText = (self: Locator): Effect.Effect<string, BrowserError.Bro
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const innerHTML = (self: Locator): Effect.Effect<string, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.innerHTML(self))
@@ -570,7 +570,7 @@ export const innerHTML = (self: Locator): Effect.Effect<string, BrowserError.Bro
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inputValue = (self: Locator): Effect.Effect<string, BrowserError.BrowserError, Frame.Frame> =>
   withFrameDriver((driver) => driver.inputValue(self))
@@ -581,7 +581,7 @@ export const inputValue = (self: Locator): Effect.Effect<string, BrowserError.Br
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const getAttribute: {
   (name: string): (self: Locator) => Effect.Effect<Option.Option<string>, BrowserError.BrowserError, Frame.Frame>
@@ -598,7 +598,7 @@ export const getAttribute: {
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const allTextContents = (
   self: Locator
@@ -611,7 +611,7 @@ export const allTextContents = (
  *
  * @stability experimental
  * @category queries
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const allInnerTexts = (
   self: Locator
@@ -628,7 +628,7 @@ export const allInnerTexts = (
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const click: {
   (options?: {
@@ -675,7 +675,7 @@ export const click: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const dblclick: {
   (options?: {
@@ -719,7 +719,7 @@ export const dblclick: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const hover: {
   (options?: {
@@ -757,7 +757,7 @@ export const hover: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const focus = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
@@ -771,7 +771,7 @@ export const focus = (self: Locator): Effect.Effect<void, BrowserError.BrowserEr
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const blur = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
@@ -785,7 +785,7 @@ export const blur = (self: Locator): Effect.Effect<void, BrowserError.BrowserErr
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fill: {
   (
@@ -816,7 +816,7 @@ export const fill: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const clear: {
   (options?: { readonly force?: boolean | undefined }): (
@@ -844,7 +844,7 @@ export const clear: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const press: {
   (
@@ -875,7 +875,7 @@ export const press: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const pressSequentially: {
   (
@@ -909,7 +909,7 @@ export const pressSequentially: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const check: {
   (options?: { readonly force?: boolean | undefined }): (
@@ -937,7 +937,7 @@ export const check: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const uncheck: {
   (options?: { readonly force?: boolean | undefined }): (
@@ -969,7 +969,7 @@ export const uncheck: {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type SelectOption =
   | string
@@ -998,7 +998,7 @@ type DomElement = typeof globalThis extends { readonly Element: abstract new(...
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const selectOption: {
   (
@@ -1045,7 +1045,7 @@ export const selectOption: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setInputFiles: {
   (files: FileInput): (
@@ -1073,7 +1073,7 @@ export const setInputFiles: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const scrollIntoViewIfNeeded = (self: Locator): Effect.Effect<void, BrowserError.BrowserError, Frame.Frame> =>
   withRecordedFrameDriver(
@@ -1093,7 +1093,7 @@ export const scrollIntoViewIfNeeded = (self: Locator): Effect.Effect<void, Brows
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const screenshot: {
   (options?: {
@@ -1140,7 +1140,7 @@ export const screenshot: {
  *
  * @stability experimental
  * @category evaluation
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const evaluate: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
@@ -1191,7 +1191,7 @@ export const evaluate: {
  *
  * @stability experimental
  * @category evaluation
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const evaluateAll: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(

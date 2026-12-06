@@ -1049,7 +1049,7 @@ describe("Locator & Evaluate", () => {
         nodeType: 9,
         querySelectorAll: (sel: string) => sel.includes("input") ? [makeMockInput("hidden"), makeMockInput("text")] : []
       }
-      const helperKey = Symbol.for("__ibsen_locator_v1")
+      const helperKey = Symbol.for("__ibsen_locator_v2")
       try {
         delete (globalThis as Record<PropertyKey, unknown>)[helperKey]
         const countInDoc = new Function("document", `return (${capturedHelperDecl})`)(mockDoc) as (
@@ -1962,7 +1962,7 @@ describe("Locator & Evaluate", () => {
         }
       }
 
-      const helperKey = Symbol.for("__ibsen_locator_v1")
+      const helperKey = Symbol.for("__ibsen_locator_v2")
       try {
         delete (globalThis as Record<PropertyKey, unknown>)[helperKey]
         const runCount = new Function("document", `return (${decls[0]})`)(mockDoc) as (spec: unknown) => number
@@ -2036,7 +2036,7 @@ describe("Locator & Evaluate", () => {
       })
       yield* Locator.count(Locator.css(".seed")).pipe(Page.withIsolated(), Effect.provide(helperMock.layer))
 
-      const helperKey = Symbol.for("__ibsen_locator_v1")
+      const helperKey = Symbol.for("__ibsen_locator_v2")
       try {
         delete (globalThis as Record<PropertyKey, unknown>)[helperKey]
         const mockWindow = {

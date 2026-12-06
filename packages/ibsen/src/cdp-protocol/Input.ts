@@ -97,7 +97,7 @@ export interface DispatchDragEventParams {
  *
  * Experimental CDP API.
  */
-export const dispatchDragEvent: Cdp.Command<"Input.dispatchDragEvent", DispatchDragEventParams, void> = Cdp.command<DispatchDragEventParams, void>()("Input.dispatchDragEvent")
+export const dispatchDragEvent: Cdp.Command<"Input.dispatchDragEvent", DispatchDragEventParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DispatchDragEventParams, void>())("Input.dispatchDragEvent")
 
 /** Parameters for `Input.dispatchKeyEvent`. */
 export interface DispatchKeyEventParams {
@@ -155,7 +155,7 @@ export interface DispatchKeyEventParams {
 }
 
 /** Dispatches a key event to the page. */
-export const dispatchKeyEvent: Cdp.Command<"Input.dispatchKeyEvent", DispatchKeyEventParams, void> = Cdp.command<DispatchKeyEventParams, void>()("Input.dispatchKeyEvent")
+export const dispatchKeyEvent: Cdp.Command<"Input.dispatchKeyEvent", DispatchKeyEventParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DispatchKeyEventParams, void>())("Input.dispatchKeyEvent")
 
 /** Parameters for `Input.insertText`. */
 export interface InsertTextParams {
@@ -169,7 +169,7 @@ export interface InsertTextParams {
  *
  * Experimental CDP API.
  */
-export const insertText: Cdp.Command<"Input.insertText", InsertTextParams, void> = Cdp.command<InsertTextParams, void>()("Input.insertText")
+export const insertText: Cdp.Command<"Input.insertText", InsertTextParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<InsertTextParams, void>())("Input.insertText")
 
 /** Parameters for `Input.imeSetComposition`. */
 export interface ImeSetCompositionParams {
@@ -192,7 +192,7 @@ export interface ImeSetCompositionParams {
  *
  * Experimental CDP API.
  */
-export const imeSetComposition: Cdp.Command<"Input.imeSetComposition", ImeSetCompositionParams, void> = Cdp.command<ImeSetCompositionParams, void>()("Input.imeSetComposition")
+export const imeSetComposition: Cdp.Command<"Input.imeSetComposition", ImeSetCompositionParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ImeSetCompositionParams, void>())("Input.imeSetComposition")
 
 /** Parameters for `Input.dispatchMouseEvent`. */
 export interface DispatchMouseEventParams {
@@ -252,7 +252,7 @@ export interface DispatchMouseEventParams {
 }
 
 /** Dispatches a mouse event to the page. */
-export const dispatchMouseEvent: Cdp.Command<"Input.dispatchMouseEvent", DispatchMouseEventParams, void> = Cdp.command<DispatchMouseEventParams, void>()("Input.dispatchMouseEvent")
+export const dispatchMouseEvent: Cdp.Command<"Input.dispatchMouseEvent", DispatchMouseEventParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DispatchMouseEventParams, void>())("Input.dispatchMouseEvent")
 
 /** Parameters for `Input.dispatchTouchEvent`. */
 export interface DispatchTouchEventParams {
@@ -277,10 +277,10 @@ export interface DispatchTouchEventParams {
 }
 
 /** Dispatches a touch event to the page. */
-export const dispatchTouchEvent: Cdp.Command<"Input.dispatchTouchEvent", DispatchTouchEventParams, void> = Cdp.command<DispatchTouchEventParams, void>()("Input.dispatchTouchEvent")
+export const dispatchTouchEvent: Cdp.Command<"Input.dispatchTouchEvent", DispatchTouchEventParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DispatchTouchEventParams, void>())("Input.dispatchTouchEvent")
 
 /** Cancels any active dragging in the page. */
-export const cancelDragging: Cdp.Command<"Input.cancelDragging", void, void> = Cdp.command("Input.cancelDragging")
+export const cancelDragging: Cdp.Command<"Input.cancelDragging", void, void> = /*#__PURE__*/ Cdp.command("Input.cancelDragging")
 
 /** Parameters for `Input.emulateTouchFromMouseEvent`. */
 export interface EmulateTouchFromMouseEventParams {
@@ -312,7 +312,7 @@ export interface EmulateTouchFromMouseEventParams {
  *
  * Experimental CDP API.
  */
-export const emulateTouchFromMouseEvent: Cdp.Command<"Input.emulateTouchFromMouseEvent", EmulateTouchFromMouseEventParams, void> = Cdp.command<EmulateTouchFromMouseEventParams, void>()("Input.emulateTouchFromMouseEvent")
+export const emulateTouchFromMouseEvent: Cdp.Command<"Input.emulateTouchFromMouseEvent", EmulateTouchFromMouseEventParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EmulateTouchFromMouseEventParams, void>())("Input.emulateTouchFromMouseEvent")
 
 /** Parameters for `Input.setIgnoreInputEvents`. */
 export interface SetIgnoreInputEventsParams {
@@ -321,7 +321,7 @@ export interface SetIgnoreInputEventsParams {
 }
 
 /** Ignores input events (useful while auditing page). */
-export const setIgnoreInputEvents: Cdp.Command<"Input.setIgnoreInputEvents", SetIgnoreInputEventsParams, void> = Cdp.command<SetIgnoreInputEventsParams, void>()("Input.setIgnoreInputEvents")
+export const setIgnoreInputEvents: Cdp.Command<"Input.setIgnoreInputEvents", SetIgnoreInputEventsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetIgnoreInputEventsParams, void>())("Input.setIgnoreInputEvents")
 
 /** Parameters for `Input.setInterceptDrags`. */
 export interface SetInterceptDragsParams {
@@ -334,7 +334,7 @@ export interface SetInterceptDragsParams {
  *
  * Experimental CDP API.
  */
-export const setInterceptDrags: Cdp.Command<"Input.setInterceptDrags", SetInterceptDragsParams, void> = Cdp.command<SetInterceptDragsParams, void>()("Input.setInterceptDrags")
+export const setInterceptDrags: Cdp.Command<"Input.setInterceptDrags", SetInterceptDragsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInterceptDragsParams, void>())("Input.setInterceptDrags")
 
 /** Parameters for `Input.synthesizePinchGesture`. */
 export interface SynthesizePinchGestureParams {
@@ -358,7 +358,7 @@ export interface SynthesizePinchGestureParams {
  *
  * Experimental CDP API.
  */
-export const synthesizePinchGesture: Cdp.Command<"Input.synthesizePinchGesture", SynthesizePinchGestureParams, void> = Cdp.command<SynthesizePinchGestureParams, void>()("Input.synthesizePinchGesture")
+export const synthesizePinchGesture: Cdp.Command<"Input.synthesizePinchGesture", SynthesizePinchGestureParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SynthesizePinchGestureParams, void>())("Input.synthesizePinchGesture")
 
 /** Parameters for `Input.synthesizeScrollGesture`. */
 export interface SynthesizeScrollGestureParams {
@@ -402,7 +402,7 @@ export interface SynthesizeScrollGestureParams {
  *
  * Experimental CDP API.
  */
-export const synthesizeScrollGesture: Cdp.Command<"Input.synthesizeScrollGesture", SynthesizeScrollGestureParams, void> = Cdp.command<SynthesizeScrollGestureParams, void>()("Input.synthesizeScrollGesture")
+export const synthesizeScrollGesture: Cdp.Command<"Input.synthesizeScrollGesture", SynthesizeScrollGestureParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SynthesizeScrollGestureParams, void>())("Input.synthesizeScrollGesture")
 
 /** Parameters for `Input.synthesizeTapGesture`. */
 export interface SynthesizeTapGestureParams {
@@ -426,7 +426,7 @@ export interface SynthesizeTapGestureParams {
  *
  * Experimental CDP API.
  */
-export const synthesizeTapGesture: Cdp.Command<"Input.synthesizeTapGesture", SynthesizeTapGestureParams, void> = Cdp.command<SynthesizeTapGestureParams, void>()("Input.synthesizeTapGesture")
+export const synthesizeTapGesture: Cdp.Command<"Input.synthesizeTapGesture", SynthesizeTapGestureParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SynthesizeTapGestureParams, void>())("Input.synthesizeTapGesture")
 
 /** Payload for `Input.dragIntercepted`. */
 export interface DragInterceptedEvent {
@@ -439,4 +439,4 @@ export interface DragInterceptedEvent {
  *
  * Experimental CDP API.
  */
-export const dragIntercepted: Cdp.Event<"Input.dragIntercepted", DragInterceptedEvent> = Cdp.event<DragInterceptedEvent>()("Input.dragIntercepted")
+export const dragIntercepted: Cdp.Event<"Input.dragIntercepted", DragInterceptedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DragInterceptedEvent>())("Input.dragIntercepted")

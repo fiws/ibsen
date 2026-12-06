@@ -4,7 +4,10 @@
  * This domain allows detailed inspection of media elements.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as DOM from "./DOM.ts"
 import * as Cdp from "../cdp/Cdp.ts"
 
@@ -79,10 +82,10 @@ export interface Player {
 }
 
 /** Enables the Media domain */
-export const enable: Cdp.Command<"Media.enable", void, void> = Cdp.command("Media.enable")
+export const enable: Cdp.Command<"Media.enable", void, void> = /*#__PURE__*/ Cdp.command("Media.enable")
 
 /** Disables the Media domain. */
-export const disable: Cdp.Command<"Media.disable", void, void> = Cdp.command("Media.disable")
+export const disable: Cdp.Command<"Media.disable", void, void> = /*#__PURE__*/ Cdp.command("Media.disable")
 
 /** Payload for `Media.playerPropertiesChanged`. */
 export interface PlayerPropertiesChangedEvent {
@@ -94,7 +97,7 @@ export interface PlayerPropertiesChangedEvent {
  * This can be called multiple times, and can be used to set / override /
  * remove player properties. A null propValue indicates removal.
  */
-export const playerPropertiesChanged: Cdp.Event<"Media.playerPropertiesChanged", PlayerPropertiesChangedEvent> = Cdp.event<PlayerPropertiesChangedEvent>()("Media.playerPropertiesChanged")
+export const playerPropertiesChanged: Cdp.Event<"Media.playerPropertiesChanged", PlayerPropertiesChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PlayerPropertiesChangedEvent>())("Media.playerPropertiesChanged")
 
 /** Payload for `Media.playerEventsAdded`. */
 export interface PlayerEventsAddedEvent {
@@ -106,7 +109,7 @@ export interface PlayerEventsAddedEvent {
  * Send events as a list, allowing them to be batched on the browser for less
  * congestion. If batched, events must ALWAYS be in chronological order.
  */
-export const playerEventsAdded: Cdp.Event<"Media.playerEventsAdded", PlayerEventsAddedEvent> = Cdp.event<PlayerEventsAddedEvent>()("Media.playerEventsAdded")
+export const playerEventsAdded: Cdp.Event<"Media.playerEventsAdded", PlayerEventsAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PlayerEventsAddedEvent>())("Media.playerEventsAdded")
 
 /** Payload for `Media.playerMessagesLogged`. */
 export interface PlayerMessagesLoggedEvent {
@@ -115,7 +118,7 @@ export interface PlayerMessagesLoggedEvent {
 }
 
 /** Send a list of any messages that need to be delivered. */
-export const playerMessagesLogged: Cdp.Event<"Media.playerMessagesLogged", PlayerMessagesLoggedEvent> = Cdp.event<PlayerMessagesLoggedEvent>()("Media.playerMessagesLogged")
+export const playerMessagesLogged: Cdp.Event<"Media.playerMessagesLogged", PlayerMessagesLoggedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PlayerMessagesLoggedEvent>())("Media.playerMessagesLogged")
 
 /** Payload for `Media.playerErrorsRaised`. */
 export interface PlayerErrorsRaisedEvent {
@@ -124,7 +127,7 @@ export interface PlayerErrorsRaisedEvent {
 }
 
 /** Send a list of any errors that need to be delivered. */
-export const playerErrorsRaised: Cdp.Event<"Media.playerErrorsRaised", PlayerErrorsRaisedEvent> = Cdp.event<PlayerErrorsRaisedEvent>()("Media.playerErrorsRaised")
+export const playerErrorsRaised: Cdp.Event<"Media.playerErrorsRaised", PlayerErrorsRaisedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PlayerErrorsRaisedEvent>())("Media.playerErrorsRaised")
 
 /** Payload for `Media.playerCreated`. */
 export interface PlayerCreatedEvent {
@@ -136,4 +139,4 @@ export interface PlayerCreatedEvent {
  * a list of active players. If an agent is restored, it will receive one
  * event for each active player.
  */
-export const playerCreated: Cdp.Event<"Media.playerCreated", PlayerCreatedEvent> = Cdp.event<PlayerCreatedEvent>()("Media.playerCreated")
+export const playerCreated: Cdp.Event<"Media.playerCreated", PlayerCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PlayerCreatedEvent>())("Media.playerCreated")

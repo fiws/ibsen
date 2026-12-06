@@ -6,7 +6,7 @@
  * session, timeout, or schema validation errors.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
@@ -20,7 +20,7 @@ const ReasonTypeId = "~ibsen/cdp/CdpError/Reason" as const
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TransportError extends Schema.Error<TransportError>("ibsen/cdp/CdpError/TransportError")({
   _tag: Schema.tag("TransportError"),
@@ -42,7 +42,7 @@ export class TransportError extends Schema.Error<TransportError>("ibsen/cdp/CdpE
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/cdp/CdpError/ProtocolError")({
   _tag: Schema.tag("ProtocolError"),
@@ -67,7 +67,7 @@ export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/cdp/CdpErr
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class HttpError extends Schema.Error<HttpError>("ibsen/cdp/CdpError/HttpError")({
   _tag: Schema.tag("HttpError"),
@@ -91,7 +91,7 @@ export class HttpError extends Schema.Error<HttpError>("ibsen/cdp/CdpError/HttpE
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ClosedError extends Schema.Error<ClosedError>("ibsen/cdp/CdpError/ClosedError")({
   _tag: Schema.tag("ClosedError"),
@@ -111,7 +111,7 @@ export class ClosedError extends Schema.Error<ClosedError>("ibsen/cdp/CdpError/C
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/cdp/CdpError/TimeoutError")({
   _tag: Schema.tag("TimeoutError"),
@@ -133,7 +133,7 @@ export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/cdp/CdpError
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ValidationError extends Schema.Error<ValidationError>("ibsen/cdp/CdpError/ValidationError")({
   _tag: Schema.tag("ValidationError"),
@@ -152,7 +152,7 @@ export class ValidationError extends Schema.Error<ValidationError>("ibsen/cdp/Cd
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CdpErrorReason =
   | TransportError
@@ -167,7 +167,7 @@ export type CdpErrorReason =
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const CdpErrorReason: Schema.Union<[
   typeof TransportError,
@@ -195,9 +195,9 @@ export const CdpErrorReason: Schema.Union<[
  *
  * **Example** (Recovering from a protocol error)
  *
- * ```ts import.meta.vitest
+ * ```ts
  * import { Effect } from "effect"
- * import { CdpError } from "./index.ts"
+ * import { CdpError } from "ibsen/cdp"
  *
  * const operation = Effect.fail(new CdpError.CdpError({
  *   reason: new CdpError.TimeoutError({ method: "Page.navigate" })
@@ -211,7 +211,7 @@ export const CdpErrorReason: Schema.Union<[
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class CdpError extends Schema.Error<CdpError>("ibsen/cdp/CdpError/CdpError")({
   _tag: Schema.tag("CdpError"),
@@ -231,7 +231,7 @@ export class CdpError extends Schema.Error<CdpError>("ibsen/cdp/CdpError/CdpErro
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCdpError = (u: unknown): u is CdpError => Predicate.hasProperty(u, TypeId)
 
@@ -240,6 +240,6 @@ export const isCdpError = (u: unknown): u is CdpError => Predicate.hasProperty(u
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCdpErrorReason = (u: unknown): u is CdpErrorReason => Predicate.hasProperty(u, ReasonTypeId)

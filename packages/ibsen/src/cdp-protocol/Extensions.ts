@@ -4,7 +4,10 @@
  * Defines commands and events for browser extensions.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Storage areas. */
@@ -33,7 +36,7 @@ export interface TriggerActionParams {
 }
 
 /** Runs an extension default action. */
-export const triggerAction: Cdp.Command<"Extensions.triggerAction", TriggerActionParams, void> = Cdp.command<TriggerActionParams, void>()("Extensions.triggerAction")
+export const triggerAction: Cdp.Command<"Extensions.triggerAction", TriggerActionParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<TriggerActionParams, void>())("Extensions.triggerAction")
 
 /** Parameters for `Extensions.loadUnpacked`. */
 export interface LoadUnpackedParams {
@@ -54,7 +57,7 @@ export interface LoadUnpackedResult {
  * --load-extension CLI flags. Returns extension ID once the extension
  * has been installed.
  */
-export const loadUnpacked: Cdp.Command<"Extensions.loadUnpacked", LoadUnpackedParams, LoadUnpackedResult> = Cdp.command<LoadUnpackedParams, LoadUnpackedResult>()("Extensions.loadUnpacked")
+export const loadUnpacked: Cdp.Command<"Extensions.loadUnpacked", LoadUnpackedParams, LoadUnpackedResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<LoadUnpackedParams, LoadUnpackedResult>())("Extensions.loadUnpacked")
 
 /** Result for `Extensions.getExtensions`. */
 export interface GetExtensionsResult {
@@ -62,7 +65,7 @@ export interface GetExtensionsResult {
 }
 
 /** Gets a list of all unpacked extensions. */
-export const getExtensions: Cdp.Command<"Extensions.getExtensions", void, GetExtensionsResult> = Cdp.command<void, GetExtensionsResult>()("Extensions.getExtensions")
+export const getExtensions: Cdp.Command<"Extensions.getExtensions", void, GetExtensionsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetExtensionsResult>())("Extensions.getExtensions")
 
 /** Parameters for `Extensions.uninstall`. */
 export interface UninstallParams {
@@ -71,7 +74,7 @@ export interface UninstallParams {
 }
 
 /** Uninstalls an unpacked extension (others not supported) from the profile. */
-export const uninstall: Cdp.Command<"Extensions.uninstall", UninstallParams, void> = Cdp.command<UninstallParams, void>()("Extensions.uninstall")
+export const uninstall: Cdp.Command<"Extensions.uninstall", UninstallParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<UninstallParams, void>())("Extensions.uninstall")
 
 /** Parameters for `Extensions.getStorageItems`. */
 export interface GetStorageItemsParams {
@@ -92,7 +95,7 @@ export interface GetStorageItemsResult {
  * Gets data from extension storage in the given `storageArea`. If `keys` is
  * specified, these are used to filter the result.
  */
-export const getStorageItems: Cdp.Command<"Extensions.getStorageItems", GetStorageItemsParams, GetStorageItemsResult> = Cdp.command<GetStorageItemsParams, GetStorageItemsResult>()("Extensions.getStorageItems")
+export const getStorageItems: Cdp.Command<"Extensions.getStorageItems", GetStorageItemsParams, GetStorageItemsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetStorageItemsParams, GetStorageItemsResult>())("Extensions.getStorageItems")
 
 /** Parameters for `Extensions.removeStorageItems`. */
 export interface RemoveStorageItemsParams {
@@ -105,7 +108,7 @@ export interface RemoveStorageItemsParams {
 }
 
 /** Removes `keys` from extension storage in the given `storageArea`. */
-export const removeStorageItems: Cdp.Command<"Extensions.removeStorageItems", RemoveStorageItemsParams, void> = Cdp.command<RemoveStorageItemsParams, void>()("Extensions.removeStorageItems")
+export const removeStorageItems: Cdp.Command<"Extensions.removeStorageItems", RemoveStorageItemsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveStorageItemsParams, void>())("Extensions.removeStorageItems")
 
 /** Parameters for `Extensions.clearStorageItems`. */
 export interface ClearStorageItemsParams {
@@ -116,7 +119,7 @@ export interface ClearStorageItemsParams {
 }
 
 /** Clears extension storage in the given `storageArea`. */
-export const clearStorageItems: Cdp.Command<"Extensions.clearStorageItems", ClearStorageItemsParams, void> = Cdp.command<ClearStorageItemsParams, void>()("Extensions.clearStorageItems")
+export const clearStorageItems: Cdp.Command<"Extensions.clearStorageItems", ClearStorageItemsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ClearStorageItemsParams, void>())("Extensions.clearStorageItems")
 
 /** Parameters for `Extensions.setStorageItems`. */
 export interface SetStorageItemsParams {
@@ -132,4 +135,4 @@ export interface SetStorageItemsParams {
  * Sets `values` in extension storage in the given `storageArea`. The provided `values`
  * will be merged with existing values in the storage area.
  */
-export const setStorageItems: Cdp.Command<"Extensions.setStorageItems", SetStorageItemsParams, void> = Cdp.command<SetStorageItemsParams, void>()("Extensions.setStorageItems")
+export const setStorageItems: Cdp.Command<"Extensions.setStorageItems", SetStorageItemsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetStorageItemsParams, void>())("Extensions.setStorageItems")

@@ -6,7 +6,10 @@
  * reported through Debugger domain, similarly to regular breakpoints being hit.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Parameters for `EventBreakpoints.setInstrumentationBreakpoint`. */
@@ -16,7 +19,7 @@ export interface SetInstrumentationBreakpointParams {
 }
 
 /** Sets breakpoint on particular native event. */
-export const setInstrumentationBreakpoint: Cdp.Command<"EventBreakpoints.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, void> = Cdp.command<SetInstrumentationBreakpointParams, void>()("EventBreakpoints.setInstrumentationBreakpoint")
+export const setInstrumentationBreakpoint: Cdp.Command<"EventBreakpoints.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInstrumentationBreakpointParams, void>())("EventBreakpoints.setInstrumentationBreakpoint")
 
 /** Parameters for `EventBreakpoints.removeInstrumentationBreakpoint`. */
 export interface RemoveInstrumentationBreakpointParams {
@@ -25,7 +28,7 @@ export interface RemoveInstrumentationBreakpointParams {
 }
 
 /** Removes breakpoint on particular native event. */
-export const removeInstrumentationBreakpoint: Cdp.Command<"EventBreakpoints.removeInstrumentationBreakpoint", RemoveInstrumentationBreakpointParams, void> = Cdp.command<RemoveInstrumentationBreakpointParams, void>()("EventBreakpoints.removeInstrumentationBreakpoint")
+export const removeInstrumentationBreakpoint: Cdp.Command<"EventBreakpoints.removeInstrumentationBreakpoint", RemoveInstrumentationBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveInstrumentationBreakpointParams, void>())("EventBreakpoints.removeInstrumentationBreakpoint")
 
 /** Removes all breakpoints */
-export const disable: Cdp.Command<"EventBreakpoints.disable", void, void> = Cdp.command("EventBreakpoints.disable")
+export const disable: Cdp.Command<"EventBreakpoints.disable", void, void> = /*#__PURE__*/ Cdp.command("EventBreakpoints.disable")

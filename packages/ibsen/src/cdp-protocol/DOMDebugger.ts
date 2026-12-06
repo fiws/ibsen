@@ -3,7 +3,10 @@
 /**
  * DOM debugging allows setting breakpoints on particular DOM operations and events. JavaScript
  * execution will stop on these operations as if there was a regular breakpoint set.
+ *
+ * @module
  */
+
 import type * as Runtime from "./Runtime.ts"
 import type * as DOM from "./DOM.ts"
 import * as Cdp from "../cdp/Cdp.ts"
@@ -65,7 +68,7 @@ export interface GetEventListenersResult {
 }
 
 /** Returns event listeners of the given object. */
-export const getEventListeners: Cdp.Command<"DOMDebugger.getEventListeners", GetEventListenersParams, GetEventListenersResult> = Cdp.command<GetEventListenersParams, GetEventListenersResult>()("DOMDebugger.getEventListeners")
+export const getEventListeners: Cdp.Command<"DOMDebugger.getEventListeners", GetEventListenersParams, GetEventListenersResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetEventListenersParams, GetEventListenersResult>())("DOMDebugger.getEventListeners")
 
 /** Parameters for `DOMDebugger.removeDOMBreakpoint`. */
 export interface RemoveDOMBreakpointParams {
@@ -76,7 +79,7 @@ export interface RemoveDOMBreakpointParams {
 }
 
 /** Removes DOM breakpoint that was set using `setDOMBreakpoint`. */
-export const removeDOMBreakpoint: Cdp.Command<"DOMDebugger.removeDOMBreakpoint", RemoveDOMBreakpointParams, void> = Cdp.command<RemoveDOMBreakpointParams, void>()("DOMDebugger.removeDOMBreakpoint")
+export const removeDOMBreakpoint: Cdp.Command<"DOMDebugger.removeDOMBreakpoint", RemoveDOMBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveDOMBreakpointParams, void>())("DOMDebugger.removeDOMBreakpoint")
 
 /** Parameters for `DOMDebugger.removeEventListenerBreakpoint`. */
 export interface RemoveEventListenerBreakpointParams {
@@ -91,7 +94,7 @@ export interface RemoveEventListenerBreakpointParams {
 }
 
 /** Removes breakpoint on particular DOM event. */
-export const removeEventListenerBreakpoint: Cdp.Command<"DOMDebugger.removeEventListenerBreakpoint", RemoveEventListenerBreakpointParams, void> = Cdp.command<RemoveEventListenerBreakpointParams, void>()("DOMDebugger.removeEventListenerBreakpoint")
+export const removeEventListenerBreakpoint: Cdp.Command<"DOMDebugger.removeEventListenerBreakpoint", RemoveEventListenerBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveEventListenerBreakpointParams, void>())("DOMDebugger.removeEventListenerBreakpoint")
 
 /** Parameters for `DOMDebugger.removeInstrumentationBreakpoint`. */
 export interface RemoveInstrumentationBreakpointParams {
@@ -108,7 +111,7 @@ export interface RemoveInstrumentationBreakpointParams {
  *
  * @deprecated
  */
-export const removeInstrumentationBreakpoint: Cdp.Command<"DOMDebugger.removeInstrumentationBreakpoint", RemoveInstrumentationBreakpointParams, void> = Cdp.command<RemoveInstrumentationBreakpointParams, void>()("DOMDebugger.removeInstrumentationBreakpoint")
+export const removeInstrumentationBreakpoint: Cdp.Command<"DOMDebugger.removeInstrumentationBreakpoint", RemoveInstrumentationBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveInstrumentationBreakpointParams, void>())("DOMDebugger.removeInstrumentationBreakpoint")
 
 /** Parameters for `DOMDebugger.removeXHRBreakpoint`. */
 export interface RemoveXHRBreakpointParams {
@@ -117,7 +120,7 @@ export interface RemoveXHRBreakpointParams {
 }
 
 /** Removes breakpoint from XMLHttpRequest. */
-export const removeXHRBreakpoint: Cdp.Command<"DOMDebugger.removeXHRBreakpoint", RemoveXHRBreakpointParams, void> = Cdp.command<RemoveXHRBreakpointParams, void>()("DOMDebugger.removeXHRBreakpoint")
+export const removeXHRBreakpoint: Cdp.Command<"DOMDebugger.removeXHRBreakpoint", RemoveXHRBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveXHRBreakpointParams, void>())("DOMDebugger.removeXHRBreakpoint")
 
 /** Parameters for `DOMDebugger.setBreakOnCSPViolation`. */
 export interface SetBreakOnCSPViolationParams {
@@ -130,7 +133,7 @@ export interface SetBreakOnCSPViolationParams {
  *
  * Experimental CDP API.
  */
-export const setBreakOnCSPViolation: Cdp.Command<"DOMDebugger.setBreakOnCSPViolation", SetBreakOnCSPViolationParams, void> = Cdp.command<SetBreakOnCSPViolationParams, void>()("DOMDebugger.setBreakOnCSPViolation")
+export const setBreakOnCSPViolation: Cdp.Command<"DOMDebugger.setBreakOnCSPViolation", SetBreakOnCSPViolationParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBreakOnCSPViolationParams, void>())("DOMDebugger.setBreakOnCSPViolation")
 
 /** Parameters for `DOMDebugger.setDOMBreakpoint`. */
 export interface SetDOMBreakpointParams {
@@ -141,7 +144,7 @@ export interface SetDOMBreakpointParams {
 }
 
 /** Sets breakpoint on particular operation with DOM. */
-export const setDOMBreakpoint: Cdp.Command<"DOMDebugger.setDOMBreakpoint", SetDOMBreakpointParams, void> = Cdp.command<SetDOMBreakpointParams, void>()("DOMDebugger.setDOMBreakpoint")
+export const setDOMBreakpoint: Cdp.Command<"DOMDebugger.setDOMBreakpoint", SetDOMBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetDOMBreakpointParams, void>())("DOMDebugger.setDOMBreakpoint")
 
 /** Parameters for `DOMDebugger.setEventListenerBreakpoint`. */
 export interface SetEventListenerBreakpointParams {
@@ -157,7 +160,7 @@ export interface SetEventListenerBreakpointParams {
 }
 
 /** Sets breakpoint on particular DOM event. */
-export const setEventListenerBreakpoint: Cdp.Command<"DOMDebugger.setEventListenerBreakpoint", SetEventListenerBreakpointParams, void> = Cdp.command<SetEventListenerBreakpointParams, void>()("DOMDebugger.setEventListenerBreakpoint")
+export const setEventListenerBreakpoint: Cdp.Command<"DOMDebugger.setEventListenerBreakpoint", SetEventListenerBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetEventListenerBreakpointParams, void>())("DOMDebugger.setEventListenerBreakpoint")
 
 /** Parameters for `DOMDebugger.setInstrumentationBreakpoint`. */
 export interface SetInstrumentationBreakpointParams {
@@ -174,7 +177,7 @@ export interface SetInstrumentationBreakpointParams {
  *
  * @deprecated
  */
-export const setInstrumentationBreakpoint: Cdp.Command<"DOMDebugger.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, void> = Cdp.command<SetInstrumentationBreakpointParams, void>()("DOMDebugger.setInstrumentationBreakpoint")
+export const setInstrumentationBreakpoint: Cdp.Command<"DOMDebugger.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInstrumentationBreakpointParams, void>())("DOMDebugger.setInstrumentationBreakpoint")
 
 /** Parameters for `DOMDebugger.setXHRBreakpoint`. */
 export interface SetXHRBreakpointParams {
@@ -183,4 +186,4 @@ export interface SetXHRBreakpointParams {
 }
 
 /** Sets breakpoint on XMLHttpRequest. */
-export const setXHRBreakpoint: Cdp.Command<"DOMDebugger.setXHRBreakpoint", SetXHRBreakpointParams, void> = Cdp.command<SetXHRBreakpointParams, void>()("DOMDebugger.setXHRBreakpoint")
+export const setXHRBreakpoint: Cdp.Command<"DOMDebugger.setXHRBreakpoint", SetXHRBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetXHRBreakpointParams, void>())("DOMDebugger.setXHRBreakpoint")

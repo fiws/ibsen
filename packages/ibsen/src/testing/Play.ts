@@ -68,7 +68,7 @@
  * ```
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import type * as Effect from "effect/Effect"
@@ -123,7 +123,7 @@ type VoidEffect<T> = T extends Effect.Effect<infer A, any, any> ? [A] extends [v
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const PlayErrorTypeId = "~ibsen/testing/Play/PlayError" as const
 
@@ -132,7 +132,7 @@ export const PlayErrorTypeId = "~ibsen/testing/Play/PlayError" as const
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const PlayTypeId = "~ibsen/testing/Play" as const
 
@@ -141,7 +141,7 @@ export const PlayTypeId = "~ibsen/testing/Play" as const
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const StepRecord = Schema.Struct({
   index: Schema.Int,
@@ -156,7 +156,7 @@ export const StepRecord = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type StepRecord = typeof StepRecord.Type
 
@@ -171,7 +171,7 @@ export type StepRecord = typeof StepRecord.Type
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class PlayError extends Schema.Error<PlayError>(
   "ibsen/testing/Play/PlayError"
@@ -232,7 +232,7 @@ export class PlayError extends Schema.Error<PlayError>(
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isPlayError = (u: unknown): u is PlayError => Predicate.hasProperty(u, PlayErrorTypeId)
 
@@ -241,7 +241,7 @@ export const isPlayError = (u: unknown): u is PlayError => Predicate.hasProperty
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isPlay = (u: unknown): u is Play => Predicate.hasProperty(u, PlayTypeId)
 
@@ -258,7 +258,7 @@ export const isPlay = (u: unknown): u is Play => Predicate.hasProperty(u, PlayTy
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FailureContext {
   readonly stepIndex: number
@@ -276,7 +276,7 @@ export interface FailureContext {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PendingRequest {
   readonly name: string
@@ -298,7 +298,7 @@ export interface PendingRequest {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface SetupOptions<RRoutes = never, RDialogs = never, RFailure = never> {
   readonly viewport?: Page.Viewport | undefined
@@ -326,7 +326,7 @@ export interface SetupOptions<RRoutes = never, RDialogs = never, RFailure = neve
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type NavigationOptions =
   | {
@@ -354,7 +354,7 @@ export type NavigationOptions =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type PlayOptions<RRoutes = never, RDialogs = never, RFailure = never> =
   & SetupOptions<RRoutes, RDialogs, RFailure>
@@ -366,7 +366,7 @@ export type PlayOptions<RRoutes = never, RDialogs = never, RFailure = never> =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PlayNetwork {
   /** Currently paused held network requests on this cursor's page (including kept entries), oldest first. */
@@ -563,7 +563,7 @@ export interface PlayNetwork {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PlayDialogs {
   /** Enqueues an expected JavaScript dialog to be answered when triggered by a subsequent step. */
@@ -601,7 +601,7 @@ export interface PlayDialogs {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PlayClock {
   /** Installs a scoped fake clock on the active page for the remainder of the play scope. */
@@ -636,7 +636,7 @@ export interface PlayClock {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface LocatorExpectMatchers {
   toBeVisible(options?: Expect.ExpectOptions | undefined): Effect.Effect<void, PlayError>
@@ -689,7 +689,7 @@ export interface LocatorExpectMatchers {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface LocatorExpect extends LocatorExpectMatchers {
   /** Negated locator matchers, polling until the inverted condition holds. */
@@ -704,7 +704,7 @@ export interface LocatorExpect extends LocatorExpectMatchers {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PlayExpect {
   (locator: Locator.Locator): LocatorExpect
@@ -745,7 +745,7 @@ export interface PlayExpect {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Play extends Pipeable.Pipeable {
   readonly [PlayTypeId]: typeof PlayTypeId
@@ -983,7 +983,7 @@ export interface Play extends Pipeable.Pipeable {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface TabbedPlay extends Play {
   /** Runs `f` with a child cursor bound to the named tab `name`. */
@@ -1019,7 +1019,7 @@ const errorFactory: InternalPlay.PlayErrorFactory = {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make: {
   (options?: PlayOptions<never, never, never> | undefined): Effect.Effect<Play, PlayError, Page.Page | Scope.Scope>
@@ -1055,7 +1055,7 @@ export const make: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const open: {
   (

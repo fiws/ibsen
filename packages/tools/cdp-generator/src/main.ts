@@ -7,7 +7,7 @@
  * `--out` (or verifies freshness with `--check`).
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as CdpDiscovery from "ibsen/cdp/CdpDiscovery"
 import * as CliError from "effect/cli/CliError"
@@ -30,7 +30,7 @@ import * as Protocol from "./Protocol.ts"
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class CdpGeneratorCliError extends Data.TaggedError("CdpGeneratorCliError")<{
   readonly message: string
@@ -127,6 +127,18 @@ const loadRemoteSpec = Effect.fnUntraced(function*(rawUrl: string) {
   )
 })
 
+const readOptionalFile = (
+  fs: FileSystem.FileSystem,
+  target: string
+): Effect.Effect<string | undefined, CdpGeneratorCliError> =>
+  fs.readFileString(target).pipe(
+    Effect.catch((error) =>
+      error.reason._tag === "NotFound"
+        ? Effect.succeed(undefined)
+        : Effect.fail(new CdpGeneratorCliError({ message: `Failed to read "${target}": ${error.message}` }))
+    )
+  )
+
 const root = Command.make("cdpgen", {
   input: inputFlag,
   url: urlFlag,
@@ -146,6 +158,15 @@ const root = Command.make("cdpgen", {
       })
     }
 
+    const domains = Option.isSome(flags.domains)
+      ? flags.domains.value.split(",").map((d) => d.trim()).filter((d) => d.length > 0)
+      : undefined
+    if (domains !== undefined && domains.length === 0) {
+      return yield* new CliError.UserError({
+        cause: "--domains must contain at least one domain name."
+      })
+    }
+
     const specs: Array<Protocol.ProtocolSpec> = []
     for (const filePath of flags.input) {
       specs.push(yield* loadInputFile(filePath))
@@ -153,10 +174,6 @@ const root = Command.make("cdpgen", {
     if (Option.isSome(flags.url)) {
       specs.push(yield* loadRemoteSpec(flags.url.value))
     }
-
-    const domains = Option.isSome(flags.domains)
-      ? flags.domains.value.split(",").map((d) => d.trim()).filter((d) => d.length > 0)
-      : undefined
 
     const generated = yield* Effect.fromResult(Generator.generate(specs, {
       domains,
@@ -176,7 +193,7 @@ const root = Command.make("cdpgen", {
       const stale: Array<string> = []
       for (const file of generated) {
         const target = path.join(outDir, file.name)
-        const existing = yield* fs.readFileString(target).pipe(Effect.orElseSucceed(() => undefined))
+        const existing = yield* readOptionalFile(fs, target)
         if (existing !== file.content) {
           stale.push(file.name)
         }
@@ -200,7 +217,7 @@ const root = Command.make("cdpgen", {
 
     for (const file of generated) {
       const target = path.join(outDir, file.name)
-      const existing = yield* fs.readFileString(target).pipe(Effect.orElseSucceed(() => undefined))
+      const existing = yield* readOptionalFile(fs, target)
       if (existing === file.content) continue
       yield* fs.writeFileString(target, file.content).pipe(
         Effect.mapError((error) =>
@@ -222,7 +239,7 @@ const root = Command.make("cdpgen", {
  *
  * @stability experimental
  * @category running
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const run: Effect.Effect<
   void,

@@ -10,7 +10,7 @@
  * automatically.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Context from "effect/Context"
 import type * as Duration from "effect/Duration"
@@ -35,17 +35,18 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.BrowserPoolTypeId
 
 /**
  * Sizing, lifetime, and default context configuration shared by {@link make},
- * {@link layer}, `Chromium.layerPool`, and `Firefox.layerPool`.
+ * {@link layer}, `Chromium.layerPool`, `Firefox.layerPool`, and
+ * `TinyBrowser.layerPool`.
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PoolOptions {
   /** Minimum number of browser instances kept warm in the pool. Defaults to `1`. */
@@ -75,7 +76,7 @@ export interface PoolOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BrowserPool extends Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -86,7 +87,7 @@ export interface BrowserPool extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BrowserPool: Context.Service<BrowserPool, BrowserPool> = InternalServices.BrowserPool
 
@@ -95,7 +96,7 @@ export const BrowserPool: Context.Service<BrowserPool, BrowserPool> = InternalSe
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBrowserPool = (u: unknown): u is BrowserPool => Predicate.hasProperty(u, TypeId)
 
@@ -107,14 +108,15 @@ export const isBrowserPool = (u: unknown): u is BrowserPool => Predicate.hasProp
  *
  * Defaults to `min: 1`, `max: Math.max(min, 1)`, and `maxPagesPerBrowser: 16`.
  * When creating a context or page fails because a pooled browser disconnected,
- * the unhealthy browser is invalidated and acquisition is retried once.
+ * the unhealthy browser is invalidated and acquisition is retried up to
+ * `Math.min(max, 8)` times.
  *
  * @see {@link layer} for the `Layer` variant
  * @see {@link fromBrowser} to wrap an already-constructed {@link Browser.Browser}
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make = <R>(
   options: PoolOptions & {
@@ -131,7 +133,7 @@ export const make = <R>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = <R>(
   options: PoolOptions & {
@@ -153,7 +155,7 @@ export const layer = <R>(
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fromBrowser = (
   browser: Browser.Browser,
@@ -171,7 +173,7 @@ export const fromBrowser = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerFromBrowser = (options?: {
   readonly maxPages?: number | undefined
@@ -198,7 +200,7 @@ export const layerFromBrowser = (options?: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withPage: {
   (
@@ -261,7 +263,7 @@ export const withPage: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withContext: {
   (
@@ -291,7 +293,7 @@ export const withContext: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerPage: {
   (
@@ -333,7 +335,7 @@ export const layerPage: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerContext = (
   options?: BrowserContext.ContextOptions | undefined
@@ -349,7 +351,7 @@ export const layerContext = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const stats: Effect.Effect<Pool.Stats, never, BrowserPool> = Effect.flatMap(
   BrowserPool,
@@ -366,7 +368,7 @@ export const stats: Effect.Effect<Pool.Stats, never, BrowserPool> = Effect.flatM
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withDefaultContext: {
   (
@@ -400,7 +402,7 @@ export const withDefaultContext: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withContextSetup: {
   <RSetup>(
@@ -454,7 +456,7 @@ export const withContextSetup: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withPageSetup: {
   <RSetup>(
@@ -504,7 +506,7 @@ export const withPageSetup: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const get: Effect.Effect<Browser.Browser, BrowserError.BrowserError, BrowserPool | Scope.Scope> = Effect.flatMap(
   BrowserPool,
@@ -517,7 +519,7 @@ export const get: Effect.Effect<Browser.Browser, BrowserError.BrowserError, Brow
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const invalidate = (browser: Browser.Browser): Effect.Effect<void, never, BrowserPool> =>
   Effect.flatMap(BrowserPool, (pool) => InternalDrivers.getPoolDriver(pool).invalidate(browser))

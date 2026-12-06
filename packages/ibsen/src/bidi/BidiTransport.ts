@@ -6,7 +6,7 @@
  * an in-memory test transport (`make`).
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Context from "effect/Context"
 import type * as Duration from "effect/Duration"
@@ -23,7 +23,7 @@ import * as BidiError from "./BidiError.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/bidi/BidiTransport" as const
 
@@ -37,7 +37,7 @@ export const TypeId = "~ibsen/bidi/BidiTransport" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BidiTransport {
   readonly [TypeId]: typeof TypeId
@@ -50,7 +50,7 @@ export interface BidiTransport {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BidiTransport: Context.Service<BidiTransport, BidiTransport> = Context.Service<BidiTransport>(
   "ibsen/bidi/BidiTransport"
@@ -61,7 +61,7 @@ export const BidiTransport: Context.Service<BidiTransport, BidiTransport> = Cont
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBidiTransport = (u: unknown): u is BidiTransport => Predicate.hasProperty(u, TypeId)
 
@@ -76,7 +76,7 @@ export const isBidiTransport = (u: unknown): u is BidiTransport => Predicate.has
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make = (options: {
   readonly send: (frame: string) => Effect.Effect<void, BidiError.BidiError>
@@ -116,7 +116,7 @@ const socketErrorToBidiError = (error: Socket.SocketError): BidiError.BidiError 
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeSocket: (
   socket: Socket.Socket
@@ -139,7 +139,7 @@ export const makeSocket: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerSocket: Layer.Layer<BidiTransport, BidiError.BidiError, Socket.Socket> = Layer.effect(
   BidiTransport,
@@ -152,7 +152,7 @@ export const layerSocket: Layer.Layer<BidiTransport, BidiError.BidiError, Socket
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -171,7 +171,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,

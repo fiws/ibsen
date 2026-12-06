@@ -9,7 +9,7 @@
  * or `Play.make({ hold: [...] })` / `Play.open({ hold: [...] })`.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Effect from "effect/Effect"
 import type * as Headers from "effect/http/Headers"
@@ -31,7 +31,7 @@ import type * as Play from "./Play.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const RequestDefTypeId = "~ibsen/testing/Network/RequestDef" as const
 
@@ -44,7 +44,7 @@ export const RequestDefTypeId = "~ibsen/testing/Network/RequestDef" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RequestDef<
   out Body = Option.Option<string>,
@@ -63,7 +63,7 @@ export interface RequestDef<
  * Type-level helpers for {@link RequestDef}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export declare namespace RequestDef {
   /**
@@ -72,7 +72,7 @@ export declare namespace RequestDef {
    * and response encoding service requirements `REnc` of a {@link RequestDef}.
    *
    * @category models
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export interface Variance<out Body, out R, in Response = unknown, out REnc = never> {
     readonly [RequestDefTypeId]: {
@@ -87,7 +87,7 @@ export declare namespace RequestDef {
    * Extracts the decoded request body type `Body` from a {@link RequestDef}.
    *
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Body<T> = T extends RequestDef<infer Body, any, any, any> ? Body : never
 
@@ -96,7 +96,7 @@ export declare namespace RequestDef {
    * {@link RequestDef}.
    *
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Context<T> = T extends RequestDef<any, infer R, any, any> ? R : never
 
@@ -105,7 +105,7 @@ export declare namespace RequestDef {
    * {@link RequestDef}.
    *
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Response<T> = T extends RequestDef<any, any, infer Response, any> ? Response : never
 
@@ -114,7 +114,7 @@ export declare namespace RequestDef {
    * {@link RequestDef}.
    *
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type ResponseContext<T> = T extends RequestDef<any, any, any, infer REnc> ? REnc : never
 }
@@ -146,7 +146,7 @@ const RequestDefProto = {
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const HeldRequestTypeId = "~ibsen/testing/Network/HeldRequest" as const
 
@@ -159,7 +159,7 @@ export const HeldRequestTypeId = "~ibsen/testing/Network/HeldRequest" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface MatchedRequest<out Body = Option.Option<string>> {
   readonly request: Intercept.InterceptedRequest
@@ -188,7 +188,7 @@ export interface MatchedRequest<out Body = Option.Option<string>> {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface HeldRequest<
   out Body = Option.Option<string>,
@@ -200,7 +200,7 @@ export interface HeldRequest<
  * Type-level helpers for {@link HeldRequest}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export declare namespace HeldRequest {
   /**
@@ -209,7 +209,7 @@ export declare namespace HeldRequest {
    * service requirements `REnc` of a {@link HeldRequest}.
    *
    * @category models
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export interface Variance<out Body, in Response = unknown, out REnc = never> {
     readonly [HeldRequestTypeId]: {
@@ -236,7 +236,7 @@ type ValidNetworkCheckEffectValue<A> = 0 extends 1 & A ? unknown
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CheckContext<Ret> = 0 extends 1 & Ret ? never
   : [Ret] extends [never] ? never
@@ -253,7 +253,7 @@ export type CheckContext<Ret> = 0 extends 1 & Ret ? never
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CheckReturn<Ret> = 0 extends 1 & Ret ? unknown
   : unknown extends Ret ? "Network check must return void or Effect<void>"
@@ -267,7 +267,7 @@ export type CheckReturn<Ret> = 0 extends 1 & Ret ? unknown
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isRequestDef = (u: unknown): u is RequestDef<any, any, any, any> =>
   Predicate.hasProperty(u, RequestDefTypeId)
@@ -277,7 +277,7 @@ export const isRequestDef = (u: unknown): u is RequestDef<any, any, any, any> =>
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isHeldRequest = (u: unknown): u is HeldRequest<any, any, any> =>
   Predicate.hasProperty(u, HeldRequestTypeId)
@@ -399,7 +399,7 @@ const resolveUrlPattern = (pattern: string, baseUrl: string): string => {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const define: {
   <SBody extends Schema.Constraint, SResp extends Schema.Constraint>(

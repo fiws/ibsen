@@ -143,12 +143,42 @@ describe("cdpgen CLI", () => {
       assert.isTrue(yield* fs.exists(path.join(outDir, "Page.ts")))
     }).pipe(Effect.provide(NodeServices.layer)))
 
-  it.effect("exits with code 2 when neither --input nor --url is supplied", () =>
+  it.effect("exits with code 2 when neither --input nor --url is supplied or --domains is empty", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
       const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "cdpgen-usage-" })
       const res = yield* runCli(["--out", tmpDir])
       assert.strictEqual(res.exitCode, 2)
+
+      const missingSpec = path.join(tmpDir, "does-not-exist.json")
+      const emptyDomains = yield* runCli(["--input", missingSpec, "--domains", " , ", "--out", tmpDir])
+      assert.strictEqual(emptyDomains.exitCode, 2)
+      assert.include(emptyDomains.stderr, "--domains must contain at least one domain name.")
+    }).pipe(Effect.provide(NodeServices.layer)))
+
+  it.effect("supports --cdp-import and surfaces non-NotFound read errors", () =>
+    Effect.gen(function*() {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "cdpgen-import-" })
+      const specPath = path.join(tmpDir, "protocol.json")
+      const outDir = path.join(tmpDir, "out")
+      yield* fs.writeFileString(specPath, JSON.stringify(sampleProtocol))
+
+      const res = yield* runCli(["--input", specPath, "--out", outDir, "--cdp-import", "../cdp/Cdp.ts"])
+      assert.strictEqual(res.exitCode, 0)
+      assert.include(yield* fs.readFileString(path.join(outDir, "Page.ts")), `import * as Cdp from "../cdp/Cdp.ts"`)
+
+      const badOutDir = path.join(tmpDir, "bad-out")
+      yield* fs.makeDirectory(path.join(badOutDir, "Page.ts"), { recursive: true })
+      const checkErr = yield* runCli(["--input", specPath, "--out", badOutDir, "--check"])
+      assert.strictEqual(checkErr.exitCode, 1)
+      assert.include(checkErr.stderr, "Failed to read")
+
+      const writeErr = yield* runCli(["--input", specPath, "--out", badOutDir])
+      assert.strictEqual(writeErr.exitCode, 1)
+      assert.include(writeErr.stderr, "Failed to read")
     }).pipe(Effect.provide(NodeServices.layer)))
 
   it.effect("bin entrypoint executes end-to-end as a Node subprocess", () =>

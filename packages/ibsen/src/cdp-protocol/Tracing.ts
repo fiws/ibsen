@@ -96,7 +96,7 @@ export type MemoryDumpLevelOfDetail = "background" | "light" | "detailed"
 export type TracingBackend = "auto" | "chrome" | "system"
 
 /** Stop trace events collection. */
-export const end: Cdp.Command<"Tracing.end", void, void> = Cdp.command("Tracing.end")
+export const end: Cdp.Command<"Tracing.end", void, void> = /*#__PURE__*/ Cdp.command("Tracing.end")
 
 /** Result for `Tracing.getCategories`. */
 export interface GetCategoriesResult {
@@ -109,7 +109,7 @@ export interface GetCategoriesResult {
  *
  * Experimental CDP API.
  */
-export const getCategories: Cdp.Command<"Tracing.getCategories", void, GetCategoriesResult> = Cdp.command<void, GetCategoriesResult>()("Tracing.getCategories")
+export const getCategories: Cdp.Command<"Tracing.getCategories", void, GetCategoriesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetCategoriesResult>())("Tracing.getCategories")
 
 /** Result for `Tracing.getTrackEventDescriptor`. */
 export interface GetTrackEventDescriptorResult {
@@ -122,7 +122,7 @@ export interface GetTrackEventDescriptorResult {
  *
  * Experimental CDP API.
  */
-export const getTrackEventDescriptor: Cdp.Command<"Tracing.getTrackEventDescriptor", void, GetTrackEventDescriptorResult> = Cdp.command<void, GetTrackEventDescriptorResult>()("Tracing.getTrackEventDescriptor")
+export const getTrackEventDescriptor: Cdp.Command<"Tracing.getTrackEventDescriptor", void, GetTrackEventDescriptorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetTrackEventDescriptorResult>())("Tracing.getTrackEventDescriptor")
 
 /** Parameters for `Tracing.recordClockSyncMarker`. */
 export interface RecordClockSyncMarkerParams {
@@ -135,7 +135,7 @@ export interface RecordClockSyncMarkerParams {
  *
  * Experimental CDP API.
  */
-export const recordClockSyncMarker: Cdp.Command<"Tracing.recordClockSyncMarker", RecordClockSyncMarkerParams, void> = Cdp.command<RecordClockSyncMarkerParams, void>()("Tracing.recordClockSyncMarker")
+export const recordClockSyncMarker: Cdp.Command<"Tracing.recordClockSyncMarker", RecordClockSyncMarkerParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RecordClockSyncMarkerParams, void>())("Tracing.recordClockSyncMarker")
 
 /** Parameters for `Tracing.requestMemoryDump`. */
 export interface RequestMemoryDumpParams {
@@ -158,7 +158,7 @@ export interface RequestMemoryDumpResult {
  *
  * Experimental CDP API.
  */
-export const requestMemoryDump: Cdp.Command<"Tracing.requestMemoryDump", RequestMemoryDumpParams, RequestMemoryDumpResult> = Cdp.command<RequestMemoryDumpParams, RequestMemoryDumpResult>()("Tracing.requestMemoryDump")
+export const requestMemoryDump: Cdp.Command<"Tracing.requestMemoryDump", RequestMemoryDumpParams, RequestMemoryDumpResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RequestMemoryDumpParams, RequestMemoryDumpResult>())("Tracing.requestMemoryDump")
 
 /** Parameters for `Tracing.start`. */
 export interface StartParams {
@@ -238,7 +238,7 @@ export interface StartParams {
 }
 
 /** Start trace events collection. */
-export const start: Cdp.Command<"Tracing.start", StartParams, void> = Cdp.command<StartParams, void>()("Tracing.start")
+export const start: Cdp.Command<"Tracing.start", StartParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StartParams, void>())("Tracing.start")
 
 /** Payload for `Tracing.bufferUsage`. */
 export interface BufferUsageEvent {
@@ -257,7 +257,7 @@ export interface BufferUsageEvent {
 }
 
 /** Experimental CDP API. */
-export const bufferUsage: Cdp.Event<"Tracing.bufferUsage", BufferUsageEvent> = Cdp.event<BufferUsageEvent>()("Tracing.bufferUsage")
+export const bufferUsage: Cdp.Event<"Tracing.bufferUsage", BufferUsageEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<BufferUsageEvent>())("Tracing.bufferUsage")
 
 /** Payload for `Tracing.dataCollected`. */
 export interface DataCollectedEvent {
@@ -270,7 +270,7 @@ export interface DataCollectedEvent {
  *
  * Experimental CDP API.
  */
-export const dataCollected: Cdp.Event<"Tracing.dataCollected", DataCollectedEvent> = Cdp.event<DataCollectedEvent>()("Tracing.dataCollected")
+export const dataCollected: Cdp.Event<"Tracing.dataCollected", DataCollectedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DataCollectedEvent>())("Tracing.dataCollected")
 
 /** Payload for `Tracing.tracingComplete`. */
 export interface TracingCompleteEvent {
@@ -291,4 +291,4 @@ export interface TracingCompleteEvent {
  * Signals that tracing is stopped and there is no trace buffers pending flush, all data were
  * delivered via dataCollected events.
  */
-export const tracingComplete: Cdp.Event<"Tracing.tracingComplete", TracingCompleteEvent> = Cdp.event<TracingCompleteEvent>()("Tracing.tracingComplete")
+export const tracingComplete: Cdp.Event<"Tracing.tracingComplete", TracingCompleteEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<TracingCompleteEvent>())("Tracing.tracingComplete")

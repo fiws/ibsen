@@ -4,7 +4,10 @@
  * This domain exposes the current state of the CrashReportContext API.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Page from "./Page.ts"
 import * as Cdp from "../cdp/Cdp.ts"
 
@@ -22,4 +25,4 @@ export interface GetEntriesResult {
 }
 
 /** Returns all entries in the CrashReportContext across all frames in the page. */
-export const getEntries: Cdp.Command<"CrashReportContext.getEntries", void, GetEntriesResult> = Cdp.command<void, GetEntriesResult>()("CrashReportContext.getEntries")
+export const getEntries: Cdp.Command<"CrashReportContext.getEntries", void, GetEntriesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetEntriesResult>())("CrashReportContext.getEntries")

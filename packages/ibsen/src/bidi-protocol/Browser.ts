@@ -76,22 +76,22 @@ export interface GetUserContextsResult {
 export type SetClientWindowStateResult = ClientWindowInfo
 
 /** Command `browser.close`. */
-export const close: Bidi.Command<"browser.close", void, void> = Bidi.command("browser.close")
+export const close: Bidi.Command<"browser.close", void, void> = /*#__PURE__*/ Bidi.command("browser.close")
 
 /** Command `browser.createUserContext`. */
-export const createUserContext: Bidi.Command<"browser.createUserContext", CreateUserContextParameters, CreateUserContextResult> = Bidi.command<CreateUserContextParameters, CreateUserContextResult>()("browser.createUserContext")
+export const createUserContext: Bidi.Command<"browser.createUserContext", CreateUserContextParameters, CreateUserContextResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<CreateUserContextParameters, CreateUserContextResult>())("browser.createUserContext")
 
 /** Command `browser.getClientWindows`. */
-export const getClientWindows: Bidi.Command<"browser.getClientWindows", void, GetClientWindowsResult> = Bidi.command<void, GetClientWindowsResult>()("browser.getClientWindows")
+export const getClientWindows: Bidi.Command<"browser.getClientWindows", void, GetClientWindowsResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<void, GetClientWindowsResult>())("browser.getClientWindows")
 
 /** Command `browser.getUserContexts`. */
-export const getUserContexts: Bidi.Command<"browser.getUserContexts", void, GetUserContextsResult> = Bidi.command<void, GetUserContextsResult>()("browser.getUserContexts")
+export const getUserContexts: Bidi.Command<"browser.getUserContexts", void, GetUserContextsResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<void, GetUserContextsResult>())("browser.getUserContexts")
 
 /** Command `browser.removeUserContext`. */
-export const removeUserContext: Bidi.Command<"browser.removeUserContext", RemoveUserContextParameters, void> = Bidi.command<RemoveUserContextParameters, void>()("browser.removeUserContext")
+export const removeUserContext: Bidi.Command<"browser.removeUserContext", RemoveUserContextParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<RemoveUserContextParameters, void>())("browser.removeUserContext")
 
 /** Command `browser.setClientWindowState`. */
-export const setClientWindowState: Bidi.Command<"browser.setClientWindowState", SetClientWindowStateParameters, SetClientWindowStateResult> = Bidi.command<SetClientWindowStateParameters, SetClientWindowStateResult>()("browser.setClientWindowState")
+export const setClientWindowState: Bidi.Command<"browser.setClientWindowState", SetClientWindowStateParameters, SetClientWindowStateResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetClientWindowStateParameters, SetClientWindowStateResult>())("browser.setClientWindowState")
 
 /** Command `browser.setDownloadBehavior`. */
-export const setDownloadBehavior: Bidi.Command<"browser.setDownloadBehavior", SetDownloadBehaviorParameters, void> = Bidi.command<SetDownloadBehaviorParameters, void>()("browser.setDownloadBehavior")
+export const setDownloadBehavior: Bidi.Command<"browser.setDownloadBehavior", SetDownloadBehaviorParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetDownloadBehaviorParameters, void>())("browser.setDownloadBehavior")

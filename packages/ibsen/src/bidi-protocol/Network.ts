@@ -323,55 +323,55 @@ export interface ResponseStartedParameters {
 }
 
 /** Command `network.addDataCollector`. */
-export const addDataCollector: Bidi.Command<"network.addDataCollector", AddDataCollectorParameters, AddDataCollectorResult> = Bidi.command<AddDataCollectorParameters, AddDataCollectorResult>()("network.addDataCollector")
+export const addDataCollector: Bidi.Command<"network.addDataCollector", AddDataCollectorParameters, AddDataCollectorResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<AddDataCollectorParameters, AddDataCollectorResult>())("network.addDataCollector")
 
 /** Command `network.addIntercept`. */
-export const addIntercept: Bidi.Command<"network.addIntercept", AddInterceptParameters, AddInterceptResult> = Bidi.command<AddInterceptParameters, AddInterceptResult>()("network.addIntercept")
+export const addIntercept: Bidi.Command<"network.addIntercept", AddInterceptParameters, AddInterceptResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<AddInterceptParameters, AddInterceptResult>())("network.addIntercept")
 
 /** Command `network.continueRequest`. */
-export const continueRequest: Bidi.Command<"network.continueRequest", ContinueRequestParameters, void> = Bidi.command<ContinueRequestParameters, void>()("network.continueRequest")
+export const continueRequest: Bidi.Command<"network.continueRequest", ContinueRequestParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ContinueRequestParameters, void>())("network.continueRequest")
 
 /** Command `network.continueResponse`. */
-export const continueResponse: Bidi.Command<"network.continueResponse", ContinueResponseParameters, void> = Bidi.command<ContinueResponseParameters, void>()("network.continueResponse")
+export const continueResponse: Bidi.Command<"network.continueResponse", ContinueResponseParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ContinueResponseParameters, void>())("network.continueResponse")
 
 /** Command `network.continueWithAuth`. */
-export const continueWithAuth: Bidi.Command<"network.continueWithAuth", ContinueWithAuthParameters, void> = Bidi.command<ContinueWithAuthParameters, void>()("network.continueWithAuth")
+export const continueWithAuth: Bidi.Command<"network.continueWithAuth", ContinueWithAuthParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ContinueWithAuthParameters, void>())("network.continueWithAuth")
 
 /** Command `network.disownData`. */
-export const disownData: Bidi.Command<"network.disownData", DisownDataParameters, void> = Bidi.command<DisownDataParameters, void>()("network.disownData")
+export const disownData: Bidi.Command<"network.disownData", DisownDataParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<DisownDataParameters, void>())("network.disownData")
 
 /** Command `network.failRequest`. */
-export const failRequest: Bidi.Command<"network.failRequest", FailRequestParameters, void> = Bidi.command<FailRequestParameters, void>()("network.failRequest")
+export const failRequest: Bidi.Command<"network.failRequest", FailRequestParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<FailRequestParameters, void>())("network.failRequest")
 
 /** Command `network.getData`. */
-export const getData: Bidi.Command<"network.getData", GetDataParameters, GetDataResult> = Bidi.command<GetDataParameters, GetDataResult>()("network.getData")
+export const getData: Bidi.Command<"network.getData", GetDataParameters, GetDataResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<GetDataParameters, GetDataResult>())("network.getData")
 
 /** Command `network.provideResponse`. */
-export const provideResponse: Bidi.Command<"network.provideResponse", ProvideResponseParameters, void> = Bidi.command<ProvideResponseParameters, void>()("network.provideResponse")
+export const provideResponse: Bidi.Command<"network.provideResponse", ProvideResponseParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ProvideResponseParameters, void>())("network.provideResponse")
 
 /** Command `network.removeDataCollector`. */
-export const removeDataCollector: Bidi.Command<"network.removeDataCollector", RemoveDataCollectorParameters, void> = Bidi.command<RemoveDataCollectorParameters, void>()("network.removeDataCollector")
+export const removeDataCollector: Bidi.Command<"network.removeDataCollector", RemoveDataCollectorParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<RemoveDataCollectorParameters, void>())("network.removeDataCollector")
 
 /** Command `network.removeIntercept`. */
-export const removeIntercept: Bidi.Command<"network.removeIntercept", RemoveInterceptParameters, void> = Bidi.command<RemoveInterceptParameters, void>()("network.removeIntercept")
+export const removeIntercept: Bidi.Command<"network.removeIntercept", RemoveInterceptParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<RemoveInterceptParameters, void>())("network.removeIntercept")
 
 /** Command `network.setCacheBehavior`. */
-export const setCacheBehavior: Bidi.Command<"network.setCacheBehavior", SetCacheBehaviorParameters, void> = Bidi.command<SetCacheBehaviorParameters, void>()("network.setCacheBehavior")
+export const setCacheBehavior: Bidi.Command<"network.setCacheBehavior", SetCacheBehaviorParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetCacheBehaviorParameters, void>())("network.setCacheBehavior")
 
 /** Command `network.setExtraHeaders`. */
-export const setExtraHeaders: Bidi.Command<"network.setExtraHeaders", SetExtraHeadersParameters, void> = Bidi.command<SetExtraHeadersParameters, void>()("network.setExtraHeaders")
+export const setExtraHeaders: Bidi.Command<"network.setExtraHeaders", SetExtraHeadersParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetExtraHeadersParameters, void>())("network.setExtraHeaders")
 
 /** Event `network.authRequired`. */
-export const authRequired: Bidi.Event<"network.authRequired", AuthRequiredParameters> = Bidi.event<AuthRequiredParameters>()("network.authRequired")
+export const authRequired: Bidi.Event<"network.authRequired", AuthRequiredParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<AuthRequiredParameters>())("network.authRequired")
 
 /** Event `network.beforeRequestSent`. */
-export const beforeRequestSent: Bidi.Event<"network.beforeRequestSent", BeforeRequestSentParameters> = Bidi.event<BeforeRequestSentParameters>()("network.beforeRequestSent")
+export const beforeRequestSent: Bidi.Event<"network.beforeRequestSent", BeforeRequestSentParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<BeforeRequestSentParameters>())("network.beforeRequestSent")
 
 /** Event `network.fetchError`. */
-export const fetchError: Bidi.Event<"network.fetchError", FetchErrorParameters> = Bidi.event<FetchErrorParameters>()("network.fetchError")
+export const fetchError: Bidi.Event<"network.fetchError", FetchErrorParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<FetchErrorParameters>())("network.fetchError")
 
 /** Event `network.responseCompleted`. */
-export const responseCompleted: Bidi.Event<"network.responseCompleted", ResponseCompletedParameters> = Bidi.event<ResponseCompletedParameters>()("network.responseCompleted")
+export const responseCompleted: Bidi.Event<"network.responseCompleted", ResponseCompletedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<ResponseCompletedParameters>())("network.responseCompleted")
 
 /** Event `network.responseStarted`. */
-export const responseStarted: Bidi.Event<"network.responseStarted", ResponseStartedParameters> = Bidi.event<ResponseStartedParameters>()("network.responseStarted")
+export const responseStarted: Bidi.Event<"network.responseStarted", ResponseStartedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<ResponseStartedParameters>())("network.responseStarted")

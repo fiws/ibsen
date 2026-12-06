@@ -4,7 +4,10 @@
  * This domain provides various functionality related to drawing atop the inspected page.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as DOM from "./DOM.ts"
 import * as Cdp from "../cdp/Cdp.ts"
 import type * as Page from "./Page.ts"
@@ -304,10 +307,10 @@ export interface InspectedElementAnchorConfig {
 }
 
 /** Disables domain notifications. */
-export const disable: Cdp.Command<"Overlay.disable", void, void> = Cdp.command("Overlay.disable")
+export const disable: Cdp.Command<"Overlay.disable", void, void> = /*#__PURE__*/ Cdp.command("Overlay.disable")
 
 /** Enables domain notifications. */
-export const enable: Cdp.Command<"Overlay.enable", void, void> = Cdp.command("Overlay.enable")
+export const enable: Cdp.Command<"Overlay.enable", void, void> = /*#__PURE__*/ Cdp.command("Overlay.enable")
 
 /** Parameters for `Overlay.getHighlightObjectForTest`. */
 export interface GetHighlightObjectForTestParams {
@@ -330,7 +333,7 @@ export interface GetHighlightObjectForTestResult {
 }
 
 /** For testing. */
-export const getHighlightObjectForTest: Cdp.Command<"Overlay.getHighlightObjectForTest", GetHighlightObjectForTestParams, GetHighlightObjectForTestResult> = Cdp.command<GetHighlightObjectForTestParams, GetHighlightObjectForTestResult>()("Overlay.getHighlightObjectForTest")
+export const getHighlightObjectForTest: Cdp.Command<"Overlay.getHighlightObjectForTest", GetHighlightObjectForTestParams, GetHighlightObjectForTestResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetHighlightObjectForTestParams, GetHighlightObjectForTestResult>())("Overlay.getHighlightObjectForTest")
 
 /** Parameters for `Overlay.getGridHighlightObjectsForTest`. */
 export interface GetGridHighlightObjectsForTestParams {
@@ -345,7 +348,7 @@ export interface GetGridHighlightObjectsForTestResult {
 }
 
 /** For Persistent Grid testing. */
-export const getGridHighlightObjectsForTest: Cdp.Command<"Overlay.getGridHighlightObjectsForTest", GetGridHighlightObjectsForTestParams, GetGridHighlightObjectsForTestResult> = Cdp.command<GetGridHighlightObjectsForTestParams, GetGridHighlightObjectsForTestResult>()("Overlay.getGridHighlightObjectsForTest")
+export const getGridHighlightObjectsForTest: Cdp.Command<"Overlay.getGridHighlightObjectsForTest", GetGridHighlightObjectsForTestParams, GetGridHighlightObjectsForTestResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetGridHighlightObjectsForTestParams, GetGridHighlightObjectsForTestResult>())("Overlay.getGridHighlightObjectsForTest")
 
 /** Parameters for `Overlay.getSourceOrderHighlightObjectForTest`. */
 export interface GetSourceOrderHighlightObjectForTestParams {
@@ -360,10 +363,10 @@ export interface GetSourceOrderHighlightObjectForTestResult {
 }
 
 /** For Source Order Viewer testing. */
-export const getSourceOrderHighlightObjectForTest: Cdp.Command<"Overlay.getSourceOrderHighlightObjectForTest", GetSourceOrderHighlightObjectForTestParams, GetSourceOrderHighlightObjectForTestResult> = Cdp.command<GetSourceOrderHighlightObjectForTestParams, GetSourceOrderHighlightObjectForTestResult>()("Overlay.getSourceOrderHighlightObjectForTest")
+export const getSourceOrderHighlightObjectForTest: Cdp.Command<"Overlay.getSourceOrderHighlightObjectForTest", GetSourceOrderHighlightObjectForTestParams, GetSourceOrderHighlightObjectForTestResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetSourceOrderHighlightObjectForTestParams, GetSourceOrderHighlightObjectForTestResult>())("Overlay.getSourceOrderHighlightObjectForTest")
 
 /** Hides any highlight. */
-export const hideHighlight: Cdp.Command<"Overlay.hideHighlight", void, void> = Cdp.command("Overlay.hideHighlight")
+export const hideHighlight: Cdp.Command<"Overlay.hideHighlight", void, void> = /*#__PURE__*/ Cdp.command("Overlay.hideHighlight")
 
 /** Parameters for `Overlay.highlightFrame`. */
 export interface HighlightFrameParams {
@@ -383,7 +386,7 @@ export interface HighlightFrameParams {
  *
  * @deprecated
  */
-export const highlightFrame: Cdp.Command<"Overlay.highlightFrame", HighlightFrameParams, void> = Cdp.command<HighlightFrameParams, void>()("Overlay.highlightFrame")
+export const highlightFrame: Cdp.Command<"Overlay.highlightFrame", HighlightFrameParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HighlightFrameParams, void>())("Overlay.highlightFrame")
 
 /** Parameters for `Overlay.highlightNode`. */
 export interface HighlightNodeParams {
@@ -403,7 +406,7 @@ export interface HighlightNodeParams {
  * Highlights DOM node with given id or with the given JavaScript object wrapper. Either nodeId or
  * objectId must be specified.
  */
-export const highlightNode: Cdp.Command<"Overlay.highlightNode", HighlightNodeParams, void> = Cdp.command<HighlightNodeParams, void>()("Overlay.highlightNode")
+export const highlightNode: Cdp.Command<"Overlay.highlightNode", HighlightNodeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HighlightNodeParams, void>())("Overlay.highlightNode")
 
 /** Parameters for `Overlay.highlightQuad`. */
 export interface HighlightQuadParams {
@@ -416,7 +419,7 @@ export interface HighlightQuadParams {
 }
 
 /** Highlights given quad. Coordinates are absolute with respect to the main frame viewport. */
-export const highlightQuad: Cdp.Command<"Overlay.highlightQuad", HighlightQuadParams, void> = Cdp.command<HighlightQuadParams, void>()("Overlay.highlightQuad")
+export const highlightQuad: Cdp.Command<"Overlay.highlightQuad", HighlightQuadParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HighlightQuadParams, void>())("Overlay.highlightQuad")
 
 /** Parameters for `Overlay.highlightRect`. */
 export interface HighlightRectParams {
@@ -440,7 +443,7 @@ export interface HighlightRectParams {
  * The coordinates currently have to be adjusted by the client
  * if DPR is not 1 (see crbug.com/437807128).
  */
-export const highlightRect: Cdp.Command<"Overlay.highlightRect", HighlightRectParams, void> = Cdp.command<HighlightRectParams, void>()("Overlay.highlightRect")
+export const highlightRect: Cdp.Command<"Overlay.highlightRect", HighlightRectParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HighlightRectParams, void>())("Overlay.highlightRect")
 
 /** Parameters for `Overlay.highlightSourceOrder`. */
 export interface HighlightSourceOrderParams {
@@ -458,7 +461,7 @@ export interface HighlightSourceOrderParams {
  * Highlights the source order of the children of the DOM node with given id or with the given
  * JavaScript object wrapper. Either nodeId or objectId must be specified.
  */
-export const highlightSourceOrder: Cdp.Command<"Overlay.highlightSourceOrder", HighlightSourceOrderParams, void> = Cdp.command<HighlightSourceOrderParams, void>()("Overlay.highlightSourceOrder")
+export const highlightSourceOrder: Cdp.Command<"Overlay.highlightSourceOrder", HighlightSourceOrderParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HighlightSourceOrderParams, void>())("Overlay.highlightSourceOrder")
 
 /** Parameters for `Overlay.setInspectMode`. */
 export interface SetInspectModeParams {
@@ -475,7 +478,7 @@ export interface SetInspectModeParams {
  * Enters the 'inspect' mode. In this mode, elements that user is hovering over are highlighted.
  * Backend then generates 'inspectNodeRequested' event upon element selection.
  */
-export const setInspectMode: Cdp.Command<"Overlay.setInspectMode", SetInspectModeParams, void> = Cdp.command<SetInspectModeParams, void>()("Overlay.setInspectMode")
+export const setInspectMode: Cdp.Command<"Overlay.setInspectMode", SetInspectModeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInspectModeParams, void>())("Overlay.setInspectMode")
 
 /** Parameters for `Overlay.setShowAdHighlights`. */
 export interface SetShowAdHighlightsParams {
@@ -484,7 +487,7 @@ export interface SetShowAdHighlightsParams {
 }
 
 /** Highlights owner element of all frames detected to be ads. */
-export const setShowAdHighlights: Cdp.Command<"Overlay.setShowAdHighlights", SetShowAdHighlightsParams, void> = Cdp.command<SetShowAdHighlightsParams, void>()("Overlay.setShowAdHighlights")
+export const setShowAdHighlights: Cdp.Command<"Overlay.setShowAdHighlights", SetShowAdHighlightsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowAdHighlightsParams, void>())("Overlay.setShowAdHighlights")
 
 /** Parameters for `Overlay.setPausedInDebuggerMessage`. */
 export interface SetPausedInDebuggerMessageParams {
@@ -492,7 +495,7 @@ export interface SetPausedInDebuggerMessageParams {
   readonly message?: string | undefined
 }
 
-export const setPausedInDebuggerMessage: Cdp.Command<"Overlay.setPausedInDebuggerMessage", SetPausedInDebuggerMessageParams, void> = Cdp.command<SetPausedInDebuggerMessageParams, void>()("Overlay.setPausedInDebuggerMessage")
+export const setPausedInDebuggerMessage: Cdp.Command<"Overlay.setPausedInDebuggerMessage", SetPausedInDebuggerMessageParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetPausedInDebuggerMessageParams, void>())("Overlay.setPausedInDebuggerMessage")
 
 /** Parameters for `Overlay.setShowDebugBorders`. */
 export interface SetShowDebugBordersParams {
@@ -501,7 +504,7 @@ export interface SetShowDebugBordersParams {
 }
 
 /** Requests that backend shows debug borders on layers */
-export const setShowDebugBorders: Cdp.Command<"Overlay.setShowDebugBorders", SetShowDebugBordersParams, void> = Cdp.command<SetShowDebugBordersParams, void>()("Overlay.setShowDebugBorders")
+export const setShowDebugBorders: Cdp.Command<"Overlay.setShowDebugBorders", SetShowDebugBordersParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowDebugBordersParams, void>())("Overlay.setShowDebugBorders")
 
 /** Parameters for `Overlay.setShowFPSCounter`. */
 export interface SetShowFPSCounterParams {
@@ -510,7 +513,7 @@ export interface SetShowFPSCounterParams {
 }
 
 /** Requests that backend shows the FPS counter */
-export const setShowFPSCounter: Cdp.Command<"Overlay.setShowFPSCounter", SetShowFPSCounterParams, void> = Cdp.command<SetShowFPSCounterParams, void>()("Overlay.setShowFPSCounter")
+export const setShowFPSCounter: Cdp.Command<"Overlay.setShowFPSCounter", SetShowFPSCounterParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowFPSCounterParams, void>())("Overlay.setShowFPSCounter")
 
 /** Parameters for `Overlay.setShowGridOverlays`. */
 export interface SetShowGridOverlaysParams {
@@ -519,7 +522,7 @@ export interface SetShowGridOverlaysParams {
 }
 
 /** Highlight multiple elements with the CSS Grid overlay. */
-export const setShowGridOverlays: Cdp.Command<"Overlay.setShowGridOverlays", SetShowGridOverlaysParams, void> = Cdp.command<SetShowGridOverlaysParams, void>()("Overlay.setShowGridOverlays")
+export const setShowGridOverlays: Cdp.Command<"Overlay.setShowGridOverlays", SetShowGridOverlaysParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowGridOverlaysParams, void>())("Overlay.setShowGridOverlays")
 
 /** Parameters for `Overlay.setShowFlexOverlays`. */
 export interface SetShowFlexOverlaysParams {
@@ -527,7 +530,7 @@ export interface SetShowFlexOverlaysParams {
   readonly flexNodeHighlightConfigs: ReadonlyArray<FlexNodeHighlightConfig>
 }
 
-export const setShowFlexOverlays: Cdp.Command<"Overlay.setShowFlexOverlays", SetShowFlexOverlaysParams, void> = Cdp.command<SetShowFlexOverlaysParams, void>()("Overlay.setShowFlexOverlays")
+export const setShowFlexOverlays: Cdp.Command<"Overlay.setShowFlexOverlays", SetShowFlexOverlaysParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowFlexOverlaysParams, void>())("Overlay.setShowFlexOverlays")
 
 /** Parameters for `Overlay.setShowScrollSnapOverlays`. */
 export interface SetShowScrollSnapOverlaysParams {
@@ -535,7 +538,7 @@ export interface SetShowScrollSnapOverlaysParams {
   readonly scrollSnapHighlightConfigs: ReadonlyArray<ScrollSnapHighlightConfig>
 }
 
-export const setShowScrollSnapOverlays: Cdp.Command<"Overlay.setShowScrollSnapOverlays", SetShowScrollSnapOverlaysParams, void> = Cdp.command<SetShowScrollSnapOverlaysParams, void>()("Overlay.setShowScrollSnapOverlays")
+export const setShowScrollSnapOverlays: Cdp.Command<"Overlay.setShowScrollSnapOverlays", SetShowScrollSnapOverlaysParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowScrollSnapOverlaysParams, void>())("Overlay.setShowScrollSnapOverlays")
 
 /** Parameters for `Overlay.setShowContainerQueryOverlays`. */
 export interface SetShowContainerQueryOverlaysParams {
@@ -543,7 +546,7 @@ export interface SetShowContainerQueryOverlaysParams {
   readonly containerQueryHighlightConfigs: ReadonlyArray<ContainerQueryHighlightConfig>
 }
 
-export const setShowContainerQueryOverlays: Cdp.Command<"Overlay.setShowContainerQueryOverlays", SetShowContainerQueryOverlaysParams, void> = Cdp.command<SetShowContainerQueryOverlaysParams, void>()("Overlay.setShowContainerQueryOverlays")
+export const setShowContainerQueryOverlays: Cdp.Command<"Overlay.setShowContainerQueryOverlays", SetShowContainerQueryOverlaysParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowContainerQueryOverlaysParams, void>())("Overlay.setShowContainerQueryOverlays")
 
 /** Parameters for `Overlay.setShowInspectedElementAnchor`. */
 export interface SetShowInspectedElementAnchorParams {
@@ -551,7 +554,7 @@ export interface SetShowInspectedElementAnchorParams {
   readonly inspectedElementAnchorConfig: InspectedElementAnchorConfig
 }
 
-export const setShowInspectedElementAnchor: Cdp.Command<"Overlay.setShowInspectedElementAnchor", SetShowInspectedElementAnchorParams, void> = Cdp.command<SetShowInspectedElementAnchorParams, void>()("Overlay.setShowInspectedElementAnchor")
+export const setShowInspectedElementAnchor: Cdp.Command<"Overlay.setShowInspectedElementAnchor", SetShowInspectedElementAnchorParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowInspectedElementAnchorParams, void>())("Overlay.setShowInspectedElementAnchor")
 
 /** Parameters for `Overlay.setShowPaintRects`. */
 export interface SetShowPaintRectsParams {
@@ -560,7 +563,7 @@ export interface SetShowPaintRectsParams {
 }
 
 /** Requests that backend shows paint rectangles */
-export const setShowPaintRects: Cdp.Command<"Overlay.setShowPaintRects", SetShowPaintRectsParams, void> = Cdp.command<SetShowPaintRectsParams, void>()("Overlay.setShowPaintRects")
+export const setShowPaintRects: Cdp.Command<"Overlay.setShowPaintRects", SetShowPaintRectsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowPaintRectsParams, void>())("Overlay.setShowPaintRects")
 
 /** Parameters for `Overlay.setShowLayoutShiftRegions`. */
 export interface SetShowLayoutShiftRegionsParams {
@@ -569,7 +572,7 @@ export interface SetShowLayoutShiftRegionsParams {
 }
 
 /** Requests that backend shows layout shift regions */
-export const setShowLayoutShiftRegions: Cdp.Command<"Overlay.setShowLayoutShiftRegions", SetShowLayoutShiftRegionsParams, void> = Cdp.command<SetShowLayoutShiftRegionsParams, void>()("Overlay.setShowLayoutShiftRegions")
+export const setShowLayoutShiftRegions: Cdp.Command<"Overlay.setShowLayoutShiftRegions", SetShowLayoutShiftRegionsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowLayoutShiftRegionsParams, void>())("Overlay.setShowLayoutShiftRegions")
 
 /** Parameters for `Overlay.setShowScrollBottleneckRects`. */
 export interface SetShowScrollBottleneckRectsParams {
@@ -578,7 +581,7 @@ export interface SetShowScrollBottleneckRectsParams {
 }
 
 /** Requests that backend shows scroll bottleneck rects */
-export const setShowScrollBottleneckRects: Cdp.Command<"Overlay.setShowScrollBottleneckRects", SetShowScrollBottleneckRectsParams, void> = Cdp.command<SetShowScrollBottleneckRectsParams, void>()("Overlay.setShowScrollBottleneckRects")
+export const setShowScrollBottleneckRects: Cdp.Command<"Overlay.setShowScrollBottleneckRects", SetShowScrollBottleneckRectsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowScrollBottleneckRectsParams, void>())("Overlay.setShowScrollBottleneckRects")
 
 /** Parameters for `Overlay.setShowHitTestBorders`. */
 export interface SetShowHitTestBordersParams {
@@ -591,7 +594,7 @@ export interface SetShowHitTestBordersParams {
  *
  * @deprecated
  */
-export const setShowHitTestBorders: Cdp.Command<"Overlay.setShowHitTestBorders", SetShowHitTestBordersParams, void> = Cdp.command<SetShowHitTestBordersParams, void>()("Overlay.setShowHitTestBorders")
+export const setShowHitTestBorders: Cdp.Command<"Overlay.setShowHitTestBorders", SetShowHitTestBordersParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowHitTestBordersParams, void>())("Overlay.setShowHitTestBorders")
 
 /** Parameters for `Overlay.setShowWebVitals`. */
 export interface SetShowWebVitalsParams {
@@ -603,7 +606,7 @@ export interface SetShowWebVitalsParams {
  *
  * @deprecated
  */
-export const setShowWebVitals: Cdp.Command<"Overlay.setShowWebVitals", SetShowWebVitalsParams, void> = Cdp.command<SetShowWebVitalsParams, void>()("Overlay.setShowWebVitals")
+export const setShowWebVitals: Cdp.Command<"Overlay.setShowWebVitals", SetShowWebVitalsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowWebVitalsParams, void>())("Overlay.setShowWebVitals")
 
 /** Parameters for `Overlay.setShowViewportSizeOnResize`. */
 export interface SetShowViewportSizeOnResizeParams {
@@ -612,7 +615,7 @@ export interface SetShowViewportSizeOnResizeParams {
 }
 
 /** Paints viewport size upon main frame resize. */
-export const setShowViewportSizeOnResize: Cdp.Command<"Overlay.setShowViewportSizeOnResize", SetShowViewportSizeOnResizeParams, void> = Cdp.command<SetShowViewportSizeOnResizeParams, void>()("Overlay.setShowViewportSizeOnResize")
+export const setShowViewportSizeOnResize: Cdp.Command<"Overlay.setShowViewportSizeOnResize", SetShowViewportSizeOnResizeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowViewportSizeOnResizeParams, void>())("Overlay.setShowViewportSizeOnResize")
 
 /** Parameters for `Overlay.setShowHinge`. */
 export interface SetShowHingeParams {
@@ -621,7 +624,7 @@ export interface SetShowHingeParams {
 }
 
 /** Add a dual screen device hinge */
-export const setShowHinge: Cdp.Command<"Overlay.setShowHinge", SetShowHingeParams, void> = Cdp.command<SetShowHingeParams, void>()("Overlay.setShowHinge")
+export const setShowHinge: Cdp.Command<"Overlay.setShowHinge", SetShowHingeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowHingeParams, void>())("Overlay.setShowHinge")
 
 /** Parameters for `Overlay.setShowDisplayCutout`. */
 export interface SetShowDisplayCutoutParams {
@@ -630,7 +633,7 @@ export interface SetShowDisplayCutoutParams {
 }
 
 /** Add a display cutout overlay. */
-export const setShowDisplayCutout: Cdp.Command<"Overlay.setShowDisplayCutout", SetShowDisplayCutoutParams, void> = Cdp.command<SetShowDisplayCutoutParams, void>()("Overlay.setShowDisplayCutout")
+export const setShowDisplayCutout: Cdp.Command<"Overlay.setShowDisplayCutout", SetShowDisplayCutoutParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowDisplayCutoutParams, void>())("Overlay.setShowDisplayCutout")
 
 /** Parameters for `Overlay.setShowIsolatedElements`. */
 export interface SetShowIsolatedElementsParams {
@@ -639,7 +642,7 @@ export interface SetShowIsolatedElementsParams {
 }
 
 /** Show elements in isolation mode with overlays. */
-export const setShowIsolatedElements: Cdp.Command<"Overlay.setShowIsolatedElements", SetShowIsolatedElementsParams, void> = Cdp.command<SetShowIsolatedElementsParams, void>()("Overlay.setShowIsolatedElements")
+export const setShowIsolatedElements: Cdp.Command<"Overlay.setShowIsolatedElements", SetShowIsolatedElementsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowIsolatedElementsParams, void>())("Overlay.setShowIsolatedElements")
 
 /** Parameters for `Overlay.setShowWindowControlsOverlay`. */
 export interface SetShowWindowControlsOverlayParams {
@@ -648,7 +651,7 @@ export interface SetShowWindowControlsOverlayParams {
 }
 
 /** Show Window Controls Overlay for PWA */
-export const setShowWindowControlsOverlay: Cdp.Command<"Overlay.setShowWindowControlsOverlay", SetShowWindowControlsOverlayParams, void> = Cdp.command<SetShowWindowControlsOverlayParams, void>()("Overlay.setShowWindowControlsOverlay")
+export const setShowWindowControlsOverlay: Cdp.Command<"Overlay.setShowWindowControlsOverlay", SetShowWindowControlsOverlayParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetShowWindowControlsOverlayParams, void>())("Overlay.setShowWindowControlsOverlay")
 
 /** Payload for `Overlay.inspectNodeRequested`. */
 export interface InspectNodeRequestedEvent {
@@ -660,7 +663,7 @@ export interface InspectNodeRequestedEvent {
  * Fired when the node should be inspected. This happens after call to `setInspectMode` or when
  * user manually inspects an element.
  */
-export const inspectNodeRequested: Cdp.Event<"Overlay.inspectNodeRequested", InspectNodeRequestedEvent> = Cdp.event<InspectNodeRequestedEvent>()("Overlay.inspectNodeRequested")
+export const inspectNodeRequested: Cdp.Event<"Overlay.inspectNodeRequested", InspectNodeRequestedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<InspectNodeRequestedEvent>())("Overlay.inspectNodeRequested")
 
 /** Payload for `Overlay.nodeHighlightRequested`. */
 export interface NodeHighlightRequestedEvent {
@@ -668,7 +671,7 @@ export interface NodeHighlightRequestedEvent {
 }
 
 /** Fired when the node should be highlighted. This happens after call to `setInspectMode`. */
-export const nodeHighlightRequested: Cdp.Event<"Overlay.nodeHighlightRequested", NodeHighlightRequestedEvent> = Cdp.event<NodeHighlightRequestedEvent>()("Overlay.nodeHighlightRequested")
+export const nodeHighlightRequested: Cdp.Event<"Overlay.nodeHighlightRequested", NodeHighlightRequestedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<NodeHighlightRequestedEvent>())("Overlay.nodeHighlightRequested")
 
 /** Payload for `Overlay.screenshotRequested`. */
 export interface ScreenshotRequestedEvent {
@@ -677,7 +680,7 @@ export interface ScreenshotRequestedEvent {
 }
 
 /** Fired when user asks to capture screenshot of some area on the page. */
-export const screenshotRequested: Cdp.Event<"Overlay.screenshotRequested", ScreenshotRequestedEvent> = Cdp.event<ScreenshotRequestedEvent>()("Overlay.screenshotRequested")
+export const screenshotRequested: Cdp.Event<"Overlay.screenshotRequested", ScreenshotRequestedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ScreenshotRequestedEvent>())("Overlay.screenshotRequested")
 
 /** Payload for `Overlay.inspectPanelShowRequested`. */
 export interface InspectPanelShowRequestedEvent {
@@ -686,7 +689,7 @@ export interface InspectPanelShowRequestedEvent {
 }
 
 /** Fired when user asks to show the Inspect panel. */
-export const inspectPanelShowRequested: Cdp.Event<"Overlay.inspectPanelShowRequested", InspectPanelShowRequestedEvent> = Cdp.event<InspectPanelShowRequestedEvent>()("Overlay.inspectPanelShowRequested")
+export const inspectPanelShowRequested: Cdp.Event<"Overlay.inspectPanelShowRequested", InspectPanelShowRequestedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<InspectPanelShowRequestedEvent>())("Overlay.inspectPanelShowRequested")
 
 /** Payload for `Overlay.inspectedElementWindowRestored`. */
 export interface InspectedElementWindowRestoredEvent {
@@ -695,7 +698,7 @@ export interface InspectedElementWindowRestoredEvent {
 }
 
 /** Fired when user asks to restore the Inspected Element floating window. */
-export const inspectedElementWindowRestored: Cdp.Event<"Overlay.inspectedElementWindowRestored", InspectedElementWindowRestoredEvent> = Cdp.event<InspectedElementWindowRestoredEvent>()("Overlay.inspectedElementWindowRestored")
+export const inspectedElementWindowRestored: Cdp.Event<"Overlay.inspectedElementWindowRestored", InspectedElementWindowRestoredEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<InspectedElementWindowRestoredEvent>())("Overlay.inspectedElementWindowRestored")
 
 /** Fired when user cancels the inspect mode. */
-export const inspectModeCanceled: Cdp.Event<"Overlay.inspectModeCanceled", void> = Cdp.event("Overlay.inspectModeCanceled")
+export const inspectModeCanceled: Cdp.Event<"Overlay.inspectModeCanceled", void> = /*#__PURE__*/ Cdp.event("Overlay.inspectModeCanceled")

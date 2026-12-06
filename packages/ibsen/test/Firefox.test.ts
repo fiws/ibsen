@@ -138,7 +138,7 @@ describe("Firefox / BiDi backend", () => {
 
       const fs = FileSystem.makeNoop({
         exists: (path) => Effect.succeed(path === "/usr/bin/firefox"),
-        makeTempDirectoryScoped: () => Effect.succeed("/tmp/effect-firefox-test-profile"),
+        makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-firefox-test-profile"),
         writeFileString: (_path, content) =>
           Effect.sync(() => {
             writtenPrefs = content
@@ -190,7 +190,7 @@ describe("Firefox / BiDi backend", () => {
       assert.strictEqual(spawnedCommand, "/usr/bin/firefox")
       assert.include(spawnedArgs, "--headless")
       assert.include(spawnedArgs, "--remote-debugging-port=0")
-      assert.include(spawnedArgs, "/tmp/effect-firefox-test-profile")
+      assert.include(spawnedArgs, "/tmp/ibsen-firefox-test-profile")
       assert.include(spawnedArgs, "--safe-mode")
       assert.include(writtenPrefs, "\"remote.active-protocols\", 1")
       assert.include(writtenPrefs, "\"intl.accept_languages\", \"en-US\"")
@@ -944,7 +944,7 @@ describe("Firefox / BiDi backend", () => {
 
       const fs = FileSystem.makeNoop({
         exists: (path) => Effect.succeed(path === "/usr/bin/firefox"),
-        makeTempDirectoryScoped: () => Effect.succeed("/tmp/effect-firefox-stdout"),
+        makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-firefox-stdout"),
         writeFileString: () => Effect.void
       })
 

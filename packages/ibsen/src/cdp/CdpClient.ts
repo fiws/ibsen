@@ -9,7 +9,7 @@
  * commands immediately if the remote target detaches.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -32,7 +32,7 @@ import * as CdpTransport from "./CdpTransport.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/cdp/CdpClient" as const
 
@@ -41,7 +41,7 @@ export const TypeId = "~ibsen/cdp/CdpClient" as const
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const SessionTypeId = "~ibsen/cdp/CdpClient/CdpSession" as const
 
@@ -50,7 +50,7 @@ export const SessionTypeId = "~ibsen/cdp/CdpClient/CdpSession" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface SendOptions {
   /**
@@ -71,7 +71,7 @@ export interface SendOptions {
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CommandArgs<Params> = [Params] extends [void] ? [params?: undefined, options?: SendOptions | undefined]
   : undefined extends Params ? [params?: Params, options?: SendOptions | undefined]
@@ -83,7 +83,7 @@ export type CommandArgs<Params> = [Params] extends [void] ? [params?: undefined,
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RawEvent {
   readonly method: string
@@ -102,7 +102,7 @@ export interface RawEvent {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CdpEndpoint {
   /**
@@ -160,7 +160,7 @@ export interface CdpEndpoint {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CdpSession extends CdpEndpoint {
   readonly [SessionTypeId]: typeof SessionTypeId
@@ -185,7 +185,7 @@ export interface CdpSession extends CdpEndpoint {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CdpClient extends CdpEndpoint {
   readonly [TypeId]: typeof TypeId
@@ -246,7 +246,7 @@ export interface CdpClient extends CdpEndpoint {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const CdpClient: Context.Service<CdpClient, CdpClient> = Context.Service<CdpClient>("ibsen/cdp/CdpClient")
 
@@ -255,7 +255,7 @@ export const CdpClient: Context.Service<CdpClient, CdpClient> = Context.Service<
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCdpClient = (u: unknown): u is CdpClient => Predicate.hasProperty(u, TypeId)
 
@@ -264,7 +264,7 @@ export const isCdpClient = (u: unknown): u is CdpClient => Predicate.hasProperty
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCdpSession = (u: unknown): u is CdpSession => Predicate.hasProperty(u, SessionTypeId)
 
@@ -300,7 +300,7 @@ const closedCdpError = (description: string, sessionId?: Cdp.SessionId | undefin
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make: (options?: {
   /**
@@ -707,7 +707,7 @@ export const make: (options?: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = (options?: {
   readonly timeout?: Duration.Input | undefined
@@ -719,7 +719,7 @@ export const layer = (options?: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,

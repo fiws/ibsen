@@ -4,7 +4,10 @@
  * Defines events for background web platform features.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Network from "./Network.ts"
 import type * as ServiceWorker from "./ServiceWorker.ts"
 import * as Cdp from "../cdp/Cdp.ts"
@@ -47,7 +50,7 @@ export interface StartObservingParams {
 }
 
 /** Enables event updates for the service. */
-export const startObserving: Cdp.Command<"BackgroundService.startObserving", StartObservingParams, void> = Cdp.command<StartObservingParams, void>()("BackgroundService.startObserving")
+export const startObserving: Cdp.Command<"BackgroundService.startObserving", StartObservingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StartObservingParams, void>())("BackgroundService.startObserving")
 
 /** Parameters for `BackgroundService.stopObserving`. */
 export interface StopObservingParams {
@@ -55,7 +58,7 @@ export interface StopObservingParams {
 }
 
 /** Disables event updates for the service. */
-export const stopObserving: Cdp.Command<"BackgroundService.stopObserving", StopObservingParams, void> = Cdp.command<StopObservingParams, void>()("BackgroundService.stopObserving")
+export const stopObserving: Cdp.Command<"BackgroundService.stopObserving", StopObservingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StopObservingParams, void>())("BackgroundService.stopObserving")
 
 /** Parameters for `BackgroundService.setRecording`. */
 export interface SetRecordingParams {
@@ -64,7 +67,7 @@ export interface SetRecordingParams {
 }
 
 /** Set the recording state for the service. */
-export const setRecording: Cdp.Command<"BackgroundService.setRecording", SetRecordingParams, void> = Cdp.command<SetRecordingParams, void>()("BackgroundService.setRecording")
+export const setRecording: Cdp.Command<"BackgroundService.setRecording", SetRecordingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetRecordingParams, void>())("BackgroundService.setRecording")
 
 /** Parameters for `BackgroundService.clearEvents`. */
 export interface ClearEventsParams {
@@ -72,7 +75,7 @@ export interface ClearEventsParams {
 }
 
 /** Clears all stored data for the service. */
-export const clearEvents: Cdp.Command<"BackgroundService.clearEvents", ClearEventsParams, void> = Cdp.command<ClearEventsParams, void>()("BackgroundService.clearEvents")
+export const clearEvents: Cdp.Command<"BackgroundService.clearEvents", ClearEventsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ClearEventsParams, void>())("BackgroundService.clearEvents")
 
 /** Payload for `BackgroundService.recordingStateChanged`. */
 export interface RecordingStateChangedEvent {
@@ -81,7 +84,7 @@ export interface RecordingStateChangedEvent {
 }
 
 /** Called when the recording state for the service has been updated. */
-export const recordingStateChanged: Cdp.Event<"BackgroundService.recordingStateChanged", RecordingStateChangedEvent> = Cdp.event<RecordingStateChangedEvent>()("BackgroundService.recordingStateChanged")
+export const recordingStateChanged: Cdp.Event<"BackgroundService.recordingStateChanged", RecordingStateChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<RecordingStateChangedEvent>())("BackgroundService.recordingStateChanged")
 
 /** Payload for `BackgroundService.backgroundServiceEventReceived`. */
 export interface BackgroundServiceEventReceivedEvent {
@@ -92,4 +95,4 @@ export interface BackgroundServiceEventReceivedEvent {
  * Called with all existing backgroundServiceEvents when enabled, and all new
  * events afterwards if enabled and recording.
  */
-export const backgroundServiceEventReceived: Cdp.Event<"BackgroundService.backgroundServiceEventReceived", BackgroundServiceEventReceivedEvent> = Cdp.event<BackgroundServiceEventReceivedEvent>()("BackgroundService.backgroundServiceEventReceived")
+export const backgroundServiceEventReceived: Cdp.Event<"BackgroundService.backgroundServiceEventReceived", BackgroundServiceEventReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<BackgroundServiceEventReceivedEvent>())("BackgroundService.backgroundServiceEventReceived")

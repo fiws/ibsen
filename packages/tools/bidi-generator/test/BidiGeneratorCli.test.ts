@@ -116,15 +116,36 @@ describe("bidigen CLI", () => {
       assert.include(empty.stderr, "No CDDL blocks found")
     }).pipe(Effect.provide(NodeServices.layer)))
 
-  it.effect("exits with code 2 on missing inputs and runs via bin.ts", () =>
+  it.effect("exits with code 2 on missing inputs or empty --modules, supports --bidi-import, and surfaces non-NotFound read errors", () =>
     Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const tmpDir = yield* fs.makeTempDirectoryScoped({ prefix: "bidigen-bin-" })
+      const cddlPath = path.join(tmpDir, "spec.cddl")
       const outDir = path.join(tmpDir, "out")
+      yield* fs.writeFileString(cddlPath, sampleCddl)
 
       const missing = yield* runCli(["--out", outDir])
       assert.strictEqual(missing.exitCode, 2)
+
+      const missingSpec = path.join(tmpDir, "does-not-exist.cddl")
+      const emptyModules = yield* runCli(["--input", missingSpec, "--modules", " , ", "--out", outDir])
+      assert.strictEqual(emptyModules.exitCode, 2)
+      assert.include(emptyModules.stderr, "--modules must contain at least one module name.")
+
+      const customImport = yield* runCli(["--input", cddlPath, "--out", outDir, "--bidi-import", "../bidi/Bidi.ts"])
+      assert.strictEqual(customImport.exitCode, 0)
+      assert.include(yield* fs.readFileString(path.join(outDir, "Session.ts")), `import * as Bidi from "../bidi/Bidi.ts"`)
+
+      const badOutDir = path.join(tmpDir, "bad-out")
+      yield* fs.makeDirectory(path.join(badOutDir, "Session.ts"), { recursive: true })
+      const checkErr = yield* runCli(["--input", cddlPath, "--out", badOutDir, "--check"])
+      assert.strictEqual(checkErr.exitCode, 1)
+      assert.include(checkErr.stderr, "Failed to read")
+
+      const writeErr = yield* runCli(["--input", cddlPath, "--out", badOutDir])
+      assert.strictEqual(writeErr.exitCode, 1)
+      assert.include(writeErr.stderr, "Failed to read")
 
       const help = yield* runBin(["--help"])
       assert.strictEqual(help.exitCode, 0)

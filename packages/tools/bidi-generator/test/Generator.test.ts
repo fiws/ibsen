@@ -189,10 +189,16 @@ describe("@ibsen/bidi-generator", () => {
       // Nested object containing `undefined` or `"undefined"` literal must still append outer `| undefined`
       assert.include(session, "readonly literalKind?: \"undefined\" | \"null\" | undefined")
       assert.include(session, "  readonly nested?: {\n    readonly inner?: string | undefined\n  } | undefined")
-      // Reserved JS keyword `new` becomes `new$`
-      assert.include(session, "export const new$: Bidi.Command<\"session.new\", NewParameters, NewResult>")
+      // Reserved JS keyword `new` becomes `new$` with pure annotations for tree-shaking
+      assert.include(
+        session,
+        "export const new$: Bidi.Command<\"session.new\", NewParameters, NewResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<NewParameters, NewResult>())(\"session.new\")"
+      )
       // Inline `{ Extensible }` params maps to `void`
-      assert.include(session, "export const status: Bidi.Command<\"session.status\", void, StatusResult>")
+      assert.include(
+        session,
+        "export const status: Bidi.Command<\"session.status\", void, StatusResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<void, StatusResult>())(\"session.status\")"
+      )
 
       const network = files.get("Network.ts")!
       // Union intersected with object MUST be parenthesized, and optional multi-branch group stays optional
@@ -208,7 +214,10 @@ describe("@ibsen/bidi-generator", () => {
       )
 
       const bc = files.get("BrowsingContext.ts")!
-      assert.include(bc, "export const load: Bidi.Event<\"browsingContext.load\", NavigationInfo>")
+      assert.include(
+        bc,
+        "export const load: Bidi.Event<\"browsingContext.load\", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())(\"browsingContext.load\")"
+      )
 
       const script = files.get("Script.ts")!
       assert.include(script, "export type Mapping = ReadonlyArray<readonly [string | Primitive, Primitive]>")
@@ -262,6 +271,52 @@ describe("@ibsen/bidi-generator", () => {
         assert.strictEqual(conflict.failure._tag, "GeneratorError")
         assert.include(conflict.failure.message, "Conflicting duplicate")
       }
+    })
+
+    it("resolves multi-hop and cyclic empty rules and avoids leaking unused type imports", () => {
+      const cddl = `
+        EmptyParams = { Extensible }
+        EmptyResult = { Extensible }
+        Extensible = (*text => any)
+
+        FooCommand = (foo.MultiHop // foo.Cyclic)
+        foo.MultiHop = (method: "foo.multiHop", params: foo.ParamsAliasA)
+        foo.ParamsAliasA = foo.ParamsAliasB
+        foo.ParamsAliasB = EmptyParams
+        foo.MultiHopResult = foo.ResultAliasA
+        foo.ResultAliasA = EmptyResult
+
+        foo.Cyclic = (method: "foo.cyclic", params: foo.CycleA)
+        foo.CycleA = foo.CycleB
+        foo.CycleB = foo.CycleA
+
+        foo.Alias = { bar.G }
+        foo.Wrap = { nested: { bar.Plain, Extensible } }
+        bar.G = (baz.M, x: text)
+        bar.Plain = (a: text)
+        baz.M = { a: text }
+      `
+      const generated = Result.getOrThrow(Generator.generate([cddl], { importExtension: "ts", barrel: false }))
+      const foo = byName(generated).get("Foo.ts")!
+
+      assert.include(
+        foo,
+        "export const multiHop: Bidi.Command<\"foo.multiHop\", void, void> = /*#__PURE__*/ Bidi.command(\"foo.multiHop\")"
+      )
+      assert.notInclude(foo, "MultiHopResult")
+      assert.include(foo, "export const cyclic: Bidi.Command<\"foo.cyclic\", CycleA, void>")
+      assert.include(foo, "import type * as Bar from \"./Bar.ts\"")
+      assert.notInclude(foo, "import type * as Baz from \"./Baz.ts\"")
+      assert.include(foo, "export type Alias = Bar.G")
+
+      const nestedOnly = Result.getOrThrow(
+        Generator.generate([
+          `Extensible = (*text => any)
+           foo.Wrap = { nested: { bar.Plain, Extensible } }
+           bar.Plain = (a: text)`
+        ], { importExtension: "ts", barrel: false })
+      )
+      assert.notInclude(byName(nestedOnly).get("Foo.ts")!, "import type * as Bar")
     })
   })
 })

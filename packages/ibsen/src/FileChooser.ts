@@ -7,7 +7,7 @@
  * system dialog.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -32,7 +32,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.FileChooserTypeId
 
@@ -48,7 +48,7 @@ export const TypeId = InternalServices.FileChooserTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FileChooser extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -62,7 +62,7 @@ export interface FileChooser extends Pipeable.Pipeable, Inspectable.Inspectable 
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isFileChooser = (u: unknown): u is FileChooser => Predicate.hasProperty(u, TypeId)
 
@@ -90,7 +90,7 @@ export const isFileChooser = (u: unknown): u is FileChooser => Predicate.hasProp
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setFiles: {
   (files: Locator.FileInput): (self: FileChooser) => Effect.Effect<void, BrowserError.BrowserError>
@@ -170,7 +170,7 @@ export const setFiles: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withFileChooser: {
   (

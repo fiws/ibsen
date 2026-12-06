@@ -4,7 +4,10 @@
  * Query and modify DOM storage.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 export type SerializedStorageKey = string
@@ -27,13 +30,13 @@ export interface ClearParams {
   readonly storageId: StorageId
 }
 
-export const clear: Cdp.Command<"DOMStorage.clear", ClearParams, void> = Cdp.command<ClearParams, void>()("DOMStorage.clear")
+export const clear: Cdp.Command<"DOMStorage.clear", ClearParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ClearParams, void>())("DOMStorage.clear")
 
 /** Disables storage tracking, prevents storage events from being sent to the client. */
-export const disable: Cdp.Command<"DOMStorage.disable", void, void> = Cdp.command("DOMStorage.disable")
+export const disable: Cdp.Command<"DOMStorage.disable", void, void> = /*#__PURE__*/ Cdp.command("DOMStorage.disable")
 
 /** Enables storage tracking, storage events will now be delivered to the client. */
-export const enable: Cdp.Command<"DOMStorage.enable", void, void> = Cdp.command("DOMStorage.enable")
+export const enable: Cdp.Command<"DOMStorage.enable", void, void> = /*#__PURE__*/ Cdp.command("DOMStorage.enable")
 
 /** Parameters for `DOMStorage.getDOMStorageItems`. */
 export interface GetDOMStorageItemsParams {
@@ -45,7 +48,7 @@ export interface GetDOMStorageItemsResult {
   readonly entries: ReadonlyArray<Item>
 }
 
-export const getDOMStorageItems: Cdp.Command<"DOMStorage.getDOMStorageItems", GetDOMStorageItemsParams, GetDOMStorageItemsResult> = Cdp.command<GetDOMStorageItemsParams, GetDOMStorageItemsResult>()("DOMStorage.getDOMStorageItems")
+export const getDOMStorageItems: Cdp.Command<"DOMStorage.getDOMStorageItems", GetDOMStorageItemsParams, GetDOMStorageItemsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetDOMStorageItemsParams, GetDOMStorageItemsResult>())("DOMStorage.getDOMStorageItems")
 
 /** Parameters for `DOMStorage.removeDOMStorageItem`. */
 export interface RemoveDOMStorageItemParams {
@@ -53,7 +56,7 @@ export interface RemoveDOMStorageItemParams {
   readonly key: string
 }
 
-export const removeDOMStorageItem: Cdp.Command<"DOMStorage.removeDOMStorageItem", RemoveDOMStorageItemParams, void> = Cdp.command<RemoveDOMStorageItemParams, void>()("DOMStorage.removeDOMStorageItem")
+export const removeDOMStorageItem: Cdp.Command<"DOMStorage.removeDOMStorageItem", RemoveDOMStorageItemParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveDOMStorageItemParams, void>())("DOMStorage.removeDOMStorageItem")
 
 /** Parameters for `DOMStorage.setDOMStorageItem`. */
 export interface SetDOMStorageItemParams {
@@ -62,7 +65,7 @@ export interface SetDOMStorageItemParams {
   readonly value: string
 }
 
-export const setDOMStorageItem: Cdp.Command<"DOMStorage.setDOMStorageItem", SetDOMStorageItemParams, void> = Cdp.command<SetDOMStorageItemParams, void>()("DOMStorage.setDOMStorageItem")
+export const setDOMStorageItem: Cdp.Command<"DOMStorage.setDOMStorageItem", SetDOMStorageItemParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetDOMStorageItemParams, void>())("DOMStorage.setDOMStorageItem")
 
 /** Payload for `DOMStorage.domStorageItemAdded`. */
 export interface DomStorageItemAddedEvent {
@@ -71,7 +74,7 @@ export interface DomStorageItemAddedEvent {
   readonly newValue: string
 }
 
-export const domStorageItemAdded: Cdp.Event<"DOMStorage.domStorageItemAdded", DomStorageItemAddedEvent> = Cdp.event<DomStorageItemAddedEvent>()("DOMStorage.domStorageItemAdded")
+export const domStorageItemAdded: Cdp.Event<"DOMStorage.domStorageItemAdded", DomStorageItemAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DomStorageItemAddedEvent>())("DOMStorage.domStorageItemAdded")
 
 /** Payload for `DOMStorage.domStorageItemRemoved`. */
 export interface DomStorageItemRemovedEvent {
@@ -79,7 +82,7 @@ export interface DomStorageItemRemovedEvent {
   readonly key: string
 }
 
-export const domStorageItemRemoved: Cdp.Event<"DOMStorage.domStorageItemRemoved", DomStorageItemRemovedEvent> = Cdp.event<DomStorageItemRemovedEvent>()("DOMStorage.domStorageItemRemoved")
+export const domStorageItemRemoved: Cdp.Event<"DOMStorage.domStorageItemRemoved", DomStorageItemRemovedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DomStorageItemRemovedEvent>())("DOMStorage.domStorageItemRemoved")
 
 /** Payload for `DOMStorage.domStorageItemUpdated`. */
 export interface DomStorageItemUpdatedEvent {
@@ -89,11 +92,11 @@ export interface DomStorageItemUpdatedEvent {
   readonly newValue: string
 }
 
-export const domStorageItemUpdated: Cdp.Event<"DOMStorage.domStorageItemUpdated", DomStorageItemUpdatedEvent> = Cdp.event<DomStorageItemUpdatedEvent>()("DOMStorage.domStorageItemUpdated")
+export const domStorageItemUpdated: Cdp.Event<"DOMStorage.domStorageItemUpdated", DomStorageItemUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DomStorageItemUpdatedEvent>())("DOMStorage.domStorageItemUpdated")
 
 /** Payload for `DOMStorage.domStorageItemsCleared`. */
 export interface DomStorageItemsClearedEvent {
   readonly storageId: StorageId
 }
 
-export const domStorageItemsCleared: Cdp.Event<"DOMStorage.domStorageItemsCleared", DomStorageItemsClearedEvent> = Cdp.event<DomStorageItemsClearedEvent>()("DOMStorage.domStorageItemsCleared")
+export const domStorageItemsCleared: Cdp.Event<"DOMStorage.domStorageItemsCleared", DomStorageItemsClearedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DomStorageItemsClearedEvent>())("DOMStorage.domStorageItemsCleared")

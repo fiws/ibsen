@@ -2,7 +2,7 @@
  * W3C WebDriver BiDi CDDL AST, parser, and specification extractor.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Result from "effect/Result"
 import * as InternalParser from "./internal/parser.ts"
@@ -12,7 +12,7 @@ import * as InternalParser from "./internal/parser.ts"
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export { CddlParseError } from "./internal/parser.ts"
 
@@ -21,7 +21,7 @@ export { CddlParseError } from "./internal/parser.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Occurrence = "?" | "*" | "+"
 
@@ -30,7 +30,7 @@ export type Occurrence = "?" | "*" | "+"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type GroupEntry =
   | {
@@ -56,7 +56,7 @@ export type GroupEntry =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CddlExpr =
   | { readonly _tag: "Ident"; readonly name: string }
@@ -74,7 +74,7 @@ export type CddlExpr =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CddlRule {
   readonly name: string
@@ -86,7 +86,7 @@ export interface CddlRule {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CddlDocument {
   readonly rules: ReadonlyArray<CddlRule>
@@ -97,7 +97,7 @@ export interface CddlDocument {
  *
  * @stability experimental
  * @category parsing
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const parse = (source: string): Result.Result<CddlDocument, InternalParser.CddlParseError> =>
   InternalParser.parseCddl(source)
@@ -108,7 +108,7 @@ export const parse = (source: string): Result.Result<CddlDocument, InternalParse
  *
  * @stability experimental
  * @category parsing
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const extractFromSpec = (specText: string): Readonly<Record<string, string>> =>
   InternalParser.extractFromSpec(specText)

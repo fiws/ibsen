@@ -1,30 +1,28 @@
 /**
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
-
-// @barrel: Auto-generated exports. Do not edit manually.
 
 /**
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export * as Bidi from "./Bidi.ts"
 
 /**
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export * as BidiClient from "./BidiClient.ts"
 
 /**
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export * as BidiError from "./BidiError.ts"
 
 /**
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export * as BidiTransport from "./BidiTransport.ts"

@@ -4,7 +4,10 @@
  * This domain allows interacting with the FedCM dialog.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /**
@@ -47,9 +50,9 @@ export interface EnableParams {
   readonly disableRejectionDelay?: boolean | undefined
 }
 
-export const enable: Cdp.Command<"FedCm.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("FedCm.enable")
+export const enable: Cdp.Command<"FedCm.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("FedCm.enable")
 
-export const disable: Cdp.Command<"FedCm.disable", void, void> = Cdp.command("FedCm.disable")
+export const disable: Cdp.Command<"FedCm.disable", void, void> = /*#__PURE__*/ Cdp.command("FedCm.disable")
 
 /** Parameters for `FedCm.selectAccount`. */
 export interface SelectAccountParams {
@@ -57,7 +60,7 @@ export interface SelectAccountParams {
   readonly accountIndex: number
 }
 
-export const selectAccount: Cdp.Command<"FedCm.selectAccount", SelectAccountParams, void> = Cdp.command<SelectAccountParams, void>()("FedCm.selectAccount")
+export const selectAccount: Cdp.Command<"FedCm.selectAccount", SelectAccountParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SelectAccountParams, void>())("FedCm.selectAccount")
 
 /** Parameters for `FedCm.clickDialogButton`. */
 export interface ClickDialogButtonParams {
@@ -65,7 +68,7 @@ export interface ClickDialogButtonParams {
   readonly dialogButton: DialogButton
 }
 
-export const clickDialogButton: Cdp.Command<"FedCm.clickDialogButton", ClickDialogButtonParams, void> = Cdp.command<ClickDialogButtonParams, void>()("FedCm.clickDialogButton")
+export const clickDialogButton: Cdp.Command<"FedCm.clickDialogButton", ClickDialogButtonParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ClickDialogButtonParams, void>())("FedCm.clickDialogButton")
 
 /** Parameters for `FedCm.openUrl`. */
 export interface OpenUrlParams {
@@ -74,7 +77,7 @@ export interface OpenUrlParams {
   readonly accountUrlType: AccountUrlType
 }
 
-export const openUrl: Cdp.Command<"FedCm.openUrl", OpenUrlParams, void> = Cdp.command<OpenUrlParams, void>()("FedCm.openUrl")
+export const openUrl: Cdp.Command<"FedCm.openUrl", OpenUrlParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<OpenUrlParams, void>())("FedCm.openUrl")
 
 /** Parameters for `FedCm.dismissDialog`. */
 export interface DismissDialogParams {
@@ -82,13 +85,13 @@ export interface DismissDialogParams {
   readonly triggerCooldown?: boolean | undefined
 }
 
-export const dismissDialog: Cdp.Command<"FedCm.dismissDialog", DismissDialogParams, void> = Cdp.command<DismissDialogParams, void>()("FedCm.dismissDialog")
+export const dismissDialog: Cdp.Command<"FedCm.dismissDialog", DismissDialogParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DismissDialogParams, void>())("FedCm.dismissDialog")
 
 /**
  * Resets the cooldown time, if any, to allow the next FedCM call to show
  * a dialog even if one was recently dismissed by the user.
  */
-export const resetCooldown: Cdp.Command<"FedCm.resetCooldown", void, void> = Cdp.command("FedCm.resetCooldown")
+export const resetCooldown: Cdp.Command<"FedCm.resetCooldown", void, void> = /*#__PURE__*/ Cdp.command("FedCm.resetCooldown")
 
 /** Payload for `FedCm.dialogShown`. */
 export interface DialogShownEvent {
@@ -103,7 +106,7 @@ export interface DialogShownEvent {
   readonly subtitle?: string | undefined
 }
 
-export const dialogShown: Cdp.Event<"FedCm.dialogShown", DialogShownEvent> = Cdp.event<DialogShownEvent>()("FedCm.dialogShown")
+export const dialogShown: Cdp.Event<"FedCm.dialogShown", DialogShownEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DialogShownEvent>())("FedCm.dialogShown")
 
 /** Payload for `FedCm.dialogClosed`. */
 export interface DialogClosedEvent {
@@ -114,4 +117,4 @@ export interface DialogClosedEvent {
  * Triggered when a dialog is closed, either by user action, JS abort,
  * or a command below.
  */
-export const dialogClosed: Cdp.Event<"FedCm.dialogClosed", DialogClosedEvent> = Cdp.event<DialogClosedEvent>()("FedCm.dialogClosed")
+export const dialogClosed: Cdp.Event<"FedCm.dialogClosed", DialogClosedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DialogClosedEvent>())("FedCm.dialogClosed")

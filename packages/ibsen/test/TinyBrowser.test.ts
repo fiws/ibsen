@@ -181,7 +181,7 @@ describe("TinyBrowser", () => {
         "--log-level",
         "debug"
       ])
-      assert.strictEqual(captured.env?.XDG_DATA_HOME, "/tmp/effect-tinybrowser-test")
+      assert.strictEqual(captured.env?.XDG_DATA_HOME, "/tmp/ibsen-tinybrowser-test")
       assert.isTrue("XDG_RUNTIME_DIR" in (captured.env ?? {}))
       assert.isUndefined(captured.env?.XDG_RUNTIME_DIR)
       assert.isTrue("TINYBROWSER_START_HANDSHAKE" in (captured.env ?? {}))
@@ -204,7 +204,7 @@ describe("TinyBrowser", () => {
       const encoder = new TextEncoder()
       const fs = FileSystem.makeNoop({
         exists: (path) => Effect.succeed(path === "/usr/local/bin/tinybrowser"),
-        makeTempDirectoryScoped: () => Effect.succeed("/tmp/effect-tinybrowser-err")
+        makeTempDirectoryScoped: () => Effect.succeed("/tmp/ibsen-tinybrowser-err")
       })
 
       const crashErr = yield* Effect.scoped(
@@ -502,7 +502,7 @@ describe.skipIf(LIVE_TINYBROWSER_PATH === undefined)("Live TinyBrowser", () => {
     () =>
       Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem.pipe(Effect.provide(NodeServices.layer))
-        const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "effect-tinybrowser-connect-" })
+        const dataDir = yield* fs.makeTempDirectoryScoped({ prefix: "ibsen-tinybrowser-connect-" })
         const proc = yield* Effect.provide(
           ChildProcessSpawner.ChildProcessSpawner.pipe(
             Effect.flatMap((spawner) =>

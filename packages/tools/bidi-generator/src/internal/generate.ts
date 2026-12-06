@@ -245,14 +245,17 @@ const isExtensibleEntry = (entry: Cddl.GroupEntry): boolean => {
 
 const isEmptyObjectExpr = (
   expr: Cddl.CddlExpr,
-  allRules: ReadonlyMap<string, Cddl.CddlRule>
+  allRules: ReadonlyMap<string, Cddl.CddlRule>,
+  visited: Set<string> = new Set()
 ): boolean => {
   if (expr._tag === "Ident") {
     if (expr.name === "EmptyParams" || expr.name === "EmptyResult" || expr.name === "Extensible") {
       return true
     }
+    if (visited.has(expr.name)) return false
+    visited.add(expr.name)
     const target = allRules.get(expr.name)
-    return target !== undefined && isEmptyObjectRule(target, allRules)
+    return target !== undefined && isEmptyObjectExpr(target.expr, allRules, visited)
   }
   if (expr._tag === "Map" && expr.branches.length === 1) {
     return expr.branches[0].every(isExtensibleEntry)
@@ -263,18 +266,7 @@ const isEmptyObjectExpr = (
 const isEmptyObjectRule = (
   rule: Cddl.CddlRule | undefined,
   allRules: ReadonlyMap<string, Cddl.CddlRule>
-): boolean => {
-  if (rule === undefined) return true
-  if (rule.expr._tag === "Ident") {
-    return rule.expr.name === "EmptyParams" || rule.expr.name === "EmptyResult" || rule.expr.name === "Extensible"
-  }
-  if (rule.expr._tag === "Map" && rule.expr.branches.length === 1) {
-    const entries = rule.expr.branches[0]
-    return entries.every(isExtensibleEntry)
-  }
-  void allRules
-  return false
-}
+): boolean => rule === undefined || isEmptyObjectExpr(rule.expr, allRules)
 
 const hasTopLevelUndefined = (typeStr: string): boolean => {
   let depth = 0
@@ -475,11 +467,10 @@ const renderObjectBody = (branch: FlattenedBranch, indent = ""): string => {
   return `{\n${lines.join("\n")}\n${indent}}`
 }
 
-const emitObjectBranch = (
+const matchSingleEmbeddedIdent = (
   entries: ReadonlyArray<Cddl.GroupEntry>,
-  ctx: EmitContext,
-  indent: string
-): string => {
+  ctx: EmitContext
+): string | undefined => {
   const meaningful = entries.filter((e) => !isExtensibleEntry(e))
   const hasExtensible = entries.some(isExtensibleEntry)
   if (
@@ -489,8 +480,7 @@ const emitObjectBranch = (
     meaningful[0].value._tag === "Ident" &&
     !isEnvelopeRule(meaningful[0].value.name)
   ) {
-    const refStr = formatRef(meaningful[0].value.name, ctx)
-    if (!hasExtensible) return refStr
+    if (!hasExtensible) return formatRef(meaningful[0].value.name, ctx)
     // If the target rule already includes Extensible, avoid redundant intersection
     const target = ctx.allRules.get(meaningful[0].value.name)
     if (
@@ -499,10 +489,13 @@ const emitObjectBranch = (
       target.expr.branches.length === 1 &&
       target.expr.branches[0].some(isExtensibleEntry)
     ) {
-      return refStr
+      return formatRef(meaningful[0].value.name, ctx)
     }
   }
-  const flat = flattenGroupBranch(entries, ctx, false, indent)
+  return undefined
+}
+
+const renderFlattenedObjectBranch = (flat: FlattenedBranch, indent: string): string => {
   const hasOwnProps = flat.fields.length > 0 || flat.indexSignatures.length > 0 || flat.extensible
   const parts: Array<IntersectionOperand> = [...flat.intersections]
   if (hasOwnProps) {
@@ -514,6 +507,12 @@ const emitObjectBranch = (
   if (parts.length === 1) return parts[0].text
   return parts.map((p) => (p.isUnion ? `(${p.text})` : p.text)).join(" & ")
 }
+
+const emitObjectBranch = (
+  entries: ReadonlyArray<Cddl.GroupEntry>,
+  ctx: EmitContext,
+  indent: string
+): string => matchSingleEmbeddedIdent(entries, ctx) ?? renderFlattenedObjectBranch(flattenGroupBranch(entries, ctx, false, indent), indent)
 
 const emitArrayBranch = (
   entries: ReadonlyArray<Cddl.GroupEntry>,
@@ -531,8 +530,7 @@ const emitArrayBranch = (
   // Tuple like `[script.LocalValue / text, script.LocalValue]`
   const elements = entries.map((entry) => {
     const ty = emitExpr(entry.value, ctx, indent)
-    if (entry.occurrence === "*") return `...ReadonlyArray<${ty}>`
-    if (entry.occurrence === "+") return `...ReadonlyArray<${ty}>`
+    if (entry.occurrence === "*" || entry.occurrence === "+") return `...ReadonlyArray<${ty}>`
     if (entry.occurrence === "?") return `(${ty})?`
     return ty
   })
@@ -570,7 +568,6 @@ const emitExpr = (expr: Cddl.CddlExpr, ctx: EmitContext, indent = ""): string =>
 }
 
 interface CommandDescriptorSpec {
-  readonly moduleName: string
   readonly exportName: string
   readonly method: string
   readonly paramsType: string
@@ -578,7 +575,6 @@ interface CommandDescriptorSpec {
 }
 
 interface EventDescriptorSpec {
-  readonly moduleName: string
   readonly exportName: string
   readonly method: string
   readonly paramsType: string
@@ -757,7 +753,6 @@ export const generate = (
           : formatRef(expectedResultRule, ctx)
 
         commands.push({
-          moduleName: modName,
           exportName,
           method: methodShape.method,
           paramsType,
@@ -781,7 +776,6 @@ export const generate = (
 
         const paramsType = emitExpr(methodShape.paramsExpr, ctx)
         events.push({
-          moduleName: modName,
           exportName,
           method: methodShape.method,
           paramsType
@@ -808,12 +802,23 @@ export const generate = (
         (rule.expr._tag === "Map" || rule.expr._tag === "Group") &&
         rule.expr.branches.length === 1
       ) {
-        const flat = flattenGroupBranch(rule.expr.branches[0], ctx, false, "")
+        const branch = rule.expr.branches[0]
+        const tentativeExternal = new Set<string>()
+        const flat = flattenGroupBranch(branch, { ...ctx, externalModules: tentativeExternal }, false, "")
         const hasOwnProps = flat.fields.length > 0 || flat.indexSignatures.length > 0 || flat.extensible
         if (flat.intersections.length === 0 && hasOwnProps) {
+          for (const extMod of tentativeExternal) ctx.externalModules.add(extMod)
           typeDecls.push(`export interface ${localName} ${renderObjectBody(flat, "")}`)
           continue
         }
+        const singleRef = matchSingleEmbeddedIdent(branch, ctx)
+        if (singleRef !== undefined) {
+          typeDecls.push(`export type ${localName} = ${singleRef}`)
+          continue
+        }
+        for (const extMod of tentativeExternal) ctx.externalModules.add(extMod)
+        typeDecls.push(`export type ${localName} = ${renderFlattenedObjectBranch(flat, "")}`)
+        continue
       }
 
       const rhs = emitExpr(rule.expr, ctx)
@@ -843,7 +848,7 @@ export const generate = (
     const out: Array<string> = [HEADER]
 
     for (const extMod of sortedExternal) {
-      out.push(`import type * as ${extMod} from "${importPath(extMod, ext)}"\n`)
+      out.push(`import type * as ${extMod} from ${JSON.stringify(importPath(extMod, ext))}\n`)
     }
     if (commands.length > 0 || events.length > 0) {
       out.push(`import * as Bidi from ${JSON.stringify(bidiImport)}\n`)
@@ -860,8 +865,8 @@ export const generate = (
       const typeArgs = `<${cmd.paramsType}, ${cmd.resultType}>`
       const annotation = `Bidi.Command<${JSON.stringify(cmd.method)}, ${cmd.paramsType}, ${cmd.resultType}>`
       const ctor = cmd.paramsType === "void" && cmd.resultType === "void"
-        ? `Bidi.command(${JSON.stringify(cmd.method)})`
-        : `Bidi.command${typeArgs}()(${JSON.stringify(cmd.method)})`
+        ? `/*#__PURE__*/ Bidi.command(${JSON.stringify(cmd.method)})`
+        : `/*#__PURE__*/ (/*#__PURE__*/ Bidi.command${typeArgs}())(${JSON.stringify(cmd.method)})`
       out.push(`/** Command \`${cmd.method}\`. */\n`)
       out.push(`export const ${cmd.exportName}: ${annotation} = ${ctor}\n\n`)
     }
@@ -870,7 +875,7 @@ export const generate = (
       const annotation = `Bidi.Event<${JSON.stringify(ev.method)}, ${ev.paramsType}>`
       out.push(`/** Event \`${ev.method}\`. */\n`)
       out.push(
-        `export const ${ev.exportName}: ${annotation} = Bidi.event<${ev.paramsType}>()(${
+        `export const ${ev.exportName}: ${annotation} = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<${ev.paramsType}>())(${
           JSON.stringify(ev.method)
         })\n\n`
       )
@@ -886,7 +891,7 @@ export const generate = (
     const barrel: Array<string> = [HEADER]
     if (barrelModules.length > 0) {
       for (const modName of barrelModules) {
-        barrel.push(`export * as ${modName} from "${importPath(modName, ext)}"\n`)
+        barrel.push(`export * as ${modName} from ${JSON.stringify(importPath(modName, ext))}\n`)
       }
     } else {
       barrel.push("export {}\n")

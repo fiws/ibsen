@@ -7,7 +7,7 @@
  * with `--check`).
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as CliError from "effect/cli/CliError"
 import * as Command from "effect/cli/Command"
@@ -28,7 +28,7 @@ import * as Generator from "./Generator.ts"
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class BidiGeneratorCliError extends Data.TaggedError("BidiGeneratorCliError")<{
   readonly message: string
@@ -80,6 +80,18 @@ const checkFlag = Flag.Boolean("check").pipe(
   Flag.withDefault(false)
 )
 
+const readOptionalFile = (
+  fs: FileSystem.FileSystem,
+  target: string
+): Effect.Effect<string | undefined, BidiGeneratorCliError> =>
+  fs.readFileString(target).pipe(
+    Effect.catch((error) =>
+      error.reason._tag === "NotFound"
+        ? Effect.succeed(undefined)
+        : Effect.fail(new BidiGeneratorCliError({ message: `Failed to read "${target}": ${error.message}` }))
+    )
+  )
+
 const root = Command.make("bidigen", {
   input: inputFlag,
   spec: specFlag,
@@ -95,6 +107,15 @@ const root = Command.make("bidigen", {
     if (flags.input.length === 0 && flags.spec.length === 0) {
       return yield* new CliError.UserError({
         cause: "Provide at least one --input <file.cddl> or --spec <file.bs|html>."
+      })
+    }
+
+    const modules = Option.isSome(flags.modules)
+      ? flags.modules.value.split(",").map((m) => m.trim()).filter((m) => m.length > 0)
+      : undefined
+    if (modules !== undefined && modules.length === 0) {
+      return yield* new CliError.UserError({
+        cause: "--modules must contain at least one module name."
       })
     }
 
@@ -129,10 +150,6 @@ const root = Command.make("bidigen", {
       }
     }
 
-    const modules = Option.isSome(flags.modules)
-      ? flags.modules.value.split(",").map((m) => m.trim()).filter((m) => m.length > 0)
-      : undefined
-
     const generated = yield* Effect.fromResult(Generator.generate(sources, {
       modules,
       importExtension: flags.importExtension,
@@ -148,7 +165,7 @@ const root = Command.make("bidigen", {
       const stale: Array<string> = []
       for (const file of generated) {
         const target = path.join(outDir, file.name)
-        const existing = yield* fs.readFileString(target).pipe(Effect.orElseSucceed(() => undefined))
+        const existing = yield* readOptionalFile(fs, target)
         if (existing !== file.content) {
           stale.push(file.name)
         }
@@ -172,7 +189,7 @@ const root = Command.make("bidigen", {
 
     for (const file of generated) {
       const target = path.join(outDir, file.name)
-      const existing = yield* fs.readFileString(target).pipe(Effect.orElseSucceed(() => undefined))
+      const existing = yield* readOptionalFile(fs, target)
       if (existing === file.content) continue
       yield* fs.writeFileString(target, file.content).pipe(
         Effect.mapError((error) =>
@@ -184,40 +201,22 @@ const root = Command.make("bidigen", {
   }))
 )
 
-const withCliExitCodes = <R>(
-  effect: Effect.Effect<void, CliError.CliError | BidiGeneratorCliError, R>
-): Effect.Effect<void, CliError.CliError | BidiGeneratorCliError, R> =>
-  effect.pipe(
-    Effect.mapError((error) =>
-      CliError.isCliError(error) && Runtime.getErrorExitCode(error) !== 0
-        ? Object.assign(error, { [Runtime.errorExitCode]: 2 })
-        : error
-    ),
-    Effect.tapError((error) => CliError.isCliError(error) ? Effect.void : Console.error(error.message))
-  )
-
-/**
- * Runs the `bidigen` CLI with the given argv slice (defaults to `process.argv`).
- *
- * @stability experimental
- * @category running
- * @since 4.1.6
- */
-export const runWith = (argv: ReadonlyArray<string>): Effect.Effect<
-  void,
-  CliError.CliError | BidiGeneratorCliError,
-  Command.Environment
-> => withCliExitCodes(Command.runWith(root, { version: "0.0.0" })(argv))
-
 /**
  * Runs the `bidigen` CLI using `process.argv`.
  *
  * @stability experimental
  * @category running
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const run: Effect.Effect<
   void,
   CliError.CliError | BidiGeneratorCliError,
   Command.Environment
-> = withCliExitCodes(Command.run(root, { version: "0.0.0" }))
+> = Command.run(root, { version: "0.0.0" }).pipe(
+  Effect.mapError((error) =>
+    CliError.isCliError(error) && Runtime.getErrorExitCode(error) !== 0
+      ? Object.assign(error, { [Runtime.errorExitCode]: 2 })
+      : error
+  ),
+  Effect.tapError((error) => CliError.isCliError(error) ? Effect.void : Console.error(error.message))
+)

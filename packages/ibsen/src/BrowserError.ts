@@ -9,7 +9,7 @@
  * with `Effect.catchReason` across any browser backend.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Function from "effect/Function"
 import * as Predicate from "effect/Predicate"
@@ -20,7 +20,7 @@ import * as Schema from "effect/Schema"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/BrowserError" as const
 
@@ -29,7 +29,7 @@ export const TypeId = "~ibsen/BrowserError" as const
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ReasonTypeId = "~ibsen/BrowserError/Reason" as const
 
@@ -40,7 +40,7 @@ export const ReasonTypeId = "~ibsen/BrowserError/Reason" as const
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TransportError extends Schema.Error<TransportError>("ibsen/BrowserError/TransportError")({
   _tag: Schema.tag("TransportError"),
@@ -62,7 +62,7 @@ export class TransportError extends Schema.Error<TransportError>("ibsen/BrowserE
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/BrowserError/ProtocolError")({
   _tag: Schema.tag("ProtocolError"),
@@ -86,7 +86,7 @@ export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/BrowserErr
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class UnsupportedError extends Schema.Error<UnsupportedError>("ibsen/BrowserError/UnsupportedError")({
   _tag: Schema.tag("UnsupportedError"),
@@ -106,7 +106,7 @@ export class UnsupportedError extends Schema.Error<UnsupportedError>("ibsen/Brow
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class LaunchError extends Schema.Error<LaunchError>("ibsen/BrowserError/LaunchError")({
   _tag: Schema.tag("LaunchError"),
@@ -130,7 +130,7 @@ export class LaunchError extends Schema.Error<LaunchError>("ibsen/BrowserError/L
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class NavigationError extends Schema.Error<NavigationError>("ibsen/BrowserError/NavigationError")({
   _tag: Schema.tag("NavigationError"),
@@ -153,7 +153,7 @@ export class NavigationError extends Schema.Error<NavigationError>("ibsen/Browse
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class EvaluationError extends Schema.Error<EvaluationError>("ibsen/BrowserError/EvaluationError")({
   _tag: Schema.tag("EvaluationError"),
@@ -175,7 +175,7 @@ export class EvaluationError extends Schema.Error<EvaluationError>("ibsen/Browse
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class StrictModeError extends Schema.Error<StrictModeError>("ibsen/BrowserError/StrictModeError")({
   _tag: Schema.tag("StrictModeError"),
@@ -196,7 +196,7 @@ export class StrictModeError extends Schema.Error<StrictModeError>("ibsen/Browse
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ActionabilityError extends Schema.Error<ActionabilityError>(
   "ibsen/BrowserError/ActionabilityError"
@@ -219,7 +219,7 @@ export class ActionabilityError extends Schema.Error<ActionabilityError>(
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/BrowserError/TimeoutError")({
   _tag: Schema.tag("TimeoutError"),
@@ -243,7 +243,7 @@ export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/BrowserError
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ClosedError extends Schema.Error<ClosedError>("ibsen/BrowserError/ClosedError")({
   _tag: Schema.tag("ClosedError"),
@@ -263,7 +263,7 @@ export class ClosedError extends Schema.Error<ClosedError>("ibsen/BrowserError/C
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class DownloadError extends Schema.Error<DownloadError>("ibsen/BrowserError/DownloadError")({
   _tag: Schema.tag("DownloadError"),
@@ -291,7 +291,7 @@ export class DownloadError extends Schema.Error<DownloadError>("ibsen/BrowserErr
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type BrowserErrorReason =
   | TransportError
@@ -311,7 +311,7 @@ export type BrowserErrorReason =
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BrowserErrorReason: Schema.Union<[
   typeof TransportError,
@@ -349,7 +349,7 @@ export const BrowserErrorReason: Schema.Union<[
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class BrowserError extends Schema.Error<BrowserError>("ibsen/BrowserError/BrowserError")({
   _tag: Schema.tag("BrowserError"),
@@ -369,7 +369,7 @@ export class BrowserError extends Schema.Error<BrowserError>("ibsen/BrowserError
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBrowserError = (u: unknown): u is BrowserError => Predicate.hasProperty(u, TypeId)
 
@@ -378,7 +378,7 @@ export const isBrowserError = (u: unknown): u is BrowserError => Predicate.hasPr
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBrowserErrorReason = (u: unknown): u is BrowserErrorReason => Predicate.hasProperty(u, ReasonTypeId)
 
@@ -402,7 +402,7 @@ export const isBrowserErrorReason = (u: unknown): u is BrowserErrorReason => Pre
  *
  * @stability experimental
  * @category predicates
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isTransient = (error: unknown): boolean =>
   isBrowserError(error) && (
@@ -424,7 +424,7 @@ export const isTransient = (error: unknown): boolean =>
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isReason: {
   <Tag extends BrowserErrorReason["_tag"]>(

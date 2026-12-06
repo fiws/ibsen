@@ -10,7 +10,7 @@
  * same `Locator.*` and `Frame.*` workflows.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -35,7 +35,7 @@ import type * as Locator from "./Locator.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.FrameTypeId
 
@@ -44,7 +44,7 @@ export const TypeId = InternalServices.FrameTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type FrameId = string
 
@@ -53,7 +53,7 @@ export type FrameId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type WaitUntil = "commit" | "domcontentloaded" | "load" | "networkidle"
 
@@ -63,7 +63,7 @@ export type WaitUntil = "commit" | "domcontentloaded" | "load" | "networkidle"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface NavigationResponse {
   readonly url: string
@@ -79,7 +79,7 @@ export interface NavigationResponse {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FrameInfo {
   readonly id: FrameId
@@ -94,7 +94,7 @@ export interface FrameInfo {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ChildFrameSelector =
   | number
@@ -113,7 +113,7 @@ export type ChildFrameSelector =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Frame extends Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -124,7 +124,7 @@ export interface Frame extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Frame: Context.Service<Frame, Frame> = InternalServices.Frame
 
@@ -133,7 +133,7 @@ export const Frame: Context.Service<Frame, Frame> = InternalServices.Frame
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isFrame = (u: unknown): u is Frame => Predicate.hasProperty(u, TypeId)
 
@@ -145,7 +145,7 @@ export const isFrame = (u: unknown): u is Frame => Predicate.hasProperty(u, Type
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withFrame: {
   (frame: Frame): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Frame>>
@@ -173,7 +173,7 @@ const resolveFrameChain = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const id: Effect.Effect<FrameId, never, Frame> = Effect.map(
   Frame,
@@ -188,7 +188,7 @@ export const id: Effect.Effect<FrameId, never, Frame> = Effect.map(
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const children: Effect.Effect<ReadonlyArray<FrameInfo>, BrowserError.BrowserError, Frame> = Effect.flatMap(
   Frame,
@@ -204,7 +204,7 @@ export const children: Effect.Effect<ReadonlyArray<FrameInfo>, BrowserError.Brow
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const url: Effect.Effect<string, BrowserError.BrowserError, Frame> = Effect.flatMap(
   Frame,
@@ -216,7 +216,7 @@ export const url: Effect.Effect<string, BrowserError.BrowserError, Frame> = Effe
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const name: Effect.Effect<string, BrowserError.BrowserError, Frame> = Effect.flatMap(
   Frame,
@@ -228,7 +228,7 @@ export const name: Effect.Effect<string, BrowserError.BrowserError, Frame> = Eff
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const title: Effect.Effect<string, BrowserError.BrowserError, Frame> = Effect.flatMap(
   Frame,
@@ -241,7 +241,7 @@ export const title: Effect.Effect<string, BrowserError.BrowserError, Frame> = Ef
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const content: Effect.Effect<string, BrowserError.BrowserError, Frame> = Effect.flatMap(
   Frame,
@@ -260,7 +260,7 @@ export const content: Effect.Effect<string, BrowserError.BrowserError, Frame> = 
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const goto = (
   targetUrl: string,
@@ -279,7 +279,7 @@ export const goto = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setContent = (
   html: string,
@@ -298,7 +298,7 @@ export const setContent = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForLoadState = (
   state?: WaitUntil | undefined
@@ -314,7 +314,7 @@ export const waitForLoadState = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForUrl = (
   matcher: string | RegExp | ((url: URL) => boolean),
@@ -339,7 +339,7 @@ export const waitForUrl = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const evaluate: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
@@ -366,7 +366,7 @@ export const evaluate: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   fn: (...args: Types.NoInfer<Args>) => R | Promise<R>,
@@ -393,7 +393,7 @@ export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const within: {
   (
@@ -425,7 +425,7 @@ export const within: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWithin = (
   ...iframeLocators: readonly [Locator.Locator, ...ReadonlyArray<Locator.Locator>]
@@ -474,7 +474,7 @@ const matchChildFrame = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inChild: {
   (
@@ -527,7 +527,7 @@ export const inChild: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inParent = <A, E, R>(
   effect: Effect.Effect<A, E, R>
@@ -556,7 +556,7 @@ export const inParent = <A, E, R>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inMain = <A, E, R>(
   effect: Effect.Effect<A, E, R>

@@ -4,7 +4,10 @@
  * Defines commands and events for Autofill.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Page from "./Page.ts"
 import type * as DOM from "./DOM.ts"
 import * as Cdp from "../cdp/Cdp.ts"
@@ -96,7 +99,7 @@ export interface TriggerParams {
  * If the field and related form cannot be autofilled, returns an error.
  * Returns once the values have been applied to the form fields.
  */
-export const trigger: Cdp.Command<"Autofill.trigger", TriggerParams, void> = Cdp.command<TriggerParams, void>()("Autofill.trigger")
+export const trigger: Cdp.Command<"Autofill.trigger", TriggerParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<TriggerParams, void>())("Autofill.trigger")
 
 /** Parameters for `Autofill.setAddresses`. */
 export interface SetAddressesParams {
@@ -104,13 +107,13 @@ export interface SetAddressesParams {
 }
 
 /** Set addresses so that developers can verify their forms implementation. */
-export const setAddresses: Cdp.Command<"Autofill.setAddresses", SetAddressesParams, void> = Cdp.command<SetAddressesParams, void>()("Autofill.setAddresses")
+export const setAddresses: Cdp.Command<"Autofill.setAddresses", SetAddressesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAddressesParams, void>())("Autofill.setAddresses")
 
 /** Disables autofill domain notifications. */
-export const disable: Cdp.Command<"Autofill.disable", void, void> = Cdp.command("Autofill.disable")
+export const disable: Cdp.Command<"Autofill.disable", void, void> = /*#__PURE__*/ Cdp.command("Autofill.disable")
 
 /** Enables autofill domain notifications. */
-export const enable: Cdp.Command<"Autofill.enable", void, void> = Cdp.command("Autofill.enable")
+export const enable: Cdp.Command<"Autofill.enable", void, void> = /*#__PURE__*/ Cdp.command("Autofill.enable")
 
 /** Payload for `Autofill.addressFormFilled`. */
 export interface AddressFormFilledEvent {
@@ -124,4 +127,4 @@ export interface AddressFormFilledEvent {
 }
 
 /** Emitted when an address form is filled. */
-export const addressFormFilled: Cdp.Event<"Autofill.addressFormFilled", AddressFormFilledEvent> = Cdp.event<AddressFormFilledEvent>()("Autofill.addressFormFilled")
+export const addressFormFilled: Cdp.Event<"Autofill.addressFormFilled", AddressFormFilledEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AddressFormFilledEvent>())("Autofill.addressFormFilled")

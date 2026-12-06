@@ -17,8 +17,7 @@
     "./internal/*": null
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json",
-    "check": "tsc -b tsconfig.json"
+    "build": "tsc -b tsconfig.json"
   },
   "peerDependencies": {
     "@effect/platform-node": "catalog:",

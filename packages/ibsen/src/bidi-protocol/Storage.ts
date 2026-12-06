@@ -78,10 +78,10 @@ export interface DeleteCookiesResult {
 }
 
 /** Command `storage.getCookies`. */
-export const getCookies: Bidi.Command<"storage.getCookies", GetCookiesParameters, GetCookiesResult> = Bidi.command<GetCookiesParameters, GetCookiesResult>()("storage.getCookies")
+export const getCookies: Bidi.Command<"storage.getCookies", GetCookiesParameters, GetCookiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<GetCookiesParameters, GetCookiesResult>())("storage.getCookies")
 
 /** Command `storage.setCookie`. */
-export const setCookie: Bidi.Command<"storage.setCookie", SetCookieParameters, SetCookieResult> = Bidi.command<SetCookieParameters, SetCookieResult>()("storage.setCookie")
+export const setCookie: Bidi.Command<"storage.setCookie", SetCookieParameters, SetCookieResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetCookieParameters, SetCookieResult>())("storage.setCookie")
 
 /** Command `storage.deleteCookies`. */
-export const deleteCookies: Bidi.Command<"storage.deleteCookies", DeleteCookiesParameters, DeleteCookiesResult> = Bidi.command<DeleteCookiesParameters, DeleteCookiesResult>()("storage.deleteCookies")
+export const deleteCookies: Bidi.Command<"storage.deleteCookies", DeleteCookiesParameters, DeleteCookiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<DeleteCookiesParameters, DeleteCookiesResult>())("storage.deleteCookies")

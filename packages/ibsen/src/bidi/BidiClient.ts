@@ -8,7 +8,7 @@
  * {@link BidiError.ClosedError}, and ends active event streams cleanly.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -31,7 +31,7 @@ import * as BidiTransport from "./BidiTransport.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/bidi/BidiClient" as const
 
@@ -40,7 +40,7 @@ export const TypeId = "~ibsen/bidi/BidiClient" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface SendOptions {
   /**
@@ -62,7 +62,7 @@ export interface SendOptions {
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CommandArgs<Params> = [Params] extends [void] ? [params?: undefined, options?: SendOptions | undefined]
   : undefined extends Params ? [params?: Params, options?: SendOptions | undefined]
@@ -74,7 +74,7 @@ export type CommandArgs<Params> = [Params] extends [void] ? [params?: undefined,
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RawEvent {
   readonly method: string
@@ -87,7 +87,7 @@ export interface RawEvent {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BidiClient {
   readonly [TypeId]: typeof TypeId
@@ -155,7 +155,7 @@ export interface BidiClient {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BidiClient: Context.Service<BidiClient, BidiClient> = Context.Service<BidiClient>("ibsen/bidi/BidiClient")
 
@@ -164,7 +164,7 @@ export const BidiClient: Context.Service<BidiClient, BidiClient> = Context.Servi
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBidiClient = (u: unknown): u is BidiClient => Predicate.hasProperty(u, TypeId)
 
@@ -197,7 +197,7 @@ const closedBidiError = (description: string): BidiError.BidiError =>
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make: (options?: {
   /**
@@ -533,7 +533,7 @@ export const make: (options?: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = (options?: {
   readonly timeout?: Duration.Input | undefined
@@ -545,7 +545,7 @@ export const layer = (options?: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -574,7 +574,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,

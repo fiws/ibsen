@@ -7,7 +7,7 @@
  * `CdpClient.send` and `CdpClient.events` calling surface.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Effect from "effect/Effect"
 import * as Predicate from "effect/Predicate"
@@ -19,7 +19,7 @@ import * as CdpError from "./CdpError.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const CommandTypeId = "~ibsen/cdp/Cdp/Command" as const
 
@@ -28,7 +28,7 @@ export const CommandTypeId = "~ibsen/cdp/Cdp/Command" as const
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const EventTypeId = "~ibsen/cdp/Cdp/Event" as const
 
@@ -38,7 +38,7 @@ export const EventTypeId = "~ibsen/cdp/Cdp/Event" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Command<out Method extends string, in Params = void, out Result = void> {
   readonly [CommandTypeId]: typeof CommandTypeId
@@ -55,34 +55,34 @@ export interface Command<out Method extends string, in Params = void, out Result
  * Type helpers for extracting parts of a {@link Command}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export declare namespace Command {
   /**
    * Any CDP command descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Any = Command<string, any, any>
 
   /**
    * Extracts the protocol method name of a command descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Method<C extends Any> = C extends Command<infer M, any, any> ? M : never
 
   /**
    * Extracts the parameter type of a command descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Params<C extends Any> = C extends Command<any, infer P, any> ? P : never
 
   /**
    * Extracts the result type of a command descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Result<C extends Any> = C extends Command<any, any, infer R> ? R : never
 }
@@ -93,7 +93,7 @@ export declare namespace Command {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Event<out Method extends string, out Params = void> {
   readonly [EventTypeId]: typeof EventTypeId
@@ -107,27 +107,27 @@ export interface Event<out Method extends string, out Params = void> {
  * Type helpers for extracting parts of an {@link Event}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export declare namespace Event {
   /**
    * Any CDP event descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Any = Event<string, any>
 
   /**
    * Extracts the protocol method name of an event descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Method<E extends Any> = E extends Event<infer M, any> ? M : never
 
   /**
    * Extracts the payload type of an event descriptor.
    *
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Params<E extends Any> = E extends Event<any, infer P> ? P : never
 }
@@ -137,7 +137,7 @@ export declare namespace Event {
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCommand = (u: unknown): u is Command.Any => Predicate.hasProperty(u, CommandTypeId)
 
@@ -146,7 +146,7 @@ export const isCommand = (u: unknown): u is Command.Any => Predicate.hasProperty
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isEvent = (u: unknown): u is Event.Any => Predicate.hasProperty(u, EventTypeId)
 
@@ -160,8 +160,8 @@ export const isEvent = (u: unknown): u is Event.Any => Predicate.hasProperty(u, 
  *
  * **Example** (Defining typed CDP commands)
  *
- * ```ts import.meta.vitest
- * import { Cdp } from "./index.ts"
+ * ```ts
+ * import { Cdp } from "ibsen/cdp"
  *
  * const enable = Cdp.command("Page.enable")
  * const navigate = Cdp.command<
@@ -175,7 +175,7 @@ export const isEvent = (u: unknown): u is Event.Any => Predicate.hasProperty(u, 
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const command: {
   <Params = void, Result = void>(): <const Method extends string>(method: Method) => Command<Method, Params, Result>
@@ -195,8 +195,8 @@ export const command: {
  *
  * **Example** (Defining a typed CDP event)
  *
- * ```ts import.meta.vitest
- * import { Cdp } from "./index.ts"
+ * ```ts
+ * import { Cdp } from "ibsen/cdp"
  *
  * const loadEventFired = Cdp.event<{ readonly timestamp: number }>()("Page.loadEventFired")
  *
@@ -205,7 +205,7 @@ export const command: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const event: {
   <Params = void>(): <const Method extends string>(method: Method) => Event<Method, Params>
@@ -269,9 +269,9 @@ const makeResultDecoder = <Result extends Schema.Codec<any, any, never, never>>(
  *
  * **Example** (Defining a schema-validated command)
  *
- * ```ts import.meta.vitest
+ * ```ts
  * import { Schema } from "effect"
- * import { Cdp } from "./index.ts"
+ * import { Cdp } from "ibsen/cdp"
  *
  * const navigate = Cdp.commandSchema("Page.navigate", {
  *   params: Schema.Struct({ url: Schema.String }),
@@ -283,7 +283,7 @@ const makeResultDecoder = <Result extends Schema.Codec<any, any, never, never>>(
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const commandSchema = <
   const Method extends string,
@@ -314,7 +314,7 @@ export const commandSchema = <
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const eventSchema = <
   const Method extends string,
@@ -346,9 +346,9 @@ export const eventSchema = <
  *
  * **Example** (Decoding an unknown future enum value)
  *
- * ```ts import.meta.vitest
+ * ```ts
  * import { Schema } from "effect"
- * import { Cdp } from "./index.ts"
+ * import { Cdp } from "ibsen/cdp"
  *
  * const ResourceType = Cdp.enumLiterals(["Document", "Script", "Fetch"])
  *
@@ -359,7 +359,7 @@ export const eventSchema = <
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const enumLiterals = <const Literals extends ReadonlyArray<string>>(
   literals: Literals
@@ -374,7 +374,7 @@ export const enumLiterals = <const Literals extends ReadonlyArray<string>>(
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type TargetId = string
 
@@ -383,7 +383,7 @@ export type TargetId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type SessionId = string
 
@@ -392,7 +392,7 @@ export type SessionId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface TargetInfo {
   readonly targetId: TargetId
@@ -414,33 +414,33 @@ export interface TargetInfo {
  *
  * @stability experimental
  * @category constants
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Target = {
   /** Attaches to a target and returns its session identifier. */
-  attachToTarget: command<
+  attachToTarget: /*#__PURE__*/ (/*#__PURE__*/ command<
     { readonly targetId: TargetId; readonly flatten?: boolean | undefined },
     { readonly sessionId: SessionId }
-  >()("Target.attachToTarget"),
+  >())("Target.attachToTarget"),
 
   /** Detaches from a previously attached target session. */
-  detachFromTarget: command<
+  detachFromTarget: /*#__PURE__*/ (/*#__PURE__*/ command<
     { readonly sessionId?: SessionId | undefined; readonly targetId?: TargetId | undefined },
     void
-  >()("Target.detachFromTarget"),
+  >())("Target.detachFromTarget"),
 
   /** Retrieves a list of available targets. */
-  getTargets: command<
+  getTargets: /*#__PURE__*/ (/*#__PURE__*/ command<
     {
       readonly filter?:
         | ReadonlyArray<{ readonly exclude?: boolean | undefined; readonly type?: string | undefined }>
         | undefined
     },
     { readonly targetInfos: ReadonlyArray<TargetInfo> }
-  >()("Target.getTargets"),
+  >())("Target.getTargets"),
 
   /** Creates a new page target. */
-  createTarget: command<
+  createTarget: /*#__PURE__*/ (/*#__PURE__*/ command<
     {
       readonly url: string
       readonly left?: number | undefined
@@ -452,24 +452,24 @@ export const Target = {
       readonly newWindow?: boolean | undefined
     },
     { readonly targetId: TargetId }
-  >()("Target.createTarget"),
+  >())("Target.createTarget"),
 
   /** Closes a target. */
-  closeTarget: command<
+  closeTarget: /*#__PURE__*/ (/*#__PURE__*/ command<
     { readonly targetId: TargetId },
     { readonly success?: boolean | undefined }
-  >()("Target.closeTarget"),
+  >())("Target.closeTarget"),
 
   /** Emitted when a target session is attached (for example via `setAutoAttach`). */
-  attachedToTarget: event<{
+  attachedToTarget: /*#__PURE__*/ (/*#__PURE__*/ event<{
     readonly sessionId: SessionId
     readonly targetInfo: TargetInfo
     readonly waitingForDebugger: boolean
-  }>()("Target.attachedToTarget"),
+  }>())("Target.attachedToTarget"),
 
   /** Emitted when a target session is detached or its target terminates. */
-  detachedFromTarget: event<{
+  detachedFromTarget: /*#__PURE__*/ (/*#__PURE__*/ event<{
     readonly sessionId: SessionId
     readonly targetId?: TargetId | undefined
-  }>()("Target.detachedFromTarget")
+  }>())("Target.detachedFromTarget")
 } as const

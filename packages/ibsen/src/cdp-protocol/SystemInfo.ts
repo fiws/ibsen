@@ -4,7 +4,10 @@
  * The SystemInfo domain defines methods and events for querying low-level system information.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Describes a single graphics processor (GPU). */
@@ -123,7 +126,7 @@ export interface GetInfoResult {
 }
 
 /** Returns information about the system. */
-export const getInfo: Cdp.Command<"SystemInfo.getInfo", void, GetInfoResult> = Cdp.command<void, GetInfoResult>()("SystemInfo.getInfo")
+export const getInfo: Cdp.Command<"SystemInfo.getInfo", void, GetInfoResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetInfoResult>())("SystemInfo.getInfo")
 
 /** Parameters for `SystemInfo.getFeatureState`. */
 export interface GetFeatureStateParams {
@@ -136,7 +139,7 @@ export interface GetFeatureStateResult {
 }
 
 /** Returns information about the feature state. */
-export const getFeatureState: Cdp.Command<"SystemInfo.getFeatureState", GetFeatureStateParams, GetFeatureStateResult> = Cdp.command<GetFeatureStateParams, GetFeatureStateResult>()("SystemInfo.getFeatureState")
+export const getFeatureState: Cdp.Command<"SystemInfo.getFeatureState", GetFeatureStateParams, GetFeatureStateResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetFeatureStateParams, GetFeatureStateResult>())("SystemInfo.getFeatureState")
 
 /** Result for `SystemInfo.getProcessInfo`. */
 export interface GetProcessInfoResult {
@@ -145,4 +148,4 @@ export interface GetProcessInfoResult {
 }
 
 /** Returns information about all running processes. */
-export const getProcessInfo: Cdp.Command<"SystemInfo.getProcessInfo", void, GetProcessInfoResult> = Cdp.command<void, GetProcessInfoResult>()("SystemInfo.getProcessInfo")
+export const getProcessInfo: Cdp.Command<"SystemInfo.getProcessInfo", void, GetProcessInfoResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetProcessInfoResult>())("SystemInfo.getProcessInfo")

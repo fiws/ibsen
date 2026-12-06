@@ -11,7 +11,7 @@
  * via `play.expect(...)` / `play.run(...)`, and can be negated with {@link not}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -40,7 +40,7 @@ import * as Runtime from "./internal/runtime.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const AssertionErrorTypeId = "~ibsen/testing/Expect/AssertionError" as const
 
@@ -49,7 +49,7 @@ export const AssertionErrorTypeId = "~ibsen/testing/Expect/AssertionError" as co
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const AssertionTypeId = "~ibsen/testing/Expect/Assertion" as const
 
@@ -64,7 +64,7 @@ const DEFAULT_POLL_INTERVAL = Duration.millis(50)
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class AssertionError extends Schema.Error<AssertionError>(
   "ibsen/testing/Expect/AssertionError"
@@ -106,7 +106,7 @@ export class AssertionError extends Schema.Error<AssertionError>(
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isAssertionError = (u: unknown): u is AssertionError => Predicate.hasProperty(u, AssertionErrorTypeId)
 
@@ -117,7 +117,7 @@ export const isAssertionError = (u: unknown): u is AssertionError => Predicate.h
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ExpectOptions {
   /** Maximum time to keep retrying before failing with {@link AssertionError}. Overrides `Browser.DefaultTimeout` and browser-level `defaultTimeout`. */
@@ -136,7 +136,7 @@ export interface ExpectOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Assertion<out E = BrowserError.BrowserError, out R = never>
   extends Effect.Effect<void, AssertionError | E, R>
@@ -152,7 +152,7 @@ export interface Assertion<out E = BrowserError.BrowserError, out R = never>
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isAssertion = (u: unknown): u is Assertion<unknown, unknown> => Predicate.hasProperty(u, AssertionTypeId)
 
@@ -760,7 +760,7 @@ const dualStrictMatcher = <A>(config: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const visible = dualLocator((locator) => ({
   assertion: "Expect.visible",
@@ -789,7 +789,7 @@ export const visible = dualLocator((locator) => ({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const hidden = dualLocator((locator) => ({
   assertion: "Expect.hidden",
@@ -810,7 +810,7 @@ export const hidden = dualLocator((locator) => ({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const attached = dualLocator((locator) => ({
   assertion: "Expect.attached",
@@ -831,7 +831,7 @@ export const attached = dualLocator((locator) => ({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const detached = dualLocator((locator) => ({
   assertion: "Expect.detached",
@@ -852,7 +852,7 @@ export const detached = dualLocator((locator) => ({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const count: {
   (
@@ -927,7 +927,7 @@ export const count: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inViewport: {
   (
@@ -998,7 +998,7 @@ export const inViewport: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const enabled = dualStrictState({
   assertion: "Expect.enabled",
@@ -1020,7 +1020,7 @@ export const enabled = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const disabled = dualStrictState({
   assertion: "Expect.disabled",
@@ -1043,7 +1043,7 @@ export const disabled = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const checked = dualStrictState({
   assertion: "Expect.checked",
@@ -1066,7 +1066,7 @@ export const checked = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const unchecked = dualStrictState({
   assertion: "Expect.unchecked",
@@ -1087,7 +1087,7 @@ export const unchecked = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const focused = dualStrictState({
   assertion: "Expect.focused",
@@ -1120,7 +1120,7 @@ export const focused = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const editable = dualStrictState({
   assertion: "Expect.editable",
@@ -1152,7 +1152,7 @@ export const editable = dualStrictState({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const text = dualStrictMatcher({
   assertion: "Expect.text",
@@ -1178,7 +1178,7 @@ export const text = dualStrictMatcher({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const containsText = dualStrictMatcher({
   assertion: "Expect.containsText",
@@ -1204,7 +1204,7 @@ export const containsText = dualStrictMatcher({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const texts: {
   (
@@ -1264,7 +1264,7 @@ export const texts: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const textContent = dualStrictMatcher({
   assertion: "Expect.textContent",
@@ -1293,7 +1293,7 @@ export const textContent = dualStrictMatcher({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const value = dualStrictMatcher({
   assertion: "Expect.value",
@@ -1323,7 +1323,7 @@ export const value = dualStrictMatcher({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const attribute: {
   (
@@ -1404,7 +1404,7 @@ export const attribute: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const attributes: {
   (
@@ -1495,7 +1495,7 @@ export const attributes: {
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const className = dualStrictMatcher({
   assertion: "Expect.className",
@@ -1530,7 +1530,7 @@ export const className = dualStrictMatcher({
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const css: {
   (
@@ -1641,7 +1641,7 @@ const pollUrlMatcher = (
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const url = (
   expected: string | RegExp | ((url: URL) => boolean),
@@ -1670,7 +1670,7 @@ export const url = (
  *
  * @stability experimental
  * @category assertions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const title = (
   expected: string | RegExp,
@@ -1767,7 +1767,7 @@ const makeFallbackAssertionError = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const not: {
   (options?: ExpectOptions | undefined): <A, E, R>(
@@ -1924,7 +1924,7 @@ const formatIndentedFailure = (index: number, error: AssertionError): string => 
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const all: <const Assertions extends ReadonlyArray<Effect.Effect<any, any, any>>>(
   ...assertions: Assertions & { readonly [K in keyof Assertions]: VoidAssertion<Types.NoInfer<Assertions[K]>> }
@@ -2038,7 +2038,7 @@ type PollCheckError<Ret> = 0 extends 1 & Ret ? never
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type PollCheckContext<Ret> = 0 extends 1 & Ret ? never
   : [Ret] extends [never] ? never
@@ -2059,7 +2059,7 @@ type ValidPollEffectValue<A> = 0 extends 1 & A ? unknown
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type PollCheckReturn<Ret> = 0 extends 1 & Ret ? unknown
   : [Extract<Ret, PromiseLike<any>>] extends [never] ? [Exclude<Ret, boolean | void>] extends [never] ? unknown
@@ -2195,7 +2195,7 @@ const runPollCheck = <A>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const poll: {
   <A, Ret>(

@@ -602,7 +602,7 @@ export const makePage = Effect.fnUntraced(function*(options: {
     }
   }
 
-  // Subscribe once per session via raw event multiplexing (1 queue + 1 fiber instead of 8)
+  // Subscribe once per session via raw event multiplexing (1 queue + 1 fiber for all session events)
   const rawEventStream = yield* cdp.subscribeRaw().pipe(CdpErrors.mapCdpError)
   const onDocumentLoaded = options.onDocumentLoaded
 

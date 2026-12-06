@@ -8,7 +8,7 @@
  * expected dialog before the triggering step.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
@@ -26,7 +26,7 @@ export {
    *
    * @stability experimental
    * @category re-exports
-   * @since 4.1.6
+   * @since 0.1.0
    */
   accept,
   /**
@@ -34,7 +34,7 @@ export {
    *
    * @stability experimental
    * @category re-exports
-   * @since 4.1.6
+   * @since 0.1.0
    */
   dismiss
 } from "../Dialog.ts"
@@ -52,7 +52,7 @@ export {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface DialogMatcher {
   readonly type?: Dialog.Dialog["type"] | undefined
@@ -76,7 +76,7 @@ type ValidDialogCheckEffectValue<A> = 0 extends 1 & A ? unknown
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CheckContext<Ret> = 0 extends 1 & Ret ? never
   : [Ret] extends [never] ? never
@@ -93,7 +93,7 @@ export type CheckContext<Ret> = 0 extends 1 & Ret ? never
  *
  * @stability experimental
  * @category utility types
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CheckReturn<Ret> = 0 extends 1 & Ret ? unknown
   : unknown extends Ret ? "Dialog check must return void or Effect<void>"
@@ -162,7 +162,7 @@ const parseDialogExpectation = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const during: {
   <RAction = never>(

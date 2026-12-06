@@ -118,16 +118,16 @@ export interface SubscribeResult {
 }
 
 /** Command `session.status`. */
-export const status: Bidi.Command<"session.status", void, StatusResult> = Bidi.command<void, StatusResult>()("session.status")
+export const status: Bidi.Command<"session.status", void, StatusResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<void, StatusResult>())("session.status")
 
 /** Command `session.new`. */
-export const new$: Bidi.Command<"session.new", NewParameters, NewResult> = Bidi.command<NewParameters, NewResult>()("session.new")
+export const new$: Bidi.Command<"session.new", NewParameters, NewResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<NewParameters, NewResult>())("session.new")
 
 /** Command `session.end`. */
-export const end: Bidi.Command<"session.end", void, void> = Bidi.command("session.end")
+export const end: Bidi.Command<"session.end", void, void> = /*#__PURE__*/ Bidi.command("session.end")
 
 /** Command `session.subscribe`. */
-export const subscribe: Bidi.Command<"session.subscribe", SubscribeParameters, SubscribeResult> = Bidi.command<SubscribeParameters, SubscribeResult>()("session.subscribe")
+export const subscribe: Bidi.Command<"session.subscribe", SubscribeParameters, SubscribeResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SubscribeParameters, SubscribeResult>())("session.subscribe")
 
 /** Command `session.unsubscribe`. */
-export const unsubscribe: Bidi.Command<"session.unsubscribe", UnsubscribeParameters, void> = Bidi.command<UnsubscribeParameters, void>()("session.unsubscribe")
+export const unsubscribe: Bidi.Command<"session.unsubscribe", UnsubscribeParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<UnsubscribeParameters, void>())("session.unsubscribe")

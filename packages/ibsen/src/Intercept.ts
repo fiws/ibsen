@@ -9,7 +9,7 @@
  * support native pattern pushdown do not pause non-matching traffic over IPC.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -38,7 +38,7 @@ import * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ActionTypeId = InternalIntercept.ActionTypeId
 
@@ -47,7 +47,7 @@ export const ActionTypeId = InternalIntercept.ActionTypeId
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const RouteTypeId = "~ibsen/Intercept/Route" as const
 
@@ -56,7 +56,7 @@ export const RouteTypeId = "~ibsen/Intercept/Route" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type RequestId = string
 
@@ -69,7 +69,7 @@ export type RequestId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ResourceType =
   | "document"
@@ -97,7 +97,7 @@ export type ResourceType =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ErrorReason =
   | "failed"
@@ -120,7 +120,7 @@ export type ErrorReason =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type RequestStage = "request" | "response"
 
@@ -137,7 +137,7 @@ export type RequestStage = "request" | "response"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RequestPattern {
   readonly urlPattern?: string | undefined
@@ -150,7 +150,7 @@ export interface RequestPattern {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Matcher =
   | string
@@ -169,7 +169,7 @@ export type Matcher =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface InterceptedRequest {
   readonly requestId: RequestId
@@ -196,7 +196,7 @@ export interface InterceptedRequest {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RequestOverrides {
   readonly url?: string | undefined
@@ -212,7 +212,7 @@ export interface RequestOverrides {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ResponseOptions {
   readonly status?: number | undefined
@@ -225,7 +225,7 @@ export interface ResponseOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface AbortAction extends Pipeable.Pipeable {
   readonly [ActionTypeId]: typeof ActionTypeId
@@ -238,7 +238,7 @@ export interface AbortAction extends Pipeable.Pipeable {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ProceedAction extends RequestOverrides, Pipeable.Pipeable {
   readonly [ActionTypeId]: typeof ActionTypeId
@@ -250,7 +250,7 @@ export interface ProceedAction extends RequestOverrides, Pipeable.Pipeable {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FulfillAction extends Pipeable.Pipeable {
   readonly [ActionTypeId]: typeof ActionTypeId
@@ -266,7 +266,7 @@ export interface FulfillAction extends Pipeable.Pipeable {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface FallbackAction extends RequestOverrides, Pipeable.Pipeable {
   readonly [ActionTypeId]: typeof ActionTypeId
@@ -278,7 +278,7 @@ export interface FallbackAction extends RequestOverrides, Pipeable.Pipeable {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Action =
   | AbortAction
@@ -297,7 +297,7 @@ export type Action =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Handler<R = never> = (
   request: InterceptedRequest
@@ -308,7 +308,7 @@ export type Handler<R = never> = (
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface RouteRule<out R = never> {
   readonly matcher: Matcher
@@ -330,7 +330,7 @@ export interface RouteRule<out R = never> {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Route<out R = never> extends Pipeable.Pipeable {
   readonly [RouteTypeId]: typeof RouteTypeId
@@ -341,7 +341,7 @@ export interface Route<out R = never> extends Pipeable.Pipeable {
  * Type-level helpers for {@link Route}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 export declare namespace Route {
   /**
@@ -349,7 +349,7 @@ export declare namespace Route {
    *
    * @stability experimental
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export type Context<T> = T extends Route<infer R> ? R : never
 
@@ -359,7 +359,7 @@ export declare namespace Route {
    *
    * @stability experimental
    * @category utility types
-   * @since 4.1.6
+   * @since 0.1.0
    */
   export interface NextContext {
     readonly [RouteTypeId]: "NextContext"
@@ -415,7 +415,7 @@ const rawHeaderEntries = (headers: Page.HeadersInput | undefined): Array<Interna
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isAction = (u: unknown): u is Action => Predicate.hasProperty(u, ActionTypeId)
 
@@ -424,7 +424,7 @@ export const isAction = (u: unknown): u is Action => Predicate.hasProperty(u, Ac
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isRoute = (u: unknown): u is Route<unknown> => Predicate.hasProperty(u, RouteTypeId)
 
@@ -443,7 +443,7 @@ export const isRoute = (u: unknown): u is Route<unknown> => Predicate.hasPropert
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const abort = (reason: ErrorReason = "blocked-by-client"): AbortAction =>
   makeAction<AbortAction>({
@@ -458,7 +458,7 @@ export const abort = (reason: ErrorReason = "blocked-by-client"): AbortAction =>
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const proceed = (overrides?: RequestOverrides | undefined): ProceedAction =>
   preserveOverrideMetadata(
@@ -476,7 +476,7 @@ export const proceed = (overrides?: RequestOverrides | undefined): ProceedAction
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fallback = (overrides?: RequestOverrides | undefined): FallbackAction =>
   preserveOverrideMetadata(
@@ -498,7 +498,7 @@ export const fallback = (overrides?: RequestOverrides | undefined): FallbackActi
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fulfill = (options: {
   readonly status?: number | undefined
@@ -527,7 +527,7 @@ export const fulfill = (options: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const json = (
   data: unknown,
@@ -559,7 +559,7 @@ export const json = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const jsonUnsafe = (
   data: unknown,
@@ -583,7 +583,7 @@ export const jsonUnsafe = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const html = (
   content: string,
@@ -605,7 +605,7 @@ export const html = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const text = (
   content: string,
@@ -627,7 +627,7 @@ export const text = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const empty = (
   options?: ResponseOptions | undefined
@@ -648,7 +648,7 @@ export const empty = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const uint8Array = (
   bytes: Uint8Array,
@@ -670,7 +670,7 @@ export const uint8Array = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const body = (
   content: HttpBody.HttpBody,
@@ -693,7 +693,7 @@ export const body = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fromHttpResponse = (
   response: HttpServerResponse.HttpServerResponse
@@ -729,7 +729,7 @@ export const fromHttpResponse = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setStatus: {
   (status: number, statusText?: string | undefined): (self: FulfillAction) => FulfillAction
@@ -754,7 +754,7 @@ export const setStatus: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setHeader: {
   (
@@ -799,7 +799,7 @@ export const setHeader: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setHeaders: {
   (
@@ -849,7 +849,7 @@ export const setHeaders: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const removeHeader: {
   (name: string): <A extends FulfillAction | ProceedAction | FallbackAction>(self: A) => A
@@ -873,7 +873,7 @@ export const removeHeader: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setUrl: {
   (url: string): <A extends ProceedAction | FallbackAction>(self: A) => A
@@ -889,7 +889,7 @@ export const setUrl: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setMethod: {
   (method: HttpMethod.HttpMethod | (string & {})): <A extends ProceedAction | FallbackAction>(self: A) => A
@@ -911,7 +911,7 @@ export const setMethod: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setPostData: {
   (postData: string | Uint8Array): <A extends ProceedAction | FallbackAction>(self: A) => A
@@ -934,7 +934,7 @@ export const setPostData: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const route = <R = never>(
   matcher: Matcher,
@@ -956,7 +956,7 @@ export const route = <R = never>(
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const all = <Routes extends ReadonlyArray<Route<any>>>(
   routes: Routes
@@ -986,7 +986,7 @@ type NonEffect<T> = T extends Effect.Effect<any, any, any> ? never : T
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const mockJson: {
   <R = never>(
@@ -1031,7 +1031,7 @@ export const mockJson: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const mockHtml: {
   <R = never>(
@@ -1070,7 +1070,7 @@ export const mockHtml: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const block = (
   matcher: Matcher,
@@ -1087,7 +1087,7 @@ export const block = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const delay = (
   matcher: Matcher,
@@ -1113,7 +1113,7 @@ export const delay = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const modifyRequestHeaders: {
   <R = never>(
@@ -1172,7 +1172,7 @@ export const modifyRequestHeaders: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const modifyResponse = <R = never>(
   matcher: Matcher,
@@ -1192,7 +1192,7 @@ export const modifyResponse = <R = never>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const middleware: {
   <R2 = never>(
@@ -1258,7 +1258,7 @@ const registerContextRoute = <R = never>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = <R = never>(
   target: Route<R>
@@ -1274,7 +1274,7 @@ export const layer = <R = never>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerContext = <R = never>(
   target: Route<R>
@@ -1290,7 +1290,7 @@ export const layerContext = <R = never>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withRoute: {
   <R2 = never>(
@@ -1321,7 +1321,7 @@ export const withRoute: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withContextRoute: {
   <R2 = never>(

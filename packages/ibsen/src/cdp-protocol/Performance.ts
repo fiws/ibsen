@@ -11,7 +11,7 @@ export interface Metric {
 }
 
 /** Disable collecting and reporting metrics. */
-export const disable: Cdp.Command<"Performance.disable", void, void> = Cdp.command("Performance.disable")
+export const disable: Cdp.Command<"Performance.disable", void, void> = /*#__PURE__*/ Cdp.command("Performance.disable")
 
 /** Parameters for `Performance.enable`. */
 export interface EnableParams {
@@ -20,7 +20,7 @@ export interface EnableParams {
 }
 
 /** Enable collecting and reporting metrics. */
-export const enable: Cdp.Command<"Performance.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("Performance.enable")
+export const enable: Cdp.Command<"Performance.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("Performance.enable")
 
 /** Parameters for `Performance.setTimeDomain`. */
 export interface SetTimeDomainParams {
@@ -37,7 +37,7 @@ export interface SetTimeDomainParams {
  *
  * @deprecated
  */
-export const setTimeDomain: Cdp.Command<"Performance.setTimeDomain", SetTimeDomainParams, void> = Cdp.command<SetTimeDomainParams, void>()("Performance.setTimeDomain")
+export const setTimeDomain: Cdp.Command<"Performance.setTimeDomain", SetTimeDomainParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetTimeDomainParams, void>())("Performance.setTimeDomain")
 
 /** Result for `Performance.getMetrics`. */
 export interface GetMetricsResult {
@@ -46,7 +46,7 @@ export interface GetMetricsResult {
 }
 
 /** Retrieve current values of run-time metrics. */
-export const getMetrics: Cdp.Command<"Performance.getMetrics", void, GetMetricsResult> = Cdp.command<void, GetMetricsResult>()("Performance.getMetrics")
+export const getMetrics: Cdp.Command<"Performance.getMetrics", void, GetMetricsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetMetricsResult>())("Performance.getMetrics")
 
 /** Payload for `Performance.metrics`. */
 export interface MetricsEvent {
@@ -57,4 +57,4 @@ export interface MetricsEvent {
 }
 
 /** Current values of the metrics. */
-export const metrics: Cdp.Event<"Performance.metrics", MetricsEvent> = Cdp.event<MetricsEvent>()("Performance.metrics")
+export const metrics: Cdp.Event<"Performance.metrics", MetricsEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<MetricsEvent>())("Performance.metrics")

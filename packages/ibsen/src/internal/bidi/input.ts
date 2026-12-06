@@ -135,9 +135,9 @@ const buttonToCode = (button: Locator.MouseButton | undefined): number => {
   }
 }
 
-const MOUSE_ID = "effect-mouse"
-const KEYBOARD_ID = "effect-keyboard"
-const WHEEL_ID = "effect-wheel"
+const MOUSE_ID = "ibsen-mouse"
+const KEYBOARD_ID = "ibsen-keyboard"
+const WHEEL_ID = "ibsen-wheel"
 
 const perform = (
   bidi: BidiClient.BidiClient,

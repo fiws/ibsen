@@ -45,4 +45,4 @@ export interface JavascriptLogEntry {
 }
 
 /** Event `log.entryAdded`. */
-export const entryAdded: Bidi.Event<"log.entryAdded", Entry> = Bidi.event<Entry>()("log.entryAdded")
+export const entryAdded: Bidi.Event<"log.entryAdded", Entry> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<Entry>())("log.entryAdded")

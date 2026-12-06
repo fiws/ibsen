@@ -10,7 +10,7 @@
  * compose without manual handle threading.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -47,7 +47,7 @@ import type * as Locator from "./Locator.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.PageTypeId
 
@@ -58,7 +58,7 @@ export const TypeId = InternalServices.PageTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type HeadersInput =
   | Headers.Input
@@ -79,7 +79,7 @@ export type HeadersInput =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Viewport {
   readonly width: number
@@ -94,7 +94,7 @@ export interface Viewport {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ConsoleMessage {
   readonly type: string
@@ -112,7 +112,7 @@ export interface ConsoleMessage {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PageErrorEvent {
   readonly message: string
@@ -130,7 +130,7 @@ export interface PageErrorEvent {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface NetworkRequest {
   readonly requestId: Intercept.RequestId
@@ -147,7 +147,7 @@ export interface NetworkRequest {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface NetworkResponse {
   readonly requestId: Intercept.RequestId
@@ -165,7 +165,7 @@ export interface NetworkResponse {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PageInfo {
   readonly id: Frame.FrameId
@@ -179,7 +179,7 @@ export interface PageInfo {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface PageEventMap {
   readonly console: ConsoleMessage
@@ -200,7 +200,7 @@ export interface PageEventMap {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type PageEventKind = keyof PageEventMap
 
@@ -216,7 +216,7 @@ export type PageEventKind = keyof PageEventMap
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Page extends Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -227,7 +227,7 @@ export interface Page extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Page: Context.Service<Page, Page> = InternalServices.Page
 
@@ -236,7 +236,7 @@ export const Page: Context.Service<Page, Page> = InternalServices.Page
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isPage = (u: unknown): u is Page => Predicate.hasProperty(u, TypeId)
 
@@ -245,7 +245,7 @@ export const isPage = (u: unknown): u is Page => Predicate.hasProperty(u, TypeId
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TabsTypeId = "~ibsen/Page/Tabs" as const
 
@@ -269,7 +269,7 @@ const TabsProto: object = {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Tabs extends Inspectable.Inspectable {
   readonly [TabsTypeId]: typeof TabsTypeId
@@ -281,7 +281,7 @@ export interface Tabs extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Tabs: Context.Service<Tabs, Tabs> = Context.Service<Tabs>("ibsen/Page/Tabs")
 
@@ -290,7 +290,7 @@ export const Tabs: Context.Service<Tabs, Tabs> = Context.Service<Tabs>("ibsen/Pa
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isTabs = (u: unknown): u is Tabs => Predicate.hasProperty(u, TabsTypeId)
 
@@ -303,7 +303,7 @@ export const isTabs = (u: unknown): u is Tabs => Predicate.hasProperty(u, TabsTy
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withPage: {
   (page: Page): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Page | Frame.Frame>>
@@ -338,7 +338,7 @@ const openPageInContext: Effect.Effect<
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer: Layer.Layer<Page | Frame.Frame, BrowserError.BrowserError, BrowserContext.BrowserContext> = Layer
   .effectContext(
@@ -355,7 +355,7 @@ export const layer: Layer.Layer<Page | Frame.Frame, BrowserError.BrowserError, B
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerIsolated = (
   options?: BrowserContext.ContextOptions | undefined
@@ -383,7 +383,7 @@ export const layerIsolated = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerGoto = (
   targetUrl: string,
@@ -410,7 +410,7 @@ export const layerGoto = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withNew = <A, E, R>(
   effect: Effect.Effect<A, E, R>
@@ -430,7 +430,7 @@ export const withNew = <A, E, R>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withIsolated: {
   (
@@ -470,7 +470,7 @@ export const withIsolated: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeTabs: Effect.Effect<Tabs, never, BrowserContext.BrowserContext | Scope.Scope> = Effect.map(
   LayerMap.make((_name: string) => Layer.fresh(layer), { idleTimeToLive: Duration.infinity }),
@@ -491,7 +491,7 @@ export const makeTabs: Effect.Effect<Tabs, never, BrowserContext.BrowserContext 
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerTabs: Layer.Layer<Tabs, never, BrowserContext.BrowserContext> = Layer.effect(Tabs, makeTabs)
 
@@ -513,7 +513,7 @@ export const layerTabs: Layer.Layer<Tabs, never, BrowserContext.BrowserContext> 
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withTabs = <A, E, R>(
   effect: Effect.Effect<A, E, R>
@@ -534,7 +534,7 @@ export const withTabs = <A, E, R>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const inTab: {
   (
@@ -564,7 +564,7 @@ export const inTab: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const invalidateTab = (name: string): Effect.Effect<void, never, Tabs> =>
   Effect.flatMap(Tabs, (tabs) => (tabs as TabsInternal)[TabsLayerMapSymbol].invalidate(name))
@@ -574,7 +574,7 @@ export const invalidateTab = (name: string): Effect.Effect<void, never, Tabs> =>
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const id: Effect.Effect<Frame.FrameId, never, Page> = Effect.map(
   Page,
@@ -587,7 +587,7 @@ export const id: Effect.Effect<Frame.FrameId, never, Page> = Effect.map(
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const context: Effect.Effect<BrowserContext.BrowserContext, never, Page> = Effect.map(
   Page,
@@ -600,7 +600,7 @@ export const context: Effect.Effect<BrowserContext.BrowserContext, never, Page> 
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const mainFrame: Effect.Effect<Frame.Frame, never, Page> = Effect.map(
   Page,
@@ -613,7 +613,7 @@ export const mainFrame: Effect.Effect<Frame.Frame, never, Page> = Effect.map(
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const frames: Effect.Effect<ReadonlyArray<Frame.FrameInfo>, BrowserError.BrowserError, Page> = Effect.flatMap(
   Page,
@@ -631,7 +631,7 @@ export const frames: Effect.Effect<ReadonlyArray<Frame.FrameInfo>, BrowserError.
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const url: Effect.Effect<string, BrowserError.BrowserError, Page> = Effect.flatMap(
   Page,
@@ -643,7 +643,7 @@ export const url: Effect.Effect<string, BrowserError.BrowserError, Page> = Effec
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const title: Effect.Effect<string, BrowserError.BrowserError, Page> = Effect.flatMap(
   Page,
@@ -656,7 +656,7 @@ export const title: Effect.Effect<string, BrowserError.BrowserError, Page> = Eff
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const content: Effect.Effect<string, BrowserError.BrowserError, Page> = Effect.flatMap(
   Page,
@@ -669,7 +669,7 @@ export const content: Effect.Effect<string, BrowserError.BrowserError, Page> = E
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const goto = (
   targetUrl: string,
@@ -689,7 +689,7 @@ export const goto = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setContent = (
   html: string,
@@ -708,7 +708,7 @@ export const setContent = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForLoadState = (
   state?: Frame.WaitUntil | undefined
@@ -724,7 +724,7 @@ export const waitForLoadState = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForUrl = (
   matcher: string | RegExp | ((url: URL) => boolean),
@@ -749,7 +749,7 @@ export const waitForUrl = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const evaluate: {
   <S extends Schema.Constraint, Args extends ReadonlyArray<unknown>>(
@@ -776,7 +776,7 @@ export const evaluate: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
   fn: (...args: Types.NoInfer<Args>) => R | Promise<R>,
@@ -795,7 +795,7 @@ export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const reload = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
@@ -812,7 +812,7 @@ export const reload = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const goBack = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
@@ -828,7 +828,7 @@ export const goBack = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const goForward = (options?: {
   readonly waitUntil?: Frame.WaitUntil | undefined
@@ -844,7 +844,7 @@ export const goForward = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setViewport = (viewport: Viewport): Effect.Effect<void, BrowserError.BrowserError, Page> =>
   InternalStepRecorder.withRecord(
@@ -858,7 +858,7 @@ export const setViewport = (viewport: Viewport): Effect.Effect<void, BrowserErro
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setExtraHeaders = (headers: HeadersInput): Effect.Effect<void, BrowserError.BrowserError, Page> =>
   InternalStepRecorder.withRecord(
@@ -875,7 +875,7 @@ export const setExtraHeaders = (headers: HeadersInput): Effect.Effect<void, Brow
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
   fn: (...args: Types.NoInfer<Args>) => void,
@@ -893,7 +893,7 @@ export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withInitScript: {
   <Args extends ReadonlyArray<unknown>>(
@@ -930,7 +930,7 @@ export const withInitScript: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const screenshot = (options?: {
   readonly format?: "png" | "jpeg" | "webp" | undefined
@@ -951,7 +951,7 @@ export const screenshot = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const pdf = (options?: {
   readonly landscape?: boolean | undefined
@@ -973,7 +973,7 @@ export const pdf = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bringToFront: Effect.Effect<void, BrowserError.BrowserError, Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(Page, (page) => InternalDrivers.getPageDriver(page).bringToFront),
@@ -991,7 +991,7 @@ export const bringToFront: Effect.Effect<void, BrowserError.BrowserError, Page> 
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const events = <K extends PageEventKind>(
   kind: K
@@ -1008,7 +1008,7 @@ export const events = <K extends PageEventKind>(
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const subscribe = <K extends PageEventKind>(
   kind: K
@@ -1028,7 +1028,7 @@ export const subscribe = <K extends PageEventKind>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerOnEvent = <K extends PageEventKind, R = never>(
   kind: K,
@@ -1052,7 +1052,7 @@ export const layerOnEvent = <K extends PageEventKind, R = never>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerConsoleLogger: Layer.Layer<never, BrowserError.BrowserError, Page> = layerOnEvent(
   "console",
@@ -1098,7 +1098,7 @@ export const layerConsoleLogger: Layer.Layer<never, BrowserError.BrowserError, P
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const expectEvent: {
   <K extends PageEventKind, B extends PageEventMap[K]>(
@@ -1185,7 +1185,7 @@ export const expectEvent: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const failOnPageError: {
   <E2 = BrowserError.BrowserError>(
@@ -1246,7 +1246,7 @@ export const failOnPageError: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withPopup: {
   <B, E2, R2>(
@@ -1297,7 +1297,7 @@ export const withPopup: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerOnPopup = <R = never>(
   handler: Effect.Effect<void, never, R>

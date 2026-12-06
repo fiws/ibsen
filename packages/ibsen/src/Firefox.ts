@@ -9,7 +9,7 @@
  * {@link send}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as BrowsingContext from "./bidi-protocol/BrowsingContext.ts"
 import type * as Session from "./bidi-protocol/Session.ts"
@@ -40,7 +40,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Channel = "firefox" | "firefox-beta" | "firefox-nightly" | "firefox-esr"
 
@@ -50,7 +50,7 @@ export type Channel = "firefox" | "firefox-beta" | "firefox-nightly" | "firefox-
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface LaunchOptions {
   /** Path to the Firefox executable. Auto-discovered via `channel`, `PATH`, and standard OS locations when omitted. */
@@ -82,7 +82,7 @@ export interface LaunchOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ConnectOptions {
   readonly bidiTimeout?: Duration.Input | undefined
@@ -171,7 +171,7 @@ const BIDI_LISTENING_RE = /WebDriver BiDi listening on (wss?:\/\/[^\s]+)/
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const resolveExecutable = (options?: {
   readonly executablePath?: string | undefined
@@ -202,7 +202,7 @@ export const resolveExecutable = (options?: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fromBidi = (options?: {
   readonly defaultTimeout?: Duration.Input | undefined
@@ -231,7 +231,7 @@ export const fromBidi = (options?: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerFromBidi = (options?: {
   readonly defaultTimeout?: Duration.Input | undefined
@@ -257,7 +257,7 @@ export const layerFromBidi = (options?: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -278,7 +278,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
@@ -300,7 +300,7 @@ export const layerWebSocket = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const connect = (
   endpoint: string | Effect.Effect<string>,
@@ -317,7 +317,7 @@ export const connect = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerConnect = (
   endpoint: string | Effect.Effect<string>,
@@ -331,7 +331,7 @@ export const layerConnect = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const launchBidi: (
   options?: LaunchOptions | undefined
@@ -350,7 +350,7 @@ export const launchBidi: (
   const profileDir = options?.userDataDir !== undefined
     ? options.userDataDir
     : yield* InternalLauncher.makeTempDirScoped(fs, {
-      prefix: "effect-firefox-",
+      prefix: "ibsen-firefox-",
       executablePath,
       description: "Failed to create temporary Firefox profile directory"
     })
@@ -418,7 +418,7 @@ export const launchBidi: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerLaunchBidi = (
   options?: LaunchOptions | undefined
@@ -434,7 +434,7 @@ export const layerLaunchBidi = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const launch: (
   options?: LaunchOptions | undefined
@@ -449,7 +449,7 @@ export const launch: (
   const downloadsPath = explicitDownloadsPath
     ? options.downloadsPath!
     : yield* InternalLauncher.makeTempDirScoped(fs, {
-      prefix: "effect-firefox-downloads-",
+      prefix: "ibsen-firefox-downloads-",
       executablePath: options?.executablePath,
       description: "Failed to create temporary Firefox downloads directory"
     })
@@ -469,7 +469,7 @@ export const launch: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerLaunch = (
   options?: LaunchOptions | undefined
@@ -487,7 +487,7 @@ export const layerLaunch = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerPool = (
   options?: (LaunchOptions & BrowserPool.PoolOptions) | undefined
@@ -511,7 +511,7 @@ export const layerPool = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bidi: Effect.Effect<
   BidiClient.BidiClient,
@@ -533,7 +533,7 @@ export const bidi: Effect.Effect<
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bidiContext: Effect.Effect<
   BrowsingContext.BrowsingContext,
@@ -568,7 +568,7 @@ export const bidiContext: Effect.Effect<
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const send: <Method extends string, Params, Result>(
   command: Bidi.Command<Method, Params, Result>,

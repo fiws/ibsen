@@ -4,7 +4,10 @@
  * This domain allows interacting with the Digital Credentials API for automation.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Page from "./Page.ts"
 import * as Cdp from "../cdp/Cdp.ts"
 
@@ -33,4 +36,4 @@ export interface SetVirtualWalletBehaviorParams {
  * Sets the behavior of the virtual wallet for digital credential requests
  * issued from this frame.
  */
-export const setVirtualWalletBehavior: Cdp.Command<"DigitalCredentials.setVirtualWalletBehavior", SetVirtualWalletBehaviorParams, void> = Cdp.command<SetVirtualWalletBehaviorParams, void>()("DigitalCredentials.setVirtualWalletBehavior")
+export const setVirtualWalletBehavior: Cdp.Command<"DigitalCredentials.setVirtualWalletBehavior", SetVirtualWalletBehaviorParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetVirtualWalletBehaviorParams, void>())("DigitalCredentials.setVirtualWalletBehavior")

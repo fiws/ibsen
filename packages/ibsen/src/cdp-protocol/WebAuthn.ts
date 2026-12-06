@@ -5,7 +5,10 @@
  * API.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 export type AuthenticatorId = string
@@ -167,10 +170,10 @@ export interface EnableParams {
  * Enable the WebAuthn domain and start intercepting credential storage and
  * retrieval with a virtual authenticator.
  */
-export const enable: Cdp.Command<"WebAuthn.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("WebAuthn.enable")
+export const enable: Cdp.Command<"WebAuthn.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("WebAuthn.enable")
 
 /** Disable the WebAuthn domain. */
-export const disable: Cdp.Command<"WebAuthn.disable", void, void> = Cdp.command("WebAuthn.disable")
+export const disable: Cdp.Command<"WebAuthn.disable", void, void> = /*#__PURE__*/ Cdp.command("WebAuthn.disable")
 
 /** Parameters for `WebAuthn.addVirtualAuthenticator`. */
 export interface AddVirtualAuthenticatorParams {
@@ -183,7 +186,7 @@ export interface AddVirtualAuthenticatorResult {
 }
 
 /** Creates and adds a virtual authenticator. */
-export const addVirtualAuthenticator: Cdp.Command<"WebAuthn.addVirtualAuthenticator", AddVirtualAuthenticatorParams, AddVirtualAuthenticatorResult> = Cdp.command<AddVirtualAuthenticatorParams, AddVirtualAuthenticatorResult>()("WebAuthn.addVirtualAuthenticator")
+export const addVirtualAuthenticator: Cdp.Command<"WebAuthn.addVirtualAuthenticator", AddVirtualAuthenticatorParams, AddVirtualAuthenticatorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddVirtualAuthenticatorParams, AddVirtualAuthenticatorResult>())("WebAuthn.addVirtualAuthenticator")
 
 /** Parameters for `WebAuthn.setResponseOverrideBits`. */
 export interface SetResponseOverrideBitsParams {
@@ -206,7 +209,7 @@ export interface SetResponseOverrideBitsParams {
 }
 
 /** Resets parameters isBogusSignature, isBadUV, isBadUP to false if they are not present. */
-export const setResponseOverrideBits: Cdp.Command<"WebAuthn.setResponseOverrideBits", SetResponseOverrideBitsParams, void> = Cdp.command<SetResponseOverrideBitsParams, void>()("WebAuthn.setResponseOverrideBits")
+export const setResponseOverrideBits: Cdp.Command<"WebAuthn.setResponseOverrideBits", SetResponseOverrideBitsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetResponseOverrideBitsParams, void>())("WebAuthn.setResponseOverrideBits")
 
 /** Parameters for `WebAuthn.removeVirtualAuthenticator`. */
 export interface RemoveVirtualAuthenticatorParams {
@@ -214,7 +217,7 @@ export interface RemoveVirtualAuthenticatorParams {
 }
 
 /** Removes the given authenticator. */
-export const removeVirtualAuthenticator: Cdp.Command<"WebAuthn.removeVirtualAuthenticator", RemoveVirtualAuthenticatorParams, void> = Cdp.command<RemoveVirtualAuthenticatorParams, void>()("WebAuthn.removeVirtualAuthenticator")
+export const removeVirtualAuthenticator: Cdp.Command<"WebAuthn.removeVirtualAuthenticator", RemoveVirtualAuthenticatorParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveVirtualAuthenticatorParams, void>())("WebAuthn.removeVirtualAuthenticator")
 
 /** Parameters for `WebAuthn.addCredential`. */
 export interface AddCredentialParams {
@@ -223,7 +226,7 @@ export interface AddCredentialParams {
 }
 
 /** Adds the credential to the specified authenticator. */
-export const addCredential: Cdp.Command<"WebAuthn.addCredential", AddCredentialParams, void> = Cdp.command<AddCredentialParams, void>()("WebAuthn.addCredential")
+export const addCredential: Cdp.Command<"WebAuthn.addCredential", AddCredentialParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddCredentialParams, void>())("WebAuthn.addCredential")
 
 /** Parameters for `WebAuthn.getCredential`. */
 export interface GetCredentialParams {
@@ -240,7 +243,7 @@ export interface GetCredentialResult {
  * Returns a single credential stored in the given virtual authenticator that
  * matches the credential ID.
  */
-export const getCredential: Cdp.Command<"WebAuthn.getCredential", GetCredentialParams, GetCredentialResult> = Cdp.command<GetCredentialParams, GetCredentialResult>()("WebAuthn.getCredential")
+export const getCredential: Cdp.Command<"WebAuthn.getCredential", GetCredentialParams, GetCredentialResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetCredentialParams, GetCredentialResult>())("WebAuthn.getCredential")
 
 /** Parameters for `WebAuthn.getCredentials`. */
 export interface GetCredentialsParams {
@@ -253,7 +256,7 @@ export interface GetCredentialsResult {
 }
 
 /** Returns all the credentials stored in the given virtual authenticator. */
-export const getCredentials: Cdp.Command<"WebAuthn.getCredentials", GetCredentialsParams, GetCredentialsResult> = Cdp.command<GetCredentialsParams, GetCredentialsResult>()("WebAuthn.getCredentials")
+export const getCredentials: Cdp.Command<"WebAuthn.getCredentials", GetCredentialsParams, GetCredentialsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetCredentialsParams, GetCredentialsResult>())("WebAuthn.getCredentials")
 
 /** Parameters for `WebAuthn.removeCredential`. */
 export interface RemoveCredentialParams {
@@ -262,7 +265,7 @@ export interface RemoveCredentialParams {
 }
 
 /** Removes a credential from the authenticator. */
-export const removeCredential: Cdp.Command<"WebAuthn.removeCredential", RemoveCredentialParams, void> = Cdp.command<RemoveCredentialParams, void>()("WebAuthn.removeCredential")
+export const removeCredential: Cdp.Command<"WebAuthn.removeCredential", RemoveCredentialParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveCredentialParams, void>())("WebAuthn.removeCredential")
 
 /** Parameters for `WebAuthn.clearCredentials`. */
 export interface ClearCredentialsParams {
@@ -270,7 +273,7 @@ export interface ClearCredentialsParams {
 }
 
 /** Clears all the credentials from the specified device. */
-export const clearCredentials: Cdp.Command<"WebAuthn.clearCredentials", ClearCredentialsParams, void> = Cdp.command<ClearCredentialsParams, void>()("WebAuthn.clearCredentials")
+export const clearCredentials: Cdp.Command<"WebAuthn.clearCredentials", ClearCredentialsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ClearCredentialsParams, void>())("WebAuthn.clearCredentials")
 
 /** Parameters for `WebAuthn.setUserVerified`. */
 export interface SetUserVerifiedParams {
@@ -282,7 +285,7 @@ export interface SetUserVerifiedParams {
  * Sets whether User Verification succeeds or fails for an authenticator.
  * The default is true.
  */
-export const setUserVerified: Cdp.Command<"WebAuthn.setUserVerified", SetUserVerifiedParams, void> = Cdp.command<SetUserVerifiedParams, void>()("WebAuthn.setUserVerified")
+export const setUserVerified: Cdp.Command<"WebAuthn.setUserVerified", SetUserVerifiedParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetUserVerifiedParams, void>())("WebAuthn.setUserVerified")
 
 /** Parameters for `WebAuthn.setAutomaticPresenceSimulation`. */
 export interface SetAutomaticPresenceSimulationParams {
@@ -294,7 +297,7 @@ export interface SetAutomaticPresenceSimulationParams {
  * Sets whether tests of user presence will succeed immediately (if true) or fail to resolve (if false) for an authenticator.
  * The default is true.
  */
-export const setAutomaticPresenceSimulation: Cdp.Command<"WebAuthn.setAutomaticPresenceSimulation", SetAutomaticPresenceSimulationParams, void> = Cdp.command<SetAutomaticPresenceSimulationParams, void>()("WebAuthn.setAutomaticPresenceSimulation")
+export const setAutomaticPresenceSimulation: Cdp.Command<"WebAuthn.setAutomaticPresenceSimulation", SetAutomaticPresenceSimulationParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAutomaticPresenceSimulationParams, void>())("WebAuthn.setAutomaticPresenceSimulation")
 
 /** Parameters for `WebAuthn.setCredentialProperties`. */
 export interface SetCredentialPropertiesParams {
@@ -317,7 +320,7 @@ export interface SetCredentialPropertiesParams {
  * Allows setting credential properties.
  * https://w3c.github.io/webauthn/#sctn-automation-set-credential-properties
  */
-export const setCredentialProperties: Cdp.Command<"WebAuthn.setCredentialProperties", SetCredentialPropertiesParams, void> = Cdp.command<SetCredentialPropertiesParams, void>()("WebAuthn.setCredentialProperties")
+export const setCredentialProperties: Cdp.Command<"WebAuthn.setCredentialProperties", SetCredentialPropertiesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCredentialPropertiesParams, void>())("WebAuthn.setCredentialProperties")
 
 /** Payload for `WebAuthn.credentialAdded`. */
 export interface CredentialAddedEvent {
@@ -326,7 +329,7 @@ export interface CredentialAddedEvent {
 }
 
 /** Triggered when a credential is added to an authenticator. */
-export const credentialAdded: Cdp.Event<"WebAuthn.credentialAdded", CredentialAddedEvent> = Cdp.event<CredentialAddedEvent>()("WebAuthn.credentialAdded")
+export const credentialAdded: Cdp.Event<"WebAuthn.credentialAdded", CredentialAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CredentialAddedEvent>())("WebAuthn.credentialAdded")
 
 /** Payload for `WebAuthn.credentialDeleted`. */
 export interface CredentialDeletedEvent {
@@ -338,7 +341,7 @@ export interface CredentialDeletedEvent {
  * Triggered when a credential is deleted, e.g. through
  * PublicKeyCredential.signalUnknownCredential().
  */
-export const credentialDeleted: Cdp.Event<"WebAuthn.credentialDeleted", CredentialDeletedEvent> = Cdp.event<CredentialDeletedEvent>()("WebAuthn.credentialDeleted")
+export const credentialDeleted: Cdp.Event<"WebAuthn.credentialDeleted", CredentialDeletedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CredentialDeletedEvent>())("WebAuthn.credentialDeleted")
 
 /** Payload for `WebAuthn.credentialUpdated`. */
 export interface CredentialUpdatedEvent {
@@ -350,7 +353,7 @@ export interface CredentialUpdatedEvent {
  * Triggered when a credential is updated, e.g. through
  * PublicKeyCredential.signalCurrentUserDetails().
  */
-export const credentialUpdated: Cdp.Event<"WebAuthn.credentialUpdated", CredentialUpdatedEvent> = Cdp.event<CredentialUpdatedEvent>()("WebAuthn.credentialUpdated")
+export const credentialUpdated: Cdp.Event<"WebAuthn.credentialUpdated", CredentialUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CredentialUpdatedEvent>())("WebAuthn.credentialUpdated")
 
 /** Payload for `WebAuthn.credentialAsserted`. */
 export interface CredentialAssertedEvent {
@@ -359,4 +362,4 @@ export interface CredentialAssertedEvent {
 }
 
 /** Triggered when a credential is used in a webauthn assertion. */
-export const credentialAsserted: Cdp.Event<"WebAuthn.credentialAsserted", CredentialAssertedEvent> = Cdp.event<CredentialAssertedEvent>()("WebAuthn.credentialAsserted")
+export const credentialAsserted: Cdp.Event<"WebAuthn.credentialAsserted", CredentialAssertedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CredentialAssertedEvent>())("WebAuthn.credentialAsserted")

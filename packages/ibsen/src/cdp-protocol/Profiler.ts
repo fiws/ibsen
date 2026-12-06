@@ -78,9 +78,9 @@ export interface ScriptCoverage {
   readonly functions: ReadonlyArray<FunctionCoverage>
 }
 
-export const disable: Cdp.Command<"Profiler.disable", void, void> = Cdp.command("Profiler.disable")
+export const disable: Cdp.Command<"Profiler.disable", void, void> = /*#__PURE__*/ Cdp.command("Profiler.disable")
 
-export const enable: Cdp.Command<"Profiler.enable", void, void> = Cdp.command("Profiler.enable")
+export const enable: Cdp.Command<"Profiler.enable", void, void> = /*#__PURE__*/ Cdp.command("Profiler.enable")
 
 /** Result for `Profiler.getBestEffortCoverage`. */
 export interface GetBestEffortCoverageResult {
@@ -92,7 +92,7 @@ export interface GetBestEffortCoverageResult {
  * Collect coverage data for the current isolate. The coverage data may be incomplete due to
  * garbage collection.
  */
-export const getBestEffortCoverage: Cdp.Command<"Profiler.getBestEffortCoverage", void, GetBestEffortCoverageResult> = Cdp.command<void, GetBestEffortCoverageResult>()("Profiler.getBestEffortCoverage")
+export const getBestEffortCoverage: Cdp.Command<"Profiler.getBestEffortCoverage", void, GetBestEffortCoverageResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetBestEffortCoverageResult>())("Profiler.getBestEffortCoverage")
 
 /** Parameters for `Profiler.setSamplingInterval`. */
 export interface SetSamplingIntervalParams {
@@ -101,9 +101,9 @@ export interface SetSamplingIntervalParams {
 }
 
 /** Changes CPU profiler sampling interval. Must be called before CPU profiles recording started. */
-export const setSamplingInterval: Cdp.Command<"Profiler.setSamplingInterval", SetSamplingIntervalParams, void> = Cdp.command<SetSamplingIntervalParams, void>()("Profiler.setSamplingInterval")
+export const setSamplingInterval: Cdp.Command<"Profiler.setSamplingInterval", SetSamplingIntervalParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetSamplingIntervalParams, void>())("Profiler.setSamplingInterval")
 
-export const start: Cdp.Command<"Profiler.start", void, void> = Cdp.command("Profiler.start")
+export const start: Cdp.Command<"Profiler.start", void, void> = /*#__PURE__*/ Cdp.command("Profiler.start")
 
 /** Parameters for `Profiler.startPreciseCoverage`. */
 export interface StartPreciseCoverageParams {
@@ -126,7 +126,7 @@ export interface StartPreciseCoverageResult {
  * coverage may be incomplete. Enabling prevents running optimized code and resets execution
  * counters.
  */
-export const startPreciseCoverage: Cdp.Command<"Profiler.startPreciseCoverage", StartPreciseCoverageParams, StartPreciseCoverageResult> = Cdp.command<StartPreciseCoverageParams, StartPreciseCoverageResult>()("Profiler.startPreciseCoverage")
+export const startPreciseCoverage: Cdp.Command<"Profiler.startPreciseCoverage", StartPreciseCoverageParams, StartPreciseCoverageResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StartPreciseCoverageParams, StartPreciseCoverageResult>())("Profiler.startPreciseCoverage")
 
 /** Result for `Profiler.stop`. */
 export interface StopResult {
@@ -134,13 +134,13 @@ export interface StopResult {
   readonly profile: Profile
 }
 
-export const stop: Cdp.Command<"Profiler.stop", void, StopResult> = Cdp.command<void, StopResult>()("Profiler.stop")
+export const stop: Cdp.Command<"Profiler.stop", void, StopResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, StopResult>())("Profiler.stop")
 
 /**
  * Disable precise code coverage. Disabling releases unnecessary execution count records and allows
  * executing optimized code.
  */
-export const stopPreciseCoverage: Cdp.Command<"Profiler.stopPreciseCoverage", void, void> = Cdp.command("Profiler.stopPreciseCoverage")
+export const stopPreciseCoverage: Cdp.Command<"Profiler.stopPreciseCoverage", void, void> = /*#__PURE__*/ Cdp.command("Profiler.stopPreciseCoverage")
 
 /** Result for `Profiler.takePreciseCoverage`. */
 export interface TakePreciseCoverageResult {
@@ -154,7 +154,7 @@ export interface TakePreciseCoverageResult {
  * Collect coverage data for the current isolate, and resets execution counters. Precise code
  * coverage needs to have started.
  */
-export const takePreciseCoverage: Cdp.Command<"Profiler.takePreciseCoverage", void, TakePreciseCoverageResult> = Cdp.command<void, TakePreciseCoverageResult>()("Profiler.takePreciseCoverage")
+export const takePreciseCoverage: Cdp.Command<"Profiler.takePreciseCoverage", void, TakePreciseCoverageResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, TakePreciseCoverageResult>())("Profiler.takePreciseCoverage")
 
 /** Payload for `Profiler.consoleProfileFinished`. */
 export interface ConsoleProfileFinishedEvent {
@@ -166,7 +166,7 @@ export interface ConsoleProfileFinishedEvent {
   readonly title?: string | undefined
 }
 
-export const consoleProfileFinished: Cdp.Event<"Profiler.consoleProfileFinished", ConsoleProfileFinishedEvent> = Cdp.event<ConsoleProfileFinishedEvent>()("Profiler.consoleProfileFinished")
+export const consoleProfileFinished: Cdp.Event<"Profiler.consoleProfileFinished", ConsoleProfileFinishedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ConsoleProfileFinishedEvent>())("Profiler.consoleProfileFinished")
 
 /** Payload for `Profiler.consoleProfileStarted`. */
 export interface ConsoleProfileStartedEvent {
@@ -178,7 +178,7 @@ export interface ConsoleProfileStartedEvent {
 }
 
 /** Sent when new profile recording is started using console.profile() call. */
-export const consoleProfileStarted: Cdp.Event<"Profiler.consoleProfileStarted", ConsoleProfileStartedEvent> = Cdp.event<ConsoleProfileStartedEvent>()("Profiler.consoleProfileStarted")
+export const consoleProfileStarted: Cdp.Event<"Profiler.consoleProfileStarted", ConsoleProfileStartedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ConsoleProfileStartedEvent>())("Profiler.consoleProfileStarted")
 
 /** Payload for `Profiler.preciseCoverageDeltaUpdate`. */
 export interface PreciseCoverageDeltaUpdateEvent {
@@ -198,4 +198,4 @@ export interface PreciseCoverageDeltaUpdateEvent {
  *
  * Experimental CDP API.
  */
-export const preciseCoverageDeltaUpdate: Cdp.Event<"Profiler.preciseCoverageDeltaUpdate", PreciseCoverageDeltaUpdateEvent> = Cdp.event<PreciseCoverageDeltaUpdateEvent>()("Profiler.preciseCoverageDeltaUpdate")
+export const preciseCoverageDeltaUpdate: Cdp.Event<"Profiler.preciseCoverageDeltaUpdate", PreciseCoverageDeltaUpdateEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PreciseCoverageDeltaUpdateEvent>())("Profiler.preciseCoverageDeltaUpdate")

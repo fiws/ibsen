@@ -2,10 +2,11 @@
   "name": "ibsen-monorepo",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "build": "tsc -b tsconfig.packages.json",
     "check": "tsc -b tsconfig.json",
-    "check:packages": "tsc -b tsconfig.packages.json",
+    "readme:check": "node -e \"import('node:fs').then((fs)=>{if(!fs.readFileSync('README.md').equals(fs.readFileSync('packages/ibsen/README.md'))){console.error('README.md and packages/ibsen/README.md are out of sync');process.exit(1)}})\"",
     "test": "vitest",
     "test-types": "tstyche",
     "codegen:cdp": "cdpgen --input node_modules/devtools-protocol/json/browser_protocol.json --input node_modules/devtools-protocol/json/js_protocol.json --out packages/ibsen/src/cdp-protocol --import-extension ts --cdp-import ../cdp/Cdp.ts",

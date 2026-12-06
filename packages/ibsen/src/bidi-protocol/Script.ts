@@ -453,28 +453,28 @@ export interface RealmDestroyedParameters {
 }
 
 /** Command `script.addPreloadScript`. */
-export const addPreloadScript: Bidi.Command<"script.addPreloadScript", AddPreloadScriptParameters, AddPreloadScriptResult> = Bidi.command<AddPreloadScriptParameters, AddPreloadScriptResult>()("script.addPreloadScript")
+export const addPreloadScript: Bidi.Command<"script.addPreloadScript", AddPreloadScriptParameters, AddPreloadScriptResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<AddPreloadScriptParameters, AddPreloadScriptResult>())("script.addPreloadScript")
 
 /** Command `script.disown`. */
-export const disown: Bidi.Command<"script.disown", DisownParameters, void> = Bidi.command<DisownParameters, void>()("script.disown")
+export const disown: Bidi.Command<"script.disown", DisownParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<DisownParameters, void>())("script.disown")
 
 /** Command `script.callFunction`. */
-export const callFunction: Bidi.Command<"script.callFunction", CallFunctionParameters, CallFunctionResult> = Bidi.command<CallFunctionParameters, CallFunctionResult>()("script.callFunction")
+export const callFunction: Bidi.Command<"script.callFunction", CallFunctionParameters, CallFunctionResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<CallFunctionParameters, CallFunctionResult>())("script.callFunction")
 
 /** Command `script.evaluate`. */
-export const evaluate: Bidi.Command<"script.evaluate", EvaluateParameters, EvaluateResult> = Bidi.command<EvaluateParameters, EvaluateResult>()("script.evaluate")
+export const evaluate: Bidi.Command<"script.evaluate", EvaluateParameters, EvaluateResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<EvaluateParameters, EvaluateResult>())("script.evaluate")
 
 /** Command `script.getRealms`. */
-export const getRealms: Bidi.Command<"script.getRealms", GetRealmsParameters, GetRealmsResult> = Bidi.command<GetRealmsParameters, GetRealmsResult>()("script.getRealms")
+export const getRealms: Bidi.Command<"script.getRealms", GetRealmsParameters, GetRealmsResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<GetRealmsParameters, GetRealmsResult>())("script.getRealms")
 
 /** Command `script.removePreloadScript`. */
-export const removePreloadScript: Bidi.Command<"script.removePreloadScript", RemovePreloadScriptParameters, void> = Bidi.command<RemovePreloadScriptParameters, void>()("script.removePreloadScript")
+export const removePreloadScript: Bidi.Command<"script.removePreloadScript", RemovePreloadScriptParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<RemovePreloadScriptParameters, void>())("script.removePreloadScript")
 
 /** Event `script.message`. */
-export const message: Bidi.Event<"script.message", MessageParameters> = Bidi.event<MessageParameters>()("script.message")
+export const message: Bidi.Event<"script.message", MessageParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<MessageParameters>())("script.message")
 
 /** Event `script.realmCreated`. */
-export const realmCreated: Bidi.Event<"script.realmCreated", RealmInfo> = Bidi.event<RealmInfo>()("script.realmCreated")
+export const realmCreated: Bidi.Event<"script.realmCreated", RealmInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<RealmInfo>())("script.realmCreated")
 
 /** Event `script.realmDestroyed`. */
-export const realmDestroyed: Bidi.Event<"script.realmDestroyed", RealmDestroyedParameters> = Bidi.event<RealmDestroyedParameters>()("script.realmDestroyed")
+export const realmDestroyed: Bidi.Event<"script.realmDestroyed", RealmDestroyedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<RealmDestroyedParameters>())("script.realmDestroyed")

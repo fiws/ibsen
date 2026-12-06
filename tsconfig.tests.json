@@ -15,8 +15,8 @@
   ],
   "compilerOptions": {
     "rootDir": ".",
+    "tsBuildInfoFile": "./tsconfig.tests.tsbuildinfo",
     "noEmit": true,
-    "erasableSyntaxOnly": false,
     "resolveJsonModule": true,
     "types": ["node"],
     "paths": {

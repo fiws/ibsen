@@ -16,7 +16,7 @@
  *   reachable types.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Result from "effect/Result"
 import * as Internal from "./internal/generate.ts"
@@ -28,7 +28,7 @@ import type * as Protocol from "./Protocol.ts"
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export { GeneratorError } from "./internal/generate.ts"
 
@@ -38,7 +38,7 @@ export { GeneratorError } from "./internal/generate.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type GeneratedFile = Internal.GeneratedFile
 
@@ -48,7 +48,7 @@ export type GeneratedFile = Internal.GeneratedFile
  *
  * @stability experimental
  * @category generation
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const generate = (
   specs: ReadonlyArray<Protocol.ProtocolSpec>,

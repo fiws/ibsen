@@ -4,7 +4,7 @@
  * `/json/protocol` responses).
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema"
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolVersion = Schema.Struct({
   major: Schema.String,
@@ -26,7 +26,7 @@ export const ProtocolVersion = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolVersion = typeof ProtocolVersion.Type
 
@@ -35,7 +35,7 @@ export type ProtocolVersion = typeof ProtocolVersion.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolItems = Schema.Struct({
   type: Schema.optional(Schema.String),
@@ -48,7 +48,7 @@ export const ProtocolItems = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolItems = typeof ProtocolItems.Type
 
@@ -57,7 +57,7 @@ export type ProtocolItems = typeof ProtocolItems.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolProperty = Schema.Struct({
   name: Schema.String,
@@ -76,7 +76,7 @@ export const ProtocolProperty = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolProperty = typeof ProtocolProperty.Type
 
@@ -85,7 +85,7 @@ export type ProtocolProperty = typeof ProtocolProperty.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolType = Schema.Struct({
   id: Schema.String,
@@ -103,7 +103,7 @@ export const ProtocolType = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolType = typeof ProtocolType.Type
 
@@ -112,7 +112,7 @@ export type ProtocolType = typeof ProtocolType.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolCommand = Schema.Struct({
   name: Schema.String,
@@ -129,7 +129,7 @@ export const ProtocolCommand = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolCommand = typeof ProtocolCommand.Type
 
@@ -138,7 +138,7 @@ export type ProtocolCommand = typeof ProtocolCommand.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolEvent = Schema.Struct({
   name: Schema.String,
@@ -153,7 +153,7 @@ export const ProtocolEvent = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolEvent = typeof ProtocolEvent.Type
 
@@ -162,7 +162,7 @@ export type ProtocolEvent = typeof ProtocolEvent.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolDomain = Schema.Struct({
   domain: Schema.String,
@@ -180,7 +180,7 @@ export const ProtocolDomain = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolDomain = typeof ProtocolDomain.Type
 
@@ -189,7 +189,7 @@ export type ProtocolDomain = typeof ProtocolDomain.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const ProtocolSpec = Schema.Struct({
   version: Schema.optional(ProtocolVersion),
@@ -201,7 +201,7 @@ export const ProtocolSpec = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ProtocolSpec = typeof ProtocolSpec.Type
 
@@ -212,6 +212,6 @@ const decodeSpec = Schema.decodeUnknownResult(ProtocolSpec)
  *
  * @stability experimental
  * @category decoding
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const decodeProtocolSpec = (input: unknown): Result.Result<ProtocolSpec, Schema.SchemaError> => decodeSpec(input)

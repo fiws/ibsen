@@ -17,4 +17,4 @@ export interface PermissionDescriptor {
 export type PermissionState = "granted" | "denied" | "prompt"
 
 /** Command `permissions.setPermission`. */
-export const setPermission: Bidi.Command<"permissions.setPermission", SetPermissionParameters, void> = Bidi.command<SetPermissionParameters, void>()("permissions.setPermission")
+export const setPermission: Bidi.Command<"permissions.setPermission", SetPermissionParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetPermissionParameters, void>())("permissions.setPermission")

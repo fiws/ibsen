@@ -4,7 +4,10 @@
  * This domain allows interacting with the browser to control PWAs.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 import type * as Target from "./Target.ts"
 
@@ -47,7 +50,7 @@ export interface GetOsAppStateResult {
 }
 
 /** Returns the following OS state for the given manifest id. */
-export const getOsAppState: Cdp.Command<"PWA.getOsAppState", GetOsAppStateParams, GetOsAppStateResult> = Cdp.command<GetOsAppStateParams, GetOsAppStateResult>()("PWA.getOsAppState")
+export const getOsAppState: Cdp.Command<"PWA.getOsAppState", GetOsAppStateParams, GetOsAppStateResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetOsAppStateParams, GetOsAppStateResult>())("PWA.getOsAppState")
 
 /** Parameters for `PWA.install`. */
 export interface InstallParams {
@@ -87,7 +90,7 @@ export interface InstallParams {
  * If Chrome is not in IWA dev
  * mode, the installation will fail, regardless of the state of the allowlist.
  */
-export const install: Cdp.Command<"PWA.install", InstallParams, void> = Cdp.command<InstallParams, void>()("PWA.install")
+export const install: Cdp.Command<"PWA.install", InstallParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<InstallParams, void>())("PWA.install")
 
 /** Parameters for `PWA.uninstall`. */
 export interface UninstallParams {
@@ -95,7 +98,7 @@ export interface UninstallParams {
 }
 
 /** Uninstalls the given manifest_id and closes any opened app windows. */
-export const uninstall: Cdp.Command<"PWA.uninstall", UninstallParams, void> = Cdp.command<UninstallParams, void>()("PWA.uninstall")
+export const uninstall: Cdp.Command<"PWA.uninstall", UninstallParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<UninstallParams, void>())("PWA.uninstall")
 
 /** Parameters for `PWA.launch`. */
 export interface LaunchParams {
@@ -114,7 +117,7 @@ export interface LaunchResult {
  * default start url if it is provided. Returns a page Target.TargetID which
  * can be used to attach to via Target.attachToTarget or similar APIs.
  */
-export const launch: Cdp.Command<"PWA.launch", LaunchParams, LaunchResult> = Cdp.command<LaunchParams, LaunchResult>()("PWA.launch")
+export const launch: Cdp.Command<"PWA.launch", LaunchParams, LaunchResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<LaunchParams, LaunchResult>())("PWA.launch")
 
 /** Parameters for `PWA.launchFilesInApp`. */
 export interface LaunchFilesInAppParams {
@@ -143,7 +146,7 @@ export interface LaunchFilesInAppResult {
  *
  * TODO(crbug.com/339454034): Check the existences of the input files.
  */
-export const launchFilesInApp: Cdp.Command<"PWA.launchFilesInApp", LaunchFilesInAppParams, LaunchFilesInAppResult> = Cdp.command<LaunchFilesInAppParams, LaunchFilesInAppResult>()("PWA.launchFilesInApp")
+export const launchFilesInApp: Cdp.Command<"PWA.launchFilesInApp", LaunchFilesInAppParams, LaunchFilesInAppResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<LaunchFilesInAppParams, LaunchFilesInAppResult>())("PWA.launchFilesInApp")
 
 /** Parameters for `PWA.openCurrentPageInApp`. */
 export interface OpenCurrentPageInAppParams {
@@ -155,7 +158,7 @@ export interface OpenCurrentPageInAppParams {
  * to be called on a page target. This function returns immediately without
  * waiting for the app to finish loading.
  */
-export const openCurrentPageInApp: Cdp.Command<"PWA.openCurrentPageInApp", OpenCurrentPageInAppParams, void> = Cdp.command<OpenCurrentPageInAppParams, void>()("PWA.openCurrentPageInApp")
+export const openCurrentPageInApp: Cdp.Command<"PWA.openCurrentPageInApp", OpenCurrentPageInAppParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<OpenCurrentPageInAppParams, void>())("PWA.openCurrentPageInApp")
 
 /** Parameters for `PWA.changeAppUserSettings`. */
 export interface ChangeAppUserSettingsParams {
@@ -188,4 +191,4 @@ export interface ChangeAppUserSettingsParams {
  *
  * See the comment of each parameter.
  */
-export const changeAppUserSettings: Cdp.Command<"PWA.changeAppUserSettings", ChangeAppUserSettingsParams, void> = Cdp.command<ChangeAppUserSettingsParams, void>()("PWA.changeAppUserSettings")
+export const changeAppUserSettings: Cdp.Command<"PWA.changeAppUserSettings", ChangeAppUserSettingsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ChangeAppUserSettingsParams, void>())("PWA.changeAppUserSettings")

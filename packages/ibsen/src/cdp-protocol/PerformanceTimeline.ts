@@ -5,7 +5,10 @@
  * https://w3c.github.io/performance-timeline/#dom-performanceobserver.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Network from "./Network.ts"
 import type * as DOM from "./DOM.ts"
 import type * as Page from "./Page.ts"
@@ -73,7 +76,7 @@ export interface EnableParams {
  * Previously buffered events would be reported before method returns.
  * See also: timelineEventAdded
  */
-export const enable: Cdp.Command<"PerformanceTimeline.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("PerformanceTimeline.enable")
+export const enable: Cdp.Command<"PerformanceTimeline.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("PerformanceTimeline.enable")
 
 /** Payload for `PerformanceTimeline.timelineEventAdded`. */
 export interface TimelineEventAddedEvent {
@@ -81,4 +84,4 @@ export interface TimelineEventAddedEvent {
 }
 
 /** Sent when a performance timeline event is added. See reportPerformanceTimeline method. */
-export const timelineEventAdded: Cdp.Event<"PerformanceTimeline.timelineEventAdded", TimelineEventAddedEvent> = Cdp.event<TimelineEventAddedEvent>()("PerformanceTimeline.timelineEventAdded")
+export const timelineEventAdded: Cdp.Event<"PerformanceTimeline.timelineEventAdded", TimelineEventAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<TimelineEventAddedEvent>())("PerformanceTimeline.timelineEventAdded")

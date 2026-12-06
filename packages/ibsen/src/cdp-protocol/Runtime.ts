@@ -6,7 +6,10 @@
  * and unique identifier that can be used for further object reference. Original objects are
  * maintained in memory unless they are either explicitly released or are released along with the
  * other objects in their object group.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Unique script identifier. */
@@ -357,7 +360,7 @@ export interface AwaitPromiseResult {
 }
 
 /** Add handler to promise with given promise object id. */
-export const awaitPromise: Cdp.Command<"Runtime.awaitPromise", AwaitPromiseParams, AwaitPromiseResult> = Cdp.command<AwaitPromiseParams, AwaitPromiseResult>()("Runtime.awaitPromise")
+export const awaitPromise: Cdp.Command<"Runtime.awaitPromise", AwaitPromiseParams, AwaitPromiseResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AwaitPromiseParams, AwaitPromiseResult>())("Runtime.awaitPromise")
 
 /** Parameters for `Runtime.callFunctionOn`. */
 export interface CallFunctionOnParams {
@@ -444,7 +447,7 @@ export interface CallFunctionOnResult {
  * Calls function with given declaration on the given object. Object group of the result is
  * inherited from the target object.
  */
-export const callFunctionOn: Cdp.Command<"Runtime.callFunctionOn", CallFunctionOnParams, CallFunctionOnResult> = Cdp.command<CallFunctionOnParams, CallFunctionOnResult>()("Runtime.callFunctionOn")
+export const callFunctionOn: Cdp.Command<"Runtime.callFunctionOn", CallFunctionOnParams, CallFunctionOnResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CallFunctionOnParams, CallFunctionOnResult>())("Runtime.callFunctionOn")
 
 /** Parameters for `Runtime.compileScript`. */
 export interface CompileScriptParams {
@@ -470,20 +473,20 @@ export interface CompileScriptResult {
 }
 
 /** Compiles expression. */
-export const compileScript: Cdp.Command<"Runtime.compileScript", CompileScriptParams, CompileScriptResult> = Cdp.command<CompileScriptParams, CompileScriptResult>()("Runtime.compileScript")
+export const compileScript: Cdp.Command<"Runtime.compileScript", CompileScriptParams, CompileScriptResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CompileScriptParams, CompileScriptResult>())("Runtime.compileScript")
 
 /** Disables reporting of execution contexts creation. */
-export const disable: Cdp.Command<"Runtime.disable", void, void> = Cdp.command("Runtime.disable")
+export const disable: Cdp.Command<"Runtime.disable", void, void> = /*#__PURE__*/ Cdp.command("Runtime.disable")
 
 /** Discards collected exceptions and console API calls. */
-export const discardConsoleEntries: Cdp.Command<"Runtime.discardConsoleEntries", void, void> = Cdp.command("Runtime.discardConsoleEntries")
+export const discardConsoleEntries: Cdp.Command<"Runtime.discardConsoleEntries", void, void> = /*#__PURE__*/ Cdp.command("Runtime.discardConsoleEntries")
 
 /**
  * Enables reporting of execution contexts creation by means of `executionContextCreated` event.
  * When the reporting gets enabled the event will be sent immediately for each existing execution
  * context.
  */
-export const enable: Cdp.Command<"Runtime.enable", void, void> = Cdp.command("Runtime.enable")
+export const enable: Cdp.Command<"Runtime.enable", void, void> = /*#__PURE__*/ Cdp.command("Runtime.enable")
 
 /** Parameters for `Runtime.evaluate`. */
 export interface EvaluateParams {
@@ -586,7 +589,7 @@ export interface EvaluateResult {
 }
 
 /** Evaluates expression on global object. */
-export const evaluate: Cdp.Command<"Runtime.evaluate", EvaluateParams, EvaluateResult> = Cdp.command<EvaluateParams, EvaluateResult>()("Runtime.evaluate")
+export const evaluate: Cdp.Command<"Runtime.evaluate", EvaluateParams, EvaluateResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EvaluateParams, EvaluateResult>())("Runtime.evaluate")
 
 /** Result for `Runtime.getIsolateId`. */
 export interface GetIsolateIdResult {
@@ -599,7 +602,7 @@ export interface GetIsolateIdResult {
  *
  * Experimental CDP API.
  */
-export const getIsolateId: Cdp.Command<"Runtime.getIsolateId", void, GetIsolateIdResult> = Cdp.command<void, GetIsolateIdResult>()("Runtime.getIsolateId")
+export const getIsolateId: Cdp.Command<"Runtime.getIsolateId", void, GetIsolateIdResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetIsolateIdResult>())("Runtime.getIsolateId")
 
 /** Result for `Runtime.getHeapUsage`. */
 export interface GetHeapUsageResult {
@@ -619,7 +622,7 @@ export interface GetHeapUsageResult {
  *
  * Experimental CDP API.
  */
-export const getHeapUsage: Cdp.Command<"Runtime.getHeapUsage", void, GetHeapUsageResult> = Cdp.command<void, GetHeapUsageResult>()("Runtime.getHeapUsage")
+export const getHeapUsage: Cdp.Command<"Runtime.getHeapUsage", void, GetHeapUsageResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetHeapUsageResult>())("Runtime.getHeapUsage")
 
 /** Parameters for `Runtime.getProperties`. */
 export interface GetPropertiesParams {
@@ -671,7 +674,7 @@ export interface GetPropertiesResult {
  * Returns properties of a given object. Object group of the result is inherited from the target
  * object.
  */
-export const getProperties: Cdp.Command<"Runtime.getProperties", GetPropertiesParams, GetPropertiesResult> = Cdp.command<GetPropertiesParams, GetPropertiesResult>()("Runtime.getProperties")
+export const getProperties: Cdp.Command<"Runtime.getProperties", GetPropertiesParams, GetPropertiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetPropertiesParams, GetPropertiesResult>())("Runtime.getProperties")
 
 /** Parameters for `Runtime.globalLexicalScopeNames`. */
 export interface GlobalLexicalScopeNamesParams {
@@ -685,7 +688,7 @@ export interface GlobalLexicalScopeNamesResult {
 }
 
 /** Returns all let, const and class variables from global scope. */
-export const globalLexicalScopeNames: Cdp.Command<"Runtime.globalLexicalScopeNames", GlobalLexicalScopeNamesParams, GlobalLexicalScopeNamesResult> = Cdp.command<GlobalLexicalScopeNamesParams, GlobalLexicalScopeNamesResult>()("Runtime.globalLexicalScopeNames")
+export const globalLexicalScopeNames: Cdp.Command<"Runtime.globalLexicalScopeNames", GlobalLexicalScopeNamesParams, GlobalLexicalScopeNamesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GlobalLexicalScopeNamesParams, GlobalLexicalScopeNamesResult>())("Runtime.globalLexicalScopeNames")
 
 /** Parameters for `Runtime.queryObjects`. */
 export interface QueryObjectsParams {
@@ -701,7 +704,7 @@ export interface QueryObjectsResult {
   readonly objects: RemoteObject
 }
 
-export const queryObjects: Cdp.Command<"Runtime.queryObjects", QueryObjectsParams, QueryObjectsResult> = Cdp.command<QueryObjectsParams, QueryObjectsResult>()("Runtime.queryObjects")
+export const queryObjects: Cdp.Command<"Runtime.queryObjects", QueryObjectsParams, QueryObjectsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<QueryObjectsParams, QueryObjectsResult>())("Runtime.queryObjects")
 
 /** Parameters for `Runtime.releaseObject`. */
 export interface ReleaseObjectParams {
@@ -710,7 +713,7 @@ export interface ReleaseObjectParams {
 }
 
 /** Releases remote object with given id. */
-export const releaseObject: Cdp.Command<"Runtime.releaseObject", ReleaseObjectParams, void> = Cdp.command<ReleaseObjectParams, void>()("Runtime.releaseObject")
+export const releaseObject: Cdp.Command<"Runtime.releaseObject", ReleaseObjectParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ReleaseObjectParams, void>())("Runtime.releaseObject")
 
 /** Parameters for `Runtime.releaseObjectGroup`. */
 export interface ReleaseObjectGroupParams {
@@ -719,10 +722,10 @@ export interface ReleaseObjectGroupParams {
 }
 
 /** Releases all remote objects that belong to a given group. */
-export const releaseObjectGroup: Cdp.Command<"Runtime.releaseObjectGroup", ReleaseObjectGroupParams, void> = Cdp.command<ReleaseObjectGroupParams, void>()("Runtime.releaseObjectGroup")
+export const releaseObjectGroup: Cdp.Command<"Runtime.releaseObjectGroup", ReleaseObjectGroupParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ReleaseObjectGroupParams, void>())("Runtime.releaseObjectGroup")
 
 /** Tells inspected instance to run if it was waiting for debugger to attach. */
-export const runIfWaitingForDebugger: Cdp.Command<"Runtime.runIfWaitingForDebugger", void, void> = Cdp.command("Runtime.runIfWaitingForDebugger")
+export const runIfWaitingForDebugger: Cdp.Command<"Runtime.runIfWaitingForDebugger", void, void> = /*#__PURE__*/ Cdp.command("Runtime.runIfWaitingForDebugger")
 
 /** Parameters for `Runtime.runScript`. */
 export interface RunScriptParams {
@@ -762,7 +765,7 @@ export interface RunScriptResult {
 }
 
 /** Runs script with given id in a given context. */
-export const runScript: Cdp.Command<"Runtime.runScript", RunScriptParams, RunScriptResult> = Cdp.command<RunScriptParams, RunScriptResult>()("Runtime.runScript")
+export const runScript: Cdp.Command<"Runtime.runScript", RunScriptParams, RunScriptResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RunScriptParams, RunScriptResult>())("Runtime.runScript")
 
 /** Parameters for `Runtime.setAsyncCallStackDepth`. */
 export interface SetAsyncCallStackDepthParams {
@@ -778,7 +781,7 @@ export interface SetAsyncCallStackDepthParams {
  *
  * Redirects to `Debugger`.
  */
-export const setAsyncCallStackDepth: Cdp.Command<"Runtime.setAsyncCallStackDepth", SetAsyncCallStackDepthParams, void> = Cdp.command<SetAsyncCallStackDepthParams, void>()("Runtime.setAsyncCallStackDepth")
+export const setAsyncCallStackDepth: Cdp.Command<"Runtime.setAsyncCallStackDepth", SetAsyncCallStackDepthParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAsyncCallStackDepthParams, void>())("Runtime.setAsyncCallStackDepth")
 
 /** Parameters for `Runtime.setCustomObjectFormatterEnabled`. */
 export interface SetCustomObjectFormatterEnabledParams {
@@ -786,7 +789,7 @@ export interface SetCustomObjectFormatterEnabledParams {
 }
 
 /** Experimental CDP API. */
-export const setCustomObjectFormatterEnabled: Cdp.Command<"Runtime.setCustomObjectFormatterEnabled", SetCustomObjectFormatterEnabledParams, void> = Cdp.command<SetCustomObjectFormatterEnabledParams, void>()("Runtime.setCustomObjectFormatterEnabled")
+export const setCustomObjectFormatterEnabled: Cdp.Command<"Runtime.setCustomObjectFormatterEnabled", SetCustomObjectFormatterEnabledParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCustomObjectFormatterEnabledParams, void>())("Runtime.setCustomObjectFormatterEnabled")
 
 /** Parameters for `Runtime.setMaxCallStackSizeToCapture`. */
 export interface SetMaxCallStackSizeToCaptureParams {
@@ -794,7 +797,7 @@ export interface SetMaxCallStackSizeToCaptureParams {
 }
 
 /** Experimental CDP API. */
-export const setMaxCallStackSizeToCapture: Cdp.Command<"Runtime.setMaxCallStackSizeToCapture", SetMaxCallStackSizeToCaptureParams, void> = Cdp.command<SetMaxCallStackSizeToCaptureParams, void>()("Runtime.setMaxCallStackSizeToCapture")
+export const setMaxCallStackSizeToCapture: Cdp.Command<"Runtime.setMaxCallStackSizeToCapture", SetMaxCallStackSizeToCaptureParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetMaxCallStackSizeToCaptureParams, void>())("Runtime.setMaxCallStackSizeToCapture")
 
 /**
  * Terminate current or next JavaScript execution.
@@ -802,7 +805,7 @@ export const setMaxCallStackSizeToCapture: Cdp.Command<"Runtime.setMaxCallStackS
  *
  * Experimental CDP API.
  */
-export const terminateExecution: Cdp.Command<"Runtime.terminateExecution", void, void> = Cdp.command("Runtime.terminateExecution")
+export const terminateExecution: Cdp.Command<"Runtime.terminateExecution", void, void> = /*#__PURE__*/ Cdp.command("Runtime.terminateExecution")
 
 /** Parameters for `Runtime.addBinding`. */
 export interface AddBindingParams {
@@ -839,7 +842,7 @@ export interface AddBindingParams {
  * in case of any other input, function throws an exception.
  * Each binding function call produces Runtime.bindingCalled notification.
  */
-export const addBinding: Cdp.Command<"Runtime.addBinding", AddBindingParams, void> = Cdp.command<AddBindingParams, void>()("Runtime.addBinding")
+export const addBinding: Cdp.Command<"Runtime.addBinding", AddBindingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddBindingParams, void>())("Runtime.addBinding")
 
 /** Parameters for `Runtime.removeBinding`. */
 export interface RemoveBindingParams {
@@ -850,7 +853,7 @@ export interface RemoveBindingParams {
  * This method does not remove binding function from global object but
  * unsubscribes current runtime agent from Runtime.bindingCalled notifications.
  */
-export const removeBinding: Cdp.Command<"Runtime.removeBinding", RemoveBindingParams, void> = Cdp.command<RemoveBindingParams, void>()("Runtime.removeBinding")
+export const removeBinding: Cdp.Command<"Runtime.removeBinding", RemoveBindingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveBindingParams, void>())("Runtime.removeBinding")
 
 /** Parameters for `Runtime.getExceptionDetails`. */
 export interface GetExceptionDetailsParams {
@@ -872,7 +875,7 @@ export interface GetExceptionDetailsResult {
  *
  * Experimental CDP API.
  */
-export const getExceptionDetails: Cdp.Command<"Runtime.getExceptionDetails", GetExceptionDetailsParams, GetExceptionDetailsResult> = Cdp.command<GetExceptionDetailsParams, GetExceptionDetailsResult>()("Runtime.getExceptionDetails")
+export const getExceptionDetails: Cdp.Command<"Runtime.getExceptionDetails", GetExceptionDetailsParams, GetExceptionDetailsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetExceptionDetailsParams, GetExceptionDetailsResult>())("Runtime.getExceptionDetails")
 
 /** Payload for `Runtime.bindingCalled`. */
 export interface BindingCalledEvent {
@@ -887,7 +890,7 @@ export interface BindingCalledEvent {
  *
  * Experimental CDP API.
  */
-export const bindingCalled: Cdp.Event<"Runtime.bindingCalled", BindingCalledEvent> = Cdp.event<BindingCalledEvent>()("Runtime.bindingCalled")
+export const bindingCalled: Cdp.Event<"Runtime.bindingCalled", BindingCalledEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<BindingCalledEvent>())("Runtime.bindingCalled")
 
 /** Payload for `Runtime.consoleAPICalled`. */
 export interface ConsoleAPICalledEvent {
@@ -916,7 +919,7 @@ export interface ConsoleAPICalledEvent {
 }
 
 /** Issued when console API was called. */
-export const consoleAPICalled: Cdp.Event<"Runtime.consoleAPICalled", ConsoleAPICalledEvent> = Cdp.event<ConsoleAPICalledEvent>()("Runtime.consoleAPICalled")
+export const consoleAPICalled: Cdp.Event<"Runtime.consoleAPICalled", ConsoleAPICalledEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ConsoleAPICalledEvent>())("Runtime.consoleAPICalled")
 
 /** Payload for `Runtime.exceptionRevoked`. */
 export interface ExceptionRevokedEvent {
@@ -927,7 +930,7 @@ export interface ExceptionRevokedEvent {
 }
 
 /** Issued when unhandled exception was revoked. */
-export const exceptionRevoked: Cdp.Event<"Runtime.exceptionRevoked", ExceptionRevokedEvent> = Cdp.event<ExceptionRevokedEvent>()("Runtime.exceptionRevoked")
+export const exceptionRevoked: Cdp.Event<"Runtime.exceptionRevoked", ExceptionRevokedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ExceptionRevokedEvent>())("Runtime.exceptionRevoked")
 
 /** Payload for `Runtime.exceptionThrown`. */
 export interface ExceptionThrownEvent {
@@ -937,7 +940,7 @@ export interface ExceptionThrownEvent {
 }
 
 /** Issued when exception was thrown and unhandled. */
-export const exceptionThrown: Cdp.Event<"Runtime.exceptionThrown", ExceptionThrownEvent> = Cdp.event<ExceptionThrownEvent>()("Runtime.exceptionThrown")
+export const exceptionThrown: Cdp.Event<"Runtime.exceptionThrown", ExceptionThrownEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ExceptionThrownEvent>())("Runtime.exceptionThrown")
 
 /** Payload for `Runtime.executionContextCreated`. */
 export interface ExecutionContextCreatedEvent {
@@ -946,7 +949,7 @@ export interface ExecutionContextCreatedEvent {
 }
 
 /** Issued when new execution context is created. */
-export const executionContextCreated: Cdp.Event<"Runtime.executionContextCreated", ExecutionContextCreatedEvent> = Cdp.event<ExecutionContextCreatedEvent>()("Runtime.executionContextCreated")
+export const executionContextCreated: Cdp.Event<"Runtime.executionContextCreated", ExecutionContextCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ExecutionContextCreatedEvent>())("Runtime.executionContextCreated")
 
 /** Payload for `Runtime.executionContextDestroyed`. */
 export interface ExecutionContextDestroyedEvent {
@@ -965,10 +968,10 @@ export interface ExecutionContextDestroyedEvent {
 }
 
 /** Issued when execution context is destroyed. */
-export const executionContextDestroyed: Cdp.Event<"Runtime.executionContextDestroyed", ExecutionContextDestroyedEvent> = Cdp.event<ExecutionContextDestroyedEvent>()("Runtime.executionContextDestroyed")
+export const executionContextDestroyed: Cdp.Event<"Runtime.executionContextDestroyed", ExecutionContextDestroyedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ExecutionContextDestroyedEvent>())("Runtime.executionContextDestroyed")
 
 /** Issued when all executionContexts were cleared in browser */
-export const executionContextsCleared: Cdp.Event<"Runtime.executionContextsCleared", void> = Cdp.event("Runtime.executionContextsCleared")
+export const executionContextsCleared: Cdp.Event<"Runtime.executionContextsCleared", void> = /*#__PURE__*/ Cdp.event("Runtime.executionContextsCleared")
 
 /** Payload for `Runtime.inspectRequested`. */
 export interface InspectRequestedEvent {
@@ -986,4 +989,4 @@ export interface InspectRequestedEvent {
  * Issued when object should be inspected (for example, as a result of inspect() command line API
  * call).
  */
-export const inspectRequested: Cdp.Event<"Runtime.inspectRequested", InspectRequestedEvent> = Cdp.event<InspectRequestedEvent>()("Runtime.inspectRequested")
+export const inspectRequested: Cdp.Event<"Runtime.inspectRequested", InspectRequestedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<InspectRequestedEvent>())("Runtime.inspectRequested")

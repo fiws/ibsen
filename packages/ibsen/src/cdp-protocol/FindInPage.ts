@@ -4,7 +4,10 @@
  * This domain provides commands to trigger the "Find in page" feature.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Parameters for `FindInPage.findFirst`. */
@@ -16,19 +19,19 @@ export interface FindFirstParams {
  * Forwards `query` to the find-in-page facility, starting a new find session.
  * Where exactly the search starts from is implementation-specific.
  */
-export const findFirst: Cdp.Command<"FindInPage.findFirst", FindFirstParams, void> = Cdp.command<FindFirstParams, void>()("FindInPage.findFirst")
+export const findFirst: Cdp.Command<"FindInPage.findFirst", FindFirstParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<FindFirstParams, void>())("FindInPage.findFirst")
 
 /**
  * Moves to the next match for the query passed to the most recent
  * findFirst() call.
  */
-export const findNext: Cdp.Command<"FindInPage.findNext", void, void> = Cdp.command("FindInPage.findNext")
+export const findNext: Cdp.Command<"FindInPage.findNext", void, void> = /*#__PURE__*/ Cdp.command("FindInPage.findNext")
 
 /**
  * Moves to the previous match for the query passed to the most recent
  * findFirst() call.
  */
-export const findPrev: Cdp.Command<"FindInPage.findPrev", void, void> = Cdp.command("FindInPage.findPrev")
+export const findPrev: Cdp.Command<"FindInPage.findPrev", void, void> = /*#__PURE__*/ Cdp.command("FindInPage.findPrev")
 
 /** Ends the current find session, if any, and clears its highlighting. */
-export const stop: Cdp.Command<"FindInPage.stop", void, void> = Cdp.command("FindInPage.stop")
+export const stop: Cdp.Command<"FindInPage.stop", void, void> = /*#__PURE__*/ Cdp.command("FindInPage.stop")

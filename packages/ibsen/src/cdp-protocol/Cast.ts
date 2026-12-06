@@ -5,7 +5,10 @@
  * functionalities.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 export interface Sink {
@@ -30,10 +33,10 @@ export interface EnableParams {
  * Also starts observing for issue messages. When an issue is added or removed,
  * an |issueUpdated| event is fired.
  */
-export const enable: Cdp.Command<"Cast.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("Cast.enable")
+export const enable: Cdp.Command<"Cast.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("Cast.enable")
 
 /** Stops observing for sinks and issues. */
-export const disable: Cdp.Command<"Cast.disable", void, void> = Cdp.command("Cast.disable")
+export const disable: Cdp.Command<"Cast.disable", void, void> = /*#__PURE__*/ Cdp.command("Cast.disable")
 
 /** Parameters for `Cast.setSinkToUse`. */
 export interface SetSinkToUseParams {
@@ -44,7 +47,7 @@ export interface SetSinkToUseParams {
  * Sets a sink to be used when the web page requests the browser to choose a
  * sink via Presentation API, Remote Playback API, or Cast SDK.
  */
-export const setSinkToUse: Cdp.Command<"Cast.setSinkToUse", SetSinkToUseParams, void> = Cdp.command<SetSinkToUseParams, void>()("Cast.setSinkToUse")
+export const setSinkToUse: Cdp.Command<"Cast.setSinkToUse", SetSinkToUseParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetSinkToUseParams, void>())("Cast.setSinkToUse")
 
 /** Parameters for `Cast.startDesktopMirroring`. */
 export interface StartDesktopMirroringParams {
@@ -52,7 +55,7 @@ export interface StartDesktopMirroringParams {
 }
 
 /** Starts mirroring the desktop to the sink. */
-export const startDesktopMirroring: Cdp.Command<"Cast.startDesktopMirroring", StartDesktopMirroringParams, void> = Cdp.command<StartDesktopMirroringParams, void>()("Cast.startDesktopMirroring")
+export const startDesktopMirroring: Cdp.Command<"Cast.startDesktopMirroring", StartDesktopMirroringParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StartDesktopMirroringParams, void>())("Cast.startDesktopMirroring")
 
 /** Parameters for `Cast.startTabMirroring`. */
 export interface StartTabMirroringParams {
@@ -60,7 +63,7 @@ export interface StartTabMirroringParams {
 }
 
 /** Starts mirroring the tab to the sink. */
-export const startTabMirroring: Cdp.Command<"Cast.startTabMirroring", StartTabMirroringParams, void> = Cdp.command<StartTabMirroringParams, void>()("Cast.startTabMirroring")
+export const startTabMirroring: Cdp.Command<"Cast.startTabMirroring", StartTabMirroringParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StartTabMirroringParams, void>())("Cast.startTabMirroring")
 
 /** Parameters for `Cast.stopCasting`. */
 export interface StopCastingParams {
@@ -68,7 +71,7 @@ export interface StopCastingParams {
 }
 
 /** Stops the active Cast session on the sink. */
-export const stopCasting: Cdp.Command<"Cast.stopCasting", StopCastingParams, void> = Cdp.command<StopCastingParams, void>()("Cast.stopCasting")
+export const stopCasting: Cdp.Command<"Cast.stopCasting", StopCastingParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StopCastingParams, void>())("Cast.stopCasting")
 
 /** Payload for `Cast.sinksUpdated`. */
 export interface SinksUpdatedEvent {
@@ -79,7 +82,7 @@ export interface SinksUpdatedEvent {
  * This is fired whenever the list of available sinks changes. A sink is a
  * device or a software surface that you can cast to.
  */
-export const sinksUpdated: Cdp.Event<"Cast.sinksUpdated", SinksUpdatedEvent> = Cdp.event<SinksUpdatedEvent>()("Cast.sinksUpdated")
+export const sinksUpdated: Cdp.Event<"Cast.sinksUpdated", SinksUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<SinksUpdatedEvent>())("Cast.sinksUpdated")
 
 /** Payload for `Cast.issueUpdated`. */
 export interface IssueUpdatedEvent {
@@ -90,4 +93,4 @@ export interface IssueUpdatedEvent {
  * This is fired whenever the outstanding issue/error message changes.
  * |issueMessage| is empty if there is no issue.
  */
-export const issueUpdated: Cdp.Event<"Cast.issueUpdated", IssueUpdatedEvent> = Cdp.event<IssueUpdatedEvent>()("Cast.issueUpdated")
+export const issueUpdated: Cdp.Event<"Cast.issueUpdated", IssueUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<IssueUpdatedEvent>())("Cast.issueUpdated")

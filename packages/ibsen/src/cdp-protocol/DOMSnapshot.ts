@@ -4,7 +4,10 @@
  * This domain facilitates obtaining document snapshots with DOM, layout, and style information.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as DOM from "./DOM.ts"
 import type * as Page from "./Page.ts"
 import type * as DOMDebugger from "./DOMDebugger.ts"
@@ -302,10 +305,10 @@ export interface TextBoxSnapshot {
 }
 
 /** Disables DOM snapshot agent for the given page. */
-export const disable: Cdp.Command<"DOMSnapshot.disable", void, void> = Cdp.command("DOMSnapshot.disable")
+export const disable: Cdp.Command<"DOMSnapshot.disable", void, void> = /*#__PURE__*/ Cdp.command("DOMSnapshot.disable")
 
 /** Enables DOM snapshot agent for the given page. */
-export const enable: Cdp.Command<"DOMSnapshot.enable", void, void> = Cdp.command("DOMSnapshot.enable")
+export const enable: Cdp.Command<"DOMSnapshot.enable", void, void> = /*#__PURE__*/ Cdp.command("DOMSnapshot.enable")
 
 /** Parameters for `DOMSnapshot.getSnapshot`. */
 export interface GetSnapshotParams {
@@ -337,7 +340,7 @@ export interface GetSnapshotResult {
  *
  * @deprecated
  */
-export const getSnapshot: Cdp.Command<"DOMSnapshot.getSnapshot", GetSnapshotParams, GetSnapshotResult> = Cdp.command<GetSnapshotParams, GetSnapshotResult>()("DOMSnapshot.getSnapshot")
+export const getSnapshot: Cdp.Command<"DOMSnapshot.getSnapshot", GetSnapshotParams, GetSnapshotResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetSnapshotParams, GetSnapshotResult>())("DOMSnapshot.getSnapshot")
 
 /** Parameters for `DOMSnapshot.captureSnapshot`. */
 export interface CaptureSnapshotParams {
@@ -379,4 +382,4 @@ export interface CaptureSnapshotResult {
  * white-listed computed style information for the nodes. Shadow DOM in the returned DOM tree is
  * flattened.
  */
-export const captureSnapshot: Cdp.Command<"DOMSnapshot.captureSnapshot", CaptureSnapshotParams, CaptureSnapshotResult> = Cdp.command<CaptureSnapshotParams, CaptureSnapshotResult>()("DOMSnapshot.captureSnapshot")
+export const captureSnapshot: Cdp.Command<"DOMSnapshot.captureSnapshot", CaptureSnapshotParams, CaptureSnapshotResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CaptureSnapshotParams, CaptureSnapshotResult>())("DOMSnapshot.captureSnapshot")

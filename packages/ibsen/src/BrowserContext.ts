@@ -9,7 +9,7 @@
  * created within the context.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -31,7 +31,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.BrowserContextTypeId
 
@@ -40,7 +40,7 @@ export const TypeId = InternalServices.BrowserContextTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ContextId = string
 
@@ -49,7 +49,7 @@ export type ContextId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type CookieSameSite = "Strict" | "Lax" | "None"
 
@@ -59,7 +59,7 @@ export type CookieSameSite = "Strict" | "Lax" | "None"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Permission =
   | "accelerometer"
@@ -95,7 +95,7 @@ export type Permission =
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Cookie = Schema.Struct({
   name: Schema.String,
@@ -119,7 +119,7 @@ export const Cookie = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Cookie = typeof Cookie.Type
 
@@ -132,7 +132,7 @@ export type Cookie = typeof Cookie.Type
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface SetCookieInput {
   readonly name: string
@@ -153,7 +153,7 @@ export interface SetCookieInput {
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const LocalStorageEntry = Schema.Struct({
   name: Schema.String,
@@ -165,7 +165,7 @@ export const LocalStorageEntry = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type LocalStorageEntry = typeof LocalStorageEntry.Type
 
@@ -175,7 +175,7 @@ export type LocalStorageEntry = typeof LocalStorageEntry.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const OriginStorageState = Schema.Struct({
   origin: Schema.String,
@@ -187,7 +187,7 @@ export const OriginStorageState = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type OriginStorageState = typeof OriginStorageState.Type
 
@@ -201,7 +201,7 @@ export type OriginStorageState = typeof OriginStorageState.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const StorageState = Schema.Struct({
   cookies: Schema.Array(Cookie),
@@ -214,7 +214,7 @@ export const StorageState = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type StorageState = typeof StorageState.Type
 
@@ -224,7 +224,7 @@ export type StorageState = typeof StorageState.Type
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ContextOptions {
   /** Base URL used to resolve relative URLs passed to `goto`, `waitForUrl`, `Page.layerGoto`, `BrowserPool.withPage`, and `BrowserPool.layerPage`. */
@@ -261,7 +261,7 @@ export interface ContextOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ContextInfo {
   readonly id: ContextId | undefined
@@ -282,7 +282,7 @@ export interface ContextInfo {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BrowserContext extends Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -293,7 +293,7 @@ export interface BrowserContext extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BrowserContext: Context.Service<BrowserContext, BrowserContext> = InternalServices.BrowserContext
 
@@ -302,7 +302,7 @@ export const BrowserContext: Context.Service<BrowserContext, BrowserContext> = I
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBrowserContext = (u: unknown): u is BrowserContext => Predicate.hasProperty(u, TypeId)
 
@@ -312,7 +312,7 @@ export const isBrowserContext = (u: unknown): u is BrowserContext => Predicate.h
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withContext: {
   (
@@ -336,7 +336,7 @@ export const withContext: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = (
   options?: ContextOptions | undefined
@@ -354,7 +354,7 @@ export const layer = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerDefault: Layer.Layer<BrowserContext, never, Browser.Browser> = Layer.effect(
   BrowserContext,
@@ -370,7 +370,7 @@ export const layerDefault: Layer.Layer<BrowserContext, never, Browser.Browser> =
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withNew: {
   (
@@ -403,7 +403,7 @@ export const withNew: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const id: Effect.Effect<ContextId | undefined, never, BrowserContext> = Effect.map(
   BrowserContext,
@@ -416,7 +416,7 @@ export const id: Effect.Effect<ContextId | undefined, never, BrowserContext> = E
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const browser: Effect.Effect<Browser.Browser, never, BrowserContext> = Effect.map(
   BrowserContext,
@@ -429,7 +429,7 @@ export const browser: Effect.Effect<Browser.Browser, never, BrowserContext> = Ef
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const pages: Effect.Effect<ReadonlyArray<Page.PageInfo>, BrowserError.BrowserError, BrowserContext> = Effect
   .flatMap(
@@ -446,7 +446,7 @@ export const pages: Effect.Effect<ReadonlyArray<Page.PageInfo>, BrowserError.Bro
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
   fn: (...args: Types.NoInfer<Args>) => void,
@@ -464,7 +464,7 @@ export const layerInitScript = <Args extends ReadonlyArray<unknown>>(
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withInitScript: {
   <Args extends ReadonlyArray<unknown>>(
@@ -495,7 +495,7 @@ export const withInitScript: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const cookies = (
   urls?: ReadonlyArray<string> | undefined
@@ -507,7 +507,7 @@ export const cookies = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setCookies = (
   input: ReadonlyArray<SetCookieInput>
@@ -520,7 +520,7 @@ export const setCookies = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const clearCookies = (filter?: {
   readonly name?: string | RegExp | undefined
@@ -539,7 +539,7 @@ export const clearCookies = (filter?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const grantPermissions = (
   permissions: ReadonlyArray<Permission>,
@@ -555,7 +555,7 @@ export const grantPermissions = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const clearPermissions: Effect.Effect<void, BrowserError.BrowserError, BrowserContext> = Effect.flatMap(
   BrowserContext,
@@ -583,7 +583,7 @@ export const clearPermissions: Effect.Effect<void, BrowserError.BrowserError, Br
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const storageState: Effect.Effect<StorageState, BrowserError.BrowserError, BrowserContext> = Effect.flatMap(
   BrowserContext,
@@ -614,7 +614,7 @@ export const storageState: Effect.Effect<StorageState, BrowserError.BrowserError
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerStorageState = (
   state: StorageState

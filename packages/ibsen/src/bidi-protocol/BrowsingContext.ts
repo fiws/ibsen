@@ -343,88 +343,88 @@ export interface UserPromptOpenedParameters {
 }
 
 /** Command `browsingContext.activate`. */
-export const activate: Bidi.Command<"browsingContext.activate", ActivateParameters, void> = Bidi.command<ActivateParameters, void>()("browsingContext.activate")
+export const activate: Bidi.Command<"browsingContext.activate", ActivateParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ActivateParameters, void>())("browsingContext.activate")
 
 /** Command `browsingContext.captureScreenshot`. */
-export const captureScreenshot: Bidi.Command<"browsingContext.captureScreenshot", CaptureScreenshotParameters, CaptureScreenshotResult> = Bidi.command<CaptureScreenshotParameters, CaptureScreenshotResult>()("browsingContext.captureScreenshot")
+export const captureScreenshot: Bidi.Command<"browsingContext.captureScreenshot", CaptureScreenshotParameters, CaptureScreenshotResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<CaptureScreenshotParameters, CaptureScreenshotResult>())("browsingContext.captureScreenshot")
 
 /** Command `browsingContext.close`. */
-export const close: Bidi.Command<"browsingContext.close", CloseParameters, void> = Bidi.command<CloseParameters, void>()("browsingContext.close")
+export const close: Bidi.Command<"browsingContext.close", CloseParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<CloseParameters, void>())("browsingContext.close")
 
 /** Command `browsingContext.create`. */
-export const create: Bidi.Command<"browsingContext.create", CreateParameters, CreateResult> = Bidi.command<CreateParameters, CreateResult>()("browsingContext.create")
+export const create: Bidi.Command<"browsingContext.create", CreateParameters, CreateResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<CreateParameters, CreateResult>())("browsingContext.create")
 
 /** Command `browsingContext.getTree`. */
-export const getTree: Bidi.Command<"browsingContext.getTree", GetTreeParameters, GetTreeResult> = Bidi.command<GetTreeParameters, GetTreeResult>()("browsingContext.getTree")
+export const getTree: Bidi.Command<"browsingContext.getTree", GetTreeParameters, GetTreeResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<GetTreeParameters, GetTreeResult>())("browsingContext.getTree")
 
 /** Command `browsingContext.handleUserPrompt`. */
-export const handleUserPrompt: Bidi.Command<"browsingContext.handleUserPrompt", HandleUserPromptParameters, void> = Bidi.command<HandleUserPromptParameters, void>()("browsingContext.handleUserPrompt")
+export const handleUserPrompt: Bidi.Command<"browsingContext.handleUserPrompt", HandleUserPromptParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<HandleUserPromptParameters, void>())("browsingContext.handleUserPrompt")
 
 /** Command `browsingContext.locateNodes`. */
-export const locateNodes: Bidi.Command<"browsingContext.locateNodes", LocateNodesParameters, LocateNodesResult> = Bidi.command<LocateNodesParameters, LocateNodesResult>()("browsingContext.locateNodes")
+export const locateNodes: Bidi.Command<"browsingContext.locateNodes", LocateNodesParameters, LocateNodesResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<LocateNodesParameters, LocateNodesResult>())("browsingContext.locateNodes")
 
 /** Command `browsingContext.navigate`. */
-export const navigate: Bidi.Command<"browsingContext.navigate", NavigateParameters, NavigateResult> = Bidi.command<NavigateParameters, NavigateResult>()("browsingContext.navigate")
+export const navigate: Bidi.Command<"browsingContext.navigate", NavigateParameters, NavigateResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<NavigateParameters, NavigateResult>())("browsingContext.navigate")
 
 /** Command `browsingContext.print`. */
-export const print: Bidi.Command<"browsingContext.print", PrintParameters, PrintResult> = Bidi.command<PrintParameters, PrintResult>()("browsingContext.print")
+export const print: Bidi.Command<"browsingContext.print", PrintParameters, PrintResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<PrintParameters, PrintResult>())("browsingContext.print")
 
 /** Command `browsingContext.reload`. */
-export const reload: Bidi.Command<"browsingContext.reload", ReloadParameters, ReloadResult> = Bidi.command<ReloadParameters, ReloadResult>()("browsingContext.reload")
+export const reload: Bidi.Command<"browsingContext.reload", ReloadParameters, ReloadResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ReloadParameters, ReloadResult>())("browsingContext.reload")
 
 /** Command `browsingContext.setBypassCSP`. */
-export const setBypassCSP: Bidi.Command<"browsingContext.setBypassCSP", SetBypassCSPParameters, void> = Bidi.command<SetBypassCSPParameters, void>()("browsingContext.setBypassCSP")
+export const setBypassCSP: Bidi.Command<"browsingContext.setBypassCSP", SetBypassCSPParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetBypassCSPParameters, void>())("browsingContext.setBypassCSP")
 
 /** Command `browsingContext.setViewport`. */
-export const setViewport: Bidi.Command<"browsingContext.setViewport", SetViewportParameters, void> = Bidi.command<SetViewportParameters, void>()("browsingContext.setViewport")
+export const setViewport: Bidi.Command<"browsingContext.setViewport", SetViewportParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetViewportParameters, void>())("browsingContext.setViewport")
 
 /** Command `browsingContext.startScreencast`. */
-export const startScreencast: Bidi.Command<"browsingContext.startScreencast", StartScreencastParameters, StartScreencastResult> = Bidi.command<StartScreencastParameters, StartScreencastResult>()("browsingContext.startScreencast")
+export const startScreencast: Bidi.Command<"browsingContext.startScreencast", StartScreencastParameters, StartScreencastResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<StartScreencastParameters, StartScreencastResult>())("browsingContext.startScreencast")
 
 /** Command `browsingContext.stopScreencast`. */
-export const stopScreencast: Bidi.Command<"browsingContext.stopScreencast", StopScreencastParameters, StopScreencastResult> = Bidi.command<StopScreencastParameters, StopScreencastResult>()("browsingContext.stopScreencast")
+export const stopScreencast: Bidi.Command<"browsingContext.stopScreencast", StopScreencastParameters, StopScreencastResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<StopScreencastParameters, StopScreencastResult>())("browsingContext.stopScreencast")
 
 /** Command `browsingContext.traverseHistory`. */
-export const traverseHistory: Bidi.Command<"browsingContext.traverseHistory", TraverseHistoryParameters, void> = Bidi.command<TraverseHistoryParameters, void>()("browsingContext.traverseHistory")
+export const traverseHistory: Bidi.Command<"browsingContext.traverseHistory", TraverseHistoryParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<TraverseHistoryParameters, void>())("browsingContext.traverseHistory")
 
 /** Event `browsingContext.contextCreated`. */
-export const contextCreated: Bidi.Event<"browsingContext.contextCreated", ContextCreatedParameters> = Bidi.event<ContextCreatedParameters>()("browsingContext.contextCreated")
+export const contextCreated: Bidi.Event<"browsingContext.contextCreated", ContextCreatedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<ContextCreatedParameters>())("browsingContext.contextCreated")
 
 /** Event `browsingContext.contextDestroyed`. */
-export const contextDestroyed: Bidi.Event<"browsingContext.contextDestroyed", Info> = Bidi.event<Info>()("browsingContext.contextDestroyed")
+export const contextDestroyed: Bidi.Event<"browsingContext.contextDestroyed", Info> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<Info>())("browsingContext.contextDestroyed")
 
 /** Event `browsingContext.navigationStarted`. */
-export const navigationStarted: Bidi.Event<"browsingContext.navigationStarted", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.navigationStarted")
+export const navigationStarted: Bidi.Event<"browsingContext.navigationStarted", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.navigationStarted")
 
 /** Event `browsingContext.fragmentNavigated`. */
-export const fragmentNavigated: Bidi.Event<"browsingContext.fragmentNavigated", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.fragmentNavigated")
+export const fragmentNavigated: Bidi.Event<"browsingContext.fragmentNavigated", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.fragmentNavigated")
 
 /** Event `browsingContext.historyUpdated`. */
-export const historyUpdated: Bidi.Event<"browsingContext.historyUpdated", HistoryUpdatedParameters> = Bidi.event<HistoryUpdatedParameters>()("browsingContext.historyUpdated")
+export const historyUpdated: Bidi.Event<"browsingContext.historyUpdated", HistoryUpdatedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<HistoryUpdatedParameters>())("browsingContext.historyUpdated")
 
 /** Event `browsingContext.domContentLoaded`. */
-export const domContentLoaded: Bidi.Event<"browsingContext.domContentLoaded", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.domContentLoaded")
+export const domContentLoaded: Bidi.Event<"browsingContext.domContentLoaded", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.domContentLoaded")
 
 /** Event `browsingContext.load`. */
-export const load: Bidi.Event<"browsingContext.load", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.load")
+export const load: Bidi.Event<"browsingContext.load", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.load")
 
 /** Event `browsingContext.downloadWillBegin`. */
-export const downloadWillBegin: Bidi.Event<"browsingContext.downloadWillBegin", DownloadWillBeginParams> = Bidi.event<DownloadWillBeginParams>()("browsingContext.downloadWillBegin")
+export const downloadWillBegin: Bidi.Event<"browsingContext.downloadWillBegin", DownloadWillBeginParams> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<DownloadWillBeginParams>())("browsingContext.downloadWillBegin")
 
 /** Event `browsingContext.downloadEnd`. */
-export const downloadEnd: Bidi.Event<"browsingContext.downloadEnd", DownloadEndParams> = Bidi.event<DownloadEndParams>()("browsingContext.downloadEnd")
+export const downloadEnd: Bidi.Event<"browsingContext.downloadEnd", DownloadEndParams> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<DownloadEndParams>())("browsingContext.downloadEnd")
 
 /** Event `browsingContext.navigationAborted`. */
-export const navigationAborted: Bidi.Event<"browsingContext.navigationAborted", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.navigationAborted")
+export const navigationAborted: Bidi.Event<"browsingContext.navigationAborted", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.navigationAborted")
 
 /** Event `browsingContext.navigationCommitted`. */
-export const navigationCommitted: Bidi.Event<"browsingContext.navigationCommitted", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.navigationCommitted")
+export const navigationCommitted: Bidi.Event<"browsingContext.navigationCommitted", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.navigationCommitted")
 
 /** Event `browsingContext.navigationFailed`. */
-export const navigationFailed: Bidi.Event<"browsingContext.navigationFailed", NavigationInfo> = Bidi.event<NavigationInfo>()("browsingContext.navigationFailed")
+export const navigationFailed: Bidi.Event<"browsingContext.navigationFailed", NavigationInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<NavigationInfo>())("browsingContext.navigationFailed")
 
 /** Event `browsingContext.userPromptClosed`. */
-export const userPromptClosed: Bidi.Event<"browsingContext.userPromptClosed", UserPromptClosedParameters> = Bidi.event<UserPromptClosedParameters>()("browsingContext.userPromptClosed")
+export const userPromptClosed: Bidi.Event<"browsingContext.userPromptClosed", UserPromptClosedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<UserPromptClosedParameters>())("browsingContext.userPromptClosed")
 
 /** Event `browsingContext.userPromptOpened`. */
-export const userPromptOpened: Bidi.Event<"browsingContext.userPromptOpened", UserPromptOpenedParameters> = Bidi.event<UserPromptOpenedParameters>()("browsingContext.userPromptOpened")
+export const userPromptOpened: Bidi.Event<"browsingContext.userPromptOpened", UserPromptOpenedParameters> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<UserPromptOpenedParameters>())("browsingContext.userPromptOpened")

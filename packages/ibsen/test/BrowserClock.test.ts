@@ -1019,7 +1019,7 @@ describe("ibsen BrowserClock & Play clock integration", () => {
       }).pipe(Page.withTabs, BrowserContext.withNew(), Effect.provide(mock.layer))
     }))
 
-  it.effect("handles generation deduplication, out-of-range dates, fixed setTime, pauseAt rollback, pre-existing initScript rotation, out-of-order scopes, and unlabeled story recording", () =>
+  it.effect("handles generation deduplication, out-of-range dates, fixed setTime, pauseAt rollback, pre-existing initScript rotation, out-of-order scopes, and unlabeled step recording", () =>
     Effect.gen(function*() {
       const vmMock = yield* makeVmMockBrowser()
       const t0 = Date.parse("2026-04-01T00:00:00.000Z")

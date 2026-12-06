@@ -3,7 +3,10 @@
 /**
  * Debugger domain exposes JavaScript debugging capabilities. It allows setting and removing
  * breakpoints, stepping through execution, exploring stack traces, etc.
+ *
+ * @module
  */
+
 import type * as Runtime from "./Runtime.ts"
 import * as Cdp from "../cdp/Cdp.ts"
 
@@ -158,10 +161,10 @@ export interface ContinueToLocationParams {
 }
 
 /** Continues execution until specific location is reached. */
-export const continueToLocation: Cdp.Command<"Debugger.continueToLocation", ContinueToLocationParams, void> = Cdp.command<ContinueToLocationParams, void>()("Debugger.continueToLocation")
+export const continueToLocation: Cdp.Command<"Debugger.continueToLocation", ContinueToLocationParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ContinueToLocationParams, void>())("Debugger.continueToLocation")
 
 /** Disables debugger for given page. */
-export const disable: Cdp.Command<"Debugger.disable", void, void> = Cdp.command("Debugger.disable")
+export const disable: Cdp.Command<"Debugger.disable", void, void> = /*#__PURE__*/ Cdp.command("Debugger.disable")
 
 /** Parameters for `Debugger.enable`. */
 export interface EnableParams {
@@ -188,7 +191,7 @@ export interface EnableResult {
  * Enables debugger for the given page. Clients should not assume that the debugging has been
  * enabled until the result for this command is received.
  */
-export const enable: Cdp.Command<"Debugger.enable", EnableParams, EnableResult> = Cdp.command<EnableParams, EnableResult>()("Debugger.enable")
+export const enable: Cdp.Command<"Debugger.enable", EnableParams, EnableResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, EnableResult>())("Debugger.enable")
 
 /** Parameters for `Debugger.evaluateOnCallFrame`. */
 export interface EvaluateOnCallFrameParams {
@@ -244,7 +247,7 @@ export interface EvaluateOnCallFrameResult {
 }
 
 /** Evaluates expression on a given call frame. */
-export const evaluateOnCallFrame: Cdp.Command<"Debugger.evaluateOnCallFrame", EvaluateOnCallFrameParams, EvaluateOnCallFrameResult> = Cdp.command<EvaluateOnCallFrameParams, EvaluateOnCallFrameResult>()("Debugger.evaluateOnCallFrame")
+export const evaluateOnCallFrame: Cdp.Command<"Debugger.evaluateOnCallFrame", EvaluateOnCallFrameParams, EvaluateOnCallFrameResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EvaluateOnCallFrameParams, EvaluateOnCallFrameResult>())("Debugger.evaluateOnCallFrame")
 
 /** Parameters for `Debugger.getPossibleBreakpoints`. */
 export interface GetPossibleBreakpointsParams {
@@ -269,7 +272,7 @@ export interface GetPossibleBreakpointsResult {
  * Returns possible locations for breakpoint. scriptId in start and end range locations should be
  * the same.
  */
-export const getPossibleBreakpoints: Cdp.Command<"Debugger.getPossibleBreakpoints", GetPossibleBreakpointsParams, GetPossibleBreakpointsResult> = Cdp.command<GetPossibleBreakpointsParams, GetPossibleBreakpointsResult>()("Debugger.getPossibleBreakpoints")
+export const getPossibleBreakpoints: Cdp.Command<"Debugger.getPossibleBreakpoints", GetPossibleBreakpointsParams, GetPossibleBreakpointsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetPossibleBreakpointsParams, GetPossibleBreakpointsResult>())("Debugger.getPossibleBreakpoints")
 
 /** Parameters for `Debugger.getScopeChain`. */
 export interface GetScopeChainParams {
@@ -290,7 +293,7 @@ export interface GetScopeChainResult {
  *
  * Experimental CDP API.
  */
-export const getScopeChain: Cdp.Command<"Debugger.getScopeChain", GetScopeChainParams, GetScopeChainResult> = Cdp.command<GetScopeChainParams, GetScopeChainResult>()("Debugger.getScopeChain")
+export const getScopeChain: Cdp.Command<"Debugger.getScopeChain", GetScopeChainParams, GetScopeChainResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetScopeChainParams, GetScopeChainResult>())("Debugger.getScopeChain")
 
 /** Parameters for `Debugger.getScriptSource`. */
 export interface GetScriptSourceParams {
@@ -307,7 +310,7 @@ export interface GetScriptSourceResult {
 }
 
 /** Returns source for the script with given id. */
-export const getScriptSource: Cdp.Command<"Debugger.getScriptSource", GetScriptSourceParams, GetScriptSourceResult> = Cdp.command<GetScriptSourceParams, GetScriptSourceResult>()("Debugger.getScriptSource")
+export const getScriptSource: Cdp.Command<"Debugger.getScriptSource", GetScriptSourceParams, GetScriptSourceResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetScriptSourceParams, GetScriptSourceResult>())("Debugger.getScriptSource")
 
 /** Parameters for `Debugger.disassembleWasmModule`. */
 export interface DisassembleWasmModuleParams {
@@ -334,7 +337,7 @@ export interface DisassembleWasmModuleResult {
 }
 
 /** Experimental CDP API. */
-export const disassembleWasmModule: Cdp.Command<"Debugger.disassembleWasmModule", DisassembleWasmModuleParams, DisassembleWasmModuleResult> = Cdp.command<DisassembleWasmModuleParams, DisassembleWasmModuleResult>()("Debugger.disassembleWasmModule")
+export const disassembleWasmModule: Cdp.Command<"Debugger.disassembleWasmModule", DisassembleWasmModuleParams, DisassembleWasmModuleResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DisassembleWasmModuleParams, DisassembleWasmModuleResult>())("Debugger.disassembleWasmModule")
 
 /** Parameters for `Debugger.nextWasmDisassemblyChunk`. */
 export interface NextWasmDisassemblyChunkParams {
@@ -355,7 +358,7 @@ export interface NextWasmDisassemblyChunkResult {
  *
  * Experimental CDP API.
  */
-export const nextWasmDisassemblyChunk: Cdp.Command<"Debugger.nextWasmDisassemblyChunk", NextWasmDisassemblyChunkParams, NextWasmDisassemblyChunkResult> = Cdp.command<NextWasmDisassemblyChunkParams, NextWasmDisassemblyChunkResult>()("Debugger.nextWasmDisassemblyChunk")
+export const nextWasmDisassemblyChunk: Cdp.Command<"Debugger.nextWasmDisassemblyChunk", NextWasmDisassemblyChunkParams, NextWasmDisassemblyChunkResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<NextWasmDisassemblyChunkParams, NextWasmDisassemblyChunkResult>())("Debugger.nextWasmDisassemblyChunk")
 
 /** Parameters for `Debugger.getWasmBytecode`. */
 export interface GetWasmBytecodeParams {
@@ -374,7 +377,7 @@ export interface GetWasmBytecodeResult {
  *
  * @deprecated
  */
-export const getWasmBytecode: Cdp.Command<"Debugger.getWasmBytecode", GetWasmBytecodeParams, GetWasmBytecodeResult> = Cdp.command<GetWasmBytecodeParams, GetWasmBytecodeResult>()("Debugger.getWasmBytecode")
+export const getWasmBytecode: Cdp.Command<"Debugger.getWasmBytecode", GetWasmBytecodeParams, GetWasmBytecodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetWasmBytecodeParams, GetWasmBytecodeResult>())("Debugger.getWasmBytecode")
 
 /** Parameters for `Debugger.getStackTrace`. */
 export interface GetStackTraceParams {
@@ -391,10 +394,10 @@ export interface GetStackTraceResult {
  *
  * Experimental CDP API.
  */
-export const getStackTrace: Cdp.Command<"Debugger.getStackTrace", GetStackTraceParams, GetStackTraceResult> = Cdp.command<GetStackTraceParams, GetStackTraceResult>()("Debugger.getStackTrace")
+export const getStackTrace: Cdp.Command<"Debugger.getStackTrace", GetStackTraceParams, GetStackTraceResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetStackTraceParams, GetStackTraceResult>())("Debugger.getStackTrace")
 
 /** Stops on the next JavaScript statement. */
-export const pause: Cdp.Command<"Debugger.pause", void, void> = Cdp.command("Debugger.pause")
+export const pause: Cdp.Command<"Debugger.pause", void, void> = /*#__PURE__*/ Cdp.command("Debugger.pause")
 
 /** Parameters for `Debugger.pauseOnAsyncCall`. */
 export interface PauseOnAsyncCallParams {
@@ -407,7 +410,7 @@ export interface PauseOnAsyncCallParams {
  *
  * @deprecated
  */
-export const pauseOnAsyncCall: Cdp.Command<"Debugger.pauseOnAsyncCall", PauseOnAsyncCallParams, void> = Cdp.command<PauseOnAsyncCallParams, void>()("Debugger.pauseOnAsyncCall")
+export const pauseOnAsyncCall: Cdp.Command<"Debugger.pauseOnAsyncCall", PauseOnAsyncCallParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<PauseOnAsyncCallParams, void>())("Debugger.pauseOnAsyncCall")
 
 /** Parameters for `Debugger.removeBreakpoint`. */
 export interface RemoveBreakpointParams {
@@ -415,7 +418,7 @@ export interface RemoveBreakpointParams {
 }
 
 /** Removes JavaScript breakpoint. */
-export const removeBreakpoint: Cdp.Command<"Debugger.removeBreakpoint", RemoveBreakpointParams, void> = Cdp.command<RemoveBreakpointParams, void>()("Debugger.removeBreakpoint")
+export const removeBreakpoint: Cdp.Command<"Debugger.removeBreakpoint", RemoveBreakpointParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveBreakpointParams, void>())("Debugger.removeBreakpoint")
 
 /** Parameters for `Debugger.restartFrame`. */
 export interface RestartFrameParams {
@@ -467,7 +470,7 @@ export interface RestartFrameResult {
  * Use the call frames from the `Debugger#paused` events instead, that fires
  * once V8 pauses at the beginning of the restarted function.
  */
-export const restartFrame: Cdp.Command<"Debugger.restartFrame", RestartFrameParams, RestartFrameResult> = Cdp.command<RestartFrameParams, RestartFrameResult>()("Debugger.restartFrame")
+export const restartFrame: Cdp.Command<"Debugger.restartFrame", RestartFrameParams, RestartFrameResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RestartFrameParams, RestartFrameResult>())("Debugger.restartFrame")
 
 /** Parameters for `Debugger.resume`. */
 export interface ResumeParams {
@@ -482,7 +485,7 @@ export interface ResumeParams {
 }
 
 /** Resumes JavaScript execution. */
-export const resume: Cdp.Command<"Debugger.resume", ResumeParams, void> = Cdp.command<ResumeParams, void>()("Debugger.resume")
+export const resume: Cdp.Command<"Debugger.resume", ResumeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ResumeParams, void>())("Debugger.resume")
 
 /** Parameters for `Debugger.searchInContent`. */
 export interface SearchInContentParams {
@@ -503,7 +506,7 @@ export interface SearchInContentResult {
 }
 
 /** Searches for given string in script content. */
-export const searchInContent: Cdp.Command<"Debugger.searchInContent", SearchInContentParams, SearchInContentResult> = Cdp.command<SearchInContentParams, SearchInContentResult>()("Debugger.searchInContent")
+export const searchInContent: Cdp.Command<"Debugger.searchInContent", SearchInContentParams, SearchInContentResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SearchInContentParams, SearchInContentResult>())("Debugger.searchInContent")
 
 /** Parameters for `Debugger.setAsyncCallStackDepth`. */
 export interface SetAsyncCallStackDepthParams {
@@ -515,7 +518,7 @@ export interface SetAsyncCallStackDepthParams {
 }
 
 /** Enables or disables async call stacks tracking. */
-export const setAsyncCallStackDepth: Cdp.Command<"Debugger.setAsyncCallStackDepth", SetAsyncCallStackDepthParams, void> = Cdp.command<SetAsyncCallStackDepthParams, void>()("Debugger.setAsyncCallStackDepth")
+export const setAsyncCallStackDepth: Cdp.Command<"Debugger.setAsyncCallStackDepth", SetAsyncCallStackDepthParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAsyncCallStackDepthParams, void>())("Debugger.setAsyncCallStackDepth")
 
 /** Parameters for `Debugger.setBlackboxExecutionContexts`. */
 export interface SetBlackboxExecutionContextsParams {
@@ -530,7 +533,7 @@ export interface SetBlackboxExecutionContextsParams {
  *
  * Experimental CDP API.
  */
-export const setBlackboxExecutionContexts: Cdp.Command<"Debugger.setBlackboxExecutionContexts", SetBlackboxExecutionContextsParams, void> = Cdp.command<SetBlackboxExecutionContextsParams, void>()("Debugger.setBlackboxExecutionContexts")
+export const setBlackboxExecutionContexts: Cdp.Command<"Debugger.setBlackboxExecutionContexts", SetBlackboxExecutionContextsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBlackboxExecutionContextsParams, void>())("Debugger.setBlackboxExecutionContexts")
 
 /** Parameters for `Debugger.setBlackboxPatterns`. */
 export interface SetBlackboxPatternsParams {
@@ -547,7 +550,7 @@ export interface SetBlackboxPatternsParams {
  *
  * Experimental CDP API.
  */
-export const setBlackboxPatterns: Cdp.Command<"Debugger.setBlackboxPatterns", SetBlackboxPatternsParams, void> = Cdp.command<SetBlackboxPatternsParams, void>()("Debugger.setBlackboxPatterns")
+export const setBlackboxPatterns: Cdp.Command<"Debugger.setBlackboxPatterns", SetBlackboxPatternsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBlackboxPatternsParams, void>())("Debugger.setBlackboxPatterns")
 
 /** Parameters for `Debugger.setBlackboxedRanges`. */
 export interface SetBlackboxedRangesParams {
@@ -564,7 +567,7 @@ export interface SetBlackboxedRangesParams {
  *
  * Experimental CDP API.
  */
-export const setBlackboxedRanges: Cdp.Command<"Debugger.setBlackboxedRanges", SetBlackboxedRangesParams, void> = Cdp.command<SetBlackboxedRangesParams, void>()("Debugger.setBlackboxedRanges")
+export const setBlackboxedRanges: Cdp.Command<"Debugger.setBlackboxedRanges", SetBlackboxedRangesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBlackboxedRangesParams, void>())("Debugger.setBlackboxedRanges")
 
 /** Parameters for `Debugger.setBreakpoint`. */
 export interface SetBreakpointParams {
@@ -586,7 +589,7 @@ export interface SetBreakpointResult {
 }
 
 /** Sets JavaScript breakpoint at a given location. */
-export const setBreakpoint: Cdp.Command<"Debugger.setBreakpoint", SetBreakpointParams, SetBreakpointResult> = Cdp.command<SetBreakpointParams, SetBreakpointResult>()("Debugger.setBreakpoint")
+export const setBreakpoint: Cdp.Command<"Debugger.setBreakpoint", SetBreakpointParams, SetBreakpointResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBreakpointParams, SetBreakpointResult>())("Debugger.setBreakpoint")
 
 /** Parameters for `Debugger.setInstrumentationBreakpoint`. */
 export interface SetInstrumentationBreakpointParams {
@@ -601,7 +604,7 @@ export interface SetInstrumentationBreakpointResult {
 }
 
 /** Sets instrumentation breakpoint. */
-export const setInstrumentationBreakpoint: Cdp.Command<"Debugger.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, SetInstrumentationBreakpointResult> = Cdp.command<SetInstrumentationBreakpointParams, SetInstrumentationBreakpointResult>()("Debugger.setInstrumentationBreakpoint")
+export const setInstrumentationBreakpoint: Cdp.Command<"Debugger.setInstrumentationBreakpoint", SetInstrumentationBreakpointParams, SetInstrumentationBreakpointResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInstrumentationBreakpointParams, SetInstrumentationBreakpointResult>())("Debugger.setInstrumentationBreakpoint")
 
 /** Parameters for `Debugger.setBreakpointByUrl`. */
 export interface SetBreakpointByUrlParams {
@@ -639,7 +642,7 @@ export interface SetBreakpointByUrlResult {
  * `locations` property. Further matching script parsing will result in subsequent
  * `breakpointResolved` events issued. This logical breakpoint will survive page reloads.
  */
-export const setBreakpointByUrl: Cdp.Command<"Debugger.setBreakpointByUrl", SetBreakpointByUrlParams, SetBreakpointByUrlResult> = Cdp.command<SetBreakpointByUrlParams, SetBreakpointByUrlResult>()("Debugger.setBreakpointByUrl")
+export const setBreakpointByUrl: Cdp.Command<"Debugger.setBreakpointByUrl", SetBreakpointByUrlParams, SetBreakpointByUrlResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBreakpointByUrlParams, SetBreakpointByUrlResult>())("Debugger.setBreakpointByUrl")
 
 /** Parameters for `Debugger.setBreakpointOnFunctionCall`. */
 export interface SetBreakpointOnFunctionCallParams {
@@ -665,7 +668,7 @@ export interface SetBreakpointOnFunctionCallResult {
  *
  * Experimental CDP API.
  */
-export const setBreakpointOnFunctionCall: Cdp.Command<"Debugger.setBreakpointOnFunctionCall", SetBreakpointOnFunctionCallParams, SetBreakpointOnFunctionCallResult> = Cdp.command<SetBreakpointOnFunctionCallParams, SetBreakpointOnFunctionCallResult>()("Debugger.setBreakpointOnFunctionCall")
+export const setBreakpointOnFunctionCall: Cdp.Command<"Debugger.setBreakpointOnFunctionCall", SetBreakpointOnFunctionCallParams, SetBreakpointOnFunctionCallResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBreakpointOnFunctionCallParams, SetBreakpointOnFunctionCallResult>())("Debugger.setBreakpointOnFunctionCall")
 
 /** Parameters for `Debugger.setBreakpointsActive`. */
 export interface SetBreakpointsActiveParams {
@@ -674,7 +677,7 @@ export interface SetBreakpointsActiveParams {
 }
 
 /** Activates / deactivates all breakpoints on the page. */
-export const setBreakpointsActive: Cdp.Command<"Debugger.setBreakpointsActive", SetBreakpointsActiveParams, void> = Cdp.command<SetBreakpointsActiveParams, void>()("Debugger.setBreakpointsActive")
+export const setBreakpointsActive: Cdp.Command<"Debugger.setBreakpointsActive", SetBreakpointsActiveParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBreakpointsActiveParams, void>())("Debugger.setBreakpointsActive")
 
 /** Parameters for `Debugger.setPauseOnExceptions`. */
 export interface SetPauseOnExceptionsParams {
@@ -686,7 +689,7 @@ export interface SetPauseOnExceptionsParams {
  * Defines pause on exceptions state. Can be set to stop on all exceptions, uncaught exceptions,
  * or caught exceptions, no exceptions. Initial pause on exceptions state is `none`.
  */
-export const setPauseOnExceptions: Cdp.Command<"Debugger.setPauseOnExceptions", SetPauseOnExceptionsParams, void> = Cdp.command<SetPauseOnExceptionsParams, void>()("Debugger.setPauseOnExceptions")
+export const setPauseOnExceptions: Cdp.Command<"Debugger.setPauseOnExceptions", SetPauseOnExceptionsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetPauseOnExceptionsParams, void>())("Debugger.setPauseOnExceptions")
 
 /** Parameters for `Debugger.setReturnValue`. */
 export interface SetReturnValueParams {
@@ -699,7 +702,7 @@ export interface SetReturnValueParams {
  *
  * Experimental CDP API.
  */
-export const setReturnValue: Cdp.Command<"Debugger.setReturnValue", SetReturnValueParams, void> = Cdp.command<SetReturnValueParams, void>()("Debugger.setReturnValue")
+export const setReturnValue: Cdp.Command<"Debugger.setReturnValue", SetReturnValueParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetReturnValueParams, void>())("Debugger.setReturnValue")
 
 /** Parameters for `Debugger.setScriptSource`. */
 export interface SetScriptSourceParams {
@@ -764,7 +767,7 @@ export interface SetScriptSourceResult {
  *
  * @deprecated
  */
-export const setScriptSource: Cdp.Command<"Debugger.setScriptSource", SetScriptSourceParams, SetScriptSourceResult> = Cdp.command<SetScriptSourceParams, SetScriptSourceResult>()("Debugger.setScriptSource")
+export const setScriptSource: Cdp.Command<"Debugger.setScriptSource", SetScriptSourceParams, SetScriptSourceResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetScriptSourceParams, SetScriptSourceResult>())("Debugger.setScriptSource")
 
 /** Parameters for `Debugger.setSkipAllPauses`. */
 export interface SetSkipAllPausesParams {
@@ -773,7 +776,7 @@ export interface SetSkipAllPausesParams {
 }
 
 /** Makes page not interrupt on any pauses (breakpoint, exception, dom exception etc). */
-export const setSkipAllPauses: Cdp.Command<"Debugger.setSkipAllPauses", SetSkipAllPausesParams, void> = Cdp.command<SetSkipAllPausesParams, void>()("Debugger.setSkipAllPauses")
+export const setSkipAllPauses: Cdp.Command<"Debugger.setSkipAllPauses", SetSkipAllPausesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetSkipAllPausesParams, void>())("Debugger.setSkipAllPauses")
 
 /** Parameters for `Debugger.setVariableValue`. */
 export interface SetVariableValueParams {
@@ -794,7 +797,7 @@ export interface SetVariableValueParams {
  * Changes value of variable in a callframe. Object-based scopes are not supported and must be
  * mutated manually.
  */
-export const setVariableValue: Cdp.Command<"Debugger.setVariableValue", SetVariableValueParams, void> = Cdp.command<SetVariableValueParams, void>()("Debugger.setVariableValue")
+export const setVariableValue: Cdp.Command<"Debugger.setVariableValue", SetVariableValueParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetVariableValueParams, void>())("Debugger.setVariableValue")
 
 /** Parameters for `Debugger.stepInto`. */
 export interface StepIntoParams {
@@ -814,10 +817,10 @@ export interface StepIntoParams {
 }
 
 /** Steps into the function call. */
-export const stepInto: Cdp.Command<"Debugger.stepInto", StepIntoParams, void> = Cdp.command<StepIntoParams, void>()("Debugger.stepInto")
+export const stepInto: Cdp.Command<"Debugger.stepInto", StepIntoParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StepIntoParams, void>())("Debugger.stepInto")
 
 /** Steps out of the function call. */
-export const stepOut: Cdp.Command<"Debugger.stepOut", void, void> = Cdp.command("Debugger.stepOut")
+export const stepOut: Cdp.Command<"Debugger.stepOut", void, void> = /*#__PURE__*/ Cdp.command("Debugger.stepOut")
 
 /** Parameters for `Debugger.stepOver`. */
 export interface StepOverParams {
@@ -838,7 +841,7 @@ export interface StepOverParams {
 }
 
 /** Steps over the statement. */
-export const stepOver: Cdp.Command<"Debugger.stepOver", StepOverParams, void> = Cdp.command<StepOverParams, void>()("Debugger.stepOver")
+export const stepOver: Cdp.Command<"Debugger.stepOver", StepOverParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StepOverParams, void>())("Debugger.stepOver")
 
 /** Payload for `Debugger.breakpointResolved`. */
 export interface BreakpointResolvedEvent {
@@ -854,7 +857,7 @@ export interface BreakpointResolvedEvent {
  *
  * @deprecated
  */
-export const breakpointResolved: Cdp.Event<"Debugger.breakpointResolved", BreakpointResolvedEvent> = Cdp.event<BreakpointResolvedEvent>()("Debugger.breakpointResolved")
+export const breakpointResolved: Cdp.Event<"Debugger.breakpointResolved", BreakpointResolvedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<BreakpointResolvedEvent>())("Debugger.breakpointResolved")
 
 /** Payload for `Debugger.paused`. */
 export interface PausedEvent {
@@ -885,10 +888,10 @@ export interface PausedEvent {
 }
 
 /** Fired when the virtual machine stopped on breakpoint or exception or any other stop criteria. */
-export const paused: Cdp.Event<"Debugger.paused", PausedEvent> = Cdp.event<PausedEvent>()("Debugger.paused")
+export const paused: Cdp.Event<"Debugger.paused", PausedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PausedEvent>())("Debugger.paused")
 
 /** Fired when the virtual machine resumed execution. */
-export const resumed: Cdp.Event<"Debugger.resumed", void> = Cdp.event("Debugger.resumed")
+export const resumed: Cdp.Event<"Debugger.resumed", void> = /*#__PURE__*/ Cdp.event("Debugger.resumed")
 
 /** Payload for `Debugger.scriptFailedToParse`. */
 export interface ScriptFailedToParseEvent {
@@ -947,7 +950,7 @@ export interface ScriptFailedToParseEvent {
 }
 
 /** Fired when virtual machine fails to parse the script. */
-export const scriptFailedToParse: Cdp.Event<"Debugger.scriptFailedToParse", ScriptFailedToParseEvent> = Cdp.event<ScriptFailedToParseEvent>()("Debugger.scriptFailedToParse")
+export const scriptFailedToParse: Cdp.Event<"Debugger.scriptFailedToParse", ScriptFailedToParseEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ScriptFailedToParseEvent>())("Debugger.scriptFailedToParse")
 
 /** Payload for `Debugger.scriptParsed`. */
 export interface ScriptParsedEvent {
@@ -1029,4 +1032,4 @@ export interface ScriptParsedEvent {
  * Fired when virtual machine parses script. This event is also fired for all known and uncollected
  * scripts upon enabling debugger.
  */
-export const scriptParsed: Cdp.Event<"Debugger.scriptParsed", ScriptParsedEvent> = Cdp.event<ScriptParsedEvent>()("Debugger.scriptParsed")
+export const scriptParsed: Cdp.Event<"Debugger.scriptParsed", ScriptParsedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ScriptParsedEvent>())("Debugger.scriptParsed")

@@ -7,7 +7,7 @@
  * in-memory test transports.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Context from "effect/Context"
 import * as Duration from "effect/Duration"
@@ -31,7 +31,7 @@ import * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.BrowserTypeId
 
@@ -51,7 +51,7 @@ export const TypeId = InternalServices.BrowserTypeId
  *
  * @stability experimental
  * @category references
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const DefaultTimeout: Context.Reference<Duration.Duration | undefined> = InternalErrors.DefaultTimeout
 
@@ -69,7 +69,7 @@ export const DefaultTimeout: Context.Reference<Duration.Duration | undefined> = 
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withDefaultTimeout: {
   (duration: Duration.Input): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
@@ -85,7 +85,7 @@ export const withDefaultTimeout: {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface BrowserVersion {
   readonly product: string
@@ -107,7 +107,7 @@ export interface BrowserVersion {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Browser extends Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -118,7 +118,7 @@ export interface Browser extends Inspectable.Inspectable {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const Browser: Context.Service<Browser, Browser> = InternalServices.Browser
 
@@ -127,7 +127,7 @@ export const Browser: Context.Service<Browser, Browser> = InternalServices.Brows
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBrowser = (u: unknown): u is Browser => Predicate.hasProperty(u, TypeId)
 
@@ -137,7 +137,7 @@ export const isBrowser = (u: unknown): u is Browser => Predicate.hasProperty(u, 
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withBrowser: {
   (browser: Browser): <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Browser>>
@@ -153,7 +153,7 @@ export const withBrowser: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const version: Effect.Effect<BrowserVersion, BrowserError.BrowserError, Browser> = Effect.flatMap(
   Browser,
@@ -166,7 +166,7 @@ export const version: Effect.Effect<BrowserVersion, BrowserError.BrowserError, B
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const contexts: Effect.Effect<
   ReadonlyArray<BrowserContext.ContextInfo>,
@@ -185,7 +185,7 @@ export const contexts: Effect.Effect<
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withDefaultContext: {
   (
@@ -219,7 +219,7 @@ export const withDefaultContext: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withContextSetup: {
   <RSetup>(
@@ -274,7 +274,7 @@ export const withContextSetup: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withPageSetup: {
   <RSetup>(
@@ -324,7 +324,7 @@ export const withPageSetup: {
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const SessionsTypeId = "~ibsen/Browser/Sessions" as const
 
@@ -341,7 +341,7 @@ const SessionsProto: object = {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Sessions<K extends string = string> extends Inspectable.Inspectable {
   readonly [SessionsTypeId]: typeof SessionsTypeId
@@ -388,7 +388,7 @@ export interface Sessions<K extends string = string> extends Inspectable.Inspect
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isSessions = (u: unknown): u is Sessions<any> => Predicate.hasProperty(u, SessionsTypeId)
 
@@ -405,7 +405,7 @@ export const isSessions = (u: unknown): u is Sessions<any> => Predicate.hasPrope
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeSessions: {
   <K extends string = string>(

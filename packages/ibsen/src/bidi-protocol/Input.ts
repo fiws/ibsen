@@ -143,13 +143,13 @@ export interface FileDialogInfo {
 }
 
 /** Command `input.performActions`. */
-export const performActions: Bidi.Command<"input.performActions", PerformActionsParameters, void> = Bidi.command<PerformActionsParameters, void>()("input.performActions")
+export const performActions: Bidi.Command<"input.performActions", PerformActionsParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<PerformActionsParameters, void>())("input.performActions")
 
 /** Command `input.releaseActions`. */
-export const releaseActions: Bidi.Command<"input.releaseActions", ReleaseActionsParameters, void> = Bidi.command<ReleaseActionsParameters, void>()("input.releaseActions")
+export const releaseActions: Bidi.Command<"input.releaseActions", ReleaseActionsParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<ReleaseActionsParameters, void>())("input.releaseActions")
 
 /** Command `input.setFiles`. */
-export const setFiles: Bidi.Command<"input.setFiles", SetFilesParameters, void> = Bidi.command<SetFilesParameters, void>()("input.setFiles")
+export const setFiles: Bidi.Command<"input.setFiles", SetFilesParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetFilesParameters, void>())("input.setFiles")
 
 /** Event `input.fileDialogOpened`. */
-export const fileDialogOpened: Bidi.Event<"input.fileDialogOpened", FileDialogInfo> = Bidi.event<FileDialogInfo>()("input.fileDialogOpened")
+export const fileDialogOpened: Bidi.Event<"input.fileDialogOpened", FileDialogInfo> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.event<FileDialogInfo>())("input.fileDialogOpened")

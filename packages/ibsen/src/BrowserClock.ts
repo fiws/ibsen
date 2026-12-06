@@ -12,7 +12,7 @@
  * unpatched native timers so paused clocks never deadlock automation.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as DateTime from "effect/DateTime"
 import type * as Duration from "effect/Duration"
@@ -44,7 +44,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type ClockMode = "paused" | "running" | "fixed"
 
@@ -55,7 +55,7 @@ export type ClockMode = "paused" | "running" | "fixed"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type TimeInput = DateTime.DateTime.Input
 
@@ -68,7 +68,7 @@ export type TimeInput = DateTime.DateTime.Input
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ClockOptions {
   /** Initial wall-clock timestamp. Defaults to the current host time when installed. */
@@ -85,7 +85,7 @@ export interface ClockOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ClockState {
   readonly mode: ClockMode
@@ -131,7 +131,7 @@ export interface ClockState {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const install = (
   options?: ClockOptions | undefined
@@ -160,7 +160,7 @@ export const install = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = (
   options?: ClockOptions | undefined
@@ -189,7 +189,7 @@ export const layer = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withClock: {
   (
@@ -234,7 +234,7 @@ export const withClock: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const adjust = (
   duration: Duration.Input
@@ -263,7 +263,7 @@ export const adjust = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fastForward = (
   duration: Duration.Input
@@ -289,7 +289,7 @@ export const fastForward = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setTime = (
   time: TimeInput
@@ -309,7 +309,7 @@ export const setTime = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).pause),
@@ -325,7 +325,7 @@ export const pause: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = 
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const pauseAt = (
   time: TimeInput
@@ -344,7 +344,7 @@ export const pauseAt = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = InternalStepRecorder.withRecord(
   Effect.flatMap(InternalServices.Page, (page) => InternalClock.getPageClock(page).resume),
@@ -372,7 +372,7 @@ export const resume: Effect.Effect<void, BrowserError.BrowserError, Page.Page> =
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setSystemTime = (
   time: TimeInput
@@ -397,7 +397,7 @@ export const setSystemTime = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const setFixedTime = (
   time: TimeInput
@@ -415,7 +415,7 @@ export const setFixedTime = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const currentTimeMillis: Effect.Effect<number, BrowserError.BrowserError, Page.Page> = Effect.flatMap(
   InternalServices.Page,
@@ -432,7 +432,7 @@ export const currentTimeMillis: Effect.Effect<number, BrowserError.BrowserError,
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const state: Effect.Effect<ClockState, BrowserError.BrowserError, Page.Page> = Effect.flatMap(
   InternalServices.Page,
@@ -447,7 +447,7 @@ export const state: Effect.Effect<ClockState, BrowserError.BrowserError, Page.Pa
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isInstalled: Effect.Effect<boolean, never, Page.Page> = Effect.map(
   InternalServices.Page,

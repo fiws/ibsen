@@ -4,7 +4,10 @@
  * The Tethering domain defines methods and events for browser port binding.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Parameters for `Tethering.bind`. */
@@ -14,7 +17,7 @@ export interface BindParams {
 }
 
 /** Request browser port binding. */
-export const bind: Cdp.Command<"Tethering.bind", BindParams, void> = Cdp.command<BindParams, void>()("Tethering.bind")
+export const bind: Cdp.Command<"Tethering.bind", BindParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<BindParams, void>())("Tethering.bind")
 
 /** Parameters for `Tethering.unbind`. */
 export interface UnbindParams {
@@ -23,7 +26,7 @@ export interface UnbindParams {
 }
 
 /** Request browser port unbinding. */
-export const unbind: Cdp.Command<"Tethering.unbind", UnbindParams, void> = Cdp.command<UnbindParams, void>()("Tethering.unbind")
+export const unbind: Cdp.Command<"Tethering.unbind", UnbindParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<UnbindParams, void>())("Tethering.unbind")
 
 /** Payload for `Tethering.accepted`. */
 export interface AcceptedEvent {
@@ -34,4 +37,4 @@ export interface AcceptedEvent {
 }
 
 /** Informs that port was successfully bound and got a specified connection id. */
-export const accepted: Cdp.Event<"Tethering.accepted", AcceptedEvent> = Cdp.event<AcceptedEvent>()("Tethering.accepted")
+export const accepted: Cdp.Event<"Tethering.accepted", AcceptedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AcceptedEvent>())("Tethering.accepted")

@@ -8,7 +8,10 @@
  * and never sends the same node twice. It is client's responsibility to collect information about
  * the nodes that were sent to the client. Note that `iframe` owner elements will return
  * corresponding document elements as their child nodes.
+ *
+ * @module
  */
+
 import type * as Page from "./Page.ts"
 import type * as Network from "./Network.ts"
 import * as Cdp from "../cdp/Cdp.ts"
@@ -226,7 +229,7 @@ export interface CollectClassNamesFromSubtreeResult {
  *
  * Experimental CDP API.
  */
-export const collectClassNamesFromSubtree: Cdp.Command<"DOM.collectClassNamesFromSubtree", CollectClassNamesFromSubtreeParams, CollectClassNamesFromSubtreeResult> = Cdp.command<CollectClassNamesFromSubtreeParams, CollectClassNamesFromSubtreeResult>()("DOM.collectClassNamesFromSubtree")
+export const collectClassNamesFromSubtree: Cdp.Command<"DOM.collectClassNamesFromSubtree", CollectClassNamesFromSubtreeParams, CollectClassNamesFromSubtreeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CollectClassNamesFromSubtreeParams, CollectClassNamesFromSubtreeResult>())("DOM.collectClassNamesFromSubtree")
 
 /** Parameters for `DOM.copyTo`. */
 export interface CopyToParams {
@@ -253,7 +256,7 @@ export interface CopyToResult {
  *
  * Experimental CDP API.
  */
-export const copyTo: Cdp.Command<"DOM.copyTo", CopyToParams, CopyToResult> = Cdp.command<CopyToParams, CopyToResult>()("DOM.copyTo")
+export const copyTo: Cdp.Command<"DOM.copyTo", CopyToParams, CopyToResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CopyToParams, CopyToResult>())("DOM.copyTo")
 
 /** Parameters for `DOM.describeNode`. */
 export interface DescribeNodeParams {
@@ -285,7 +288,7 @@ export interface DescribeNodeResult {
  * Describes node given its id, does not require domain to be enabled. Does not start tracking any
  * objects, can be used for automation.
  */
-export const describeNode: Cdp.Command<"DOM.describeNode", DescribeNodeParams, DescribeNodeResult> = Cdp.command<DescribeNodeParams, DescribeNodeResult>()("DOM.describeNode")
+export const describeNode: Cdp.Command<"DOM.describeNode", DescribeNodeParams, DescribeNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DescribeNodeParams, DescribeNodeResult>())("DOM.describeNode")
 
 /** Parameters for `DOM.scrollIntoViewIfNeeded`. */
 export interface ScrollIntoViewIfNeededParams {
@@ -307,10 +310,10 @@ export interface ScrollIntoViewIfNeededParams {
  * Note: exactly one between nodeId, backendNodeId and objectId should be passed
  * to identify the node.
  */
-export const scrollIntoViewIfNeeded: Cdp.Command<"DOM.scrollIntoViewIfNeeded", ScrollIntoViewIfNeededParams, void> = Cdp.command<ScrollIntoViewIfNeededParams, void>()("DOM.scrollIntoViewIfNeeded")
+export const scrollIntoViewIfNeeded: Cdp.Command<"DOM.scrollIntoViewIfNeeded", ScrollIntoViewIfNeededParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ScrollIntoViewIfNeededParams, void>())("DOM.scrollIntoViewIfNeeded")
 
 /** Disables DOM agent for the given page. */
-export const disable: Cdp.Command<"DOM.disable", void, void> = Cdp.command("DOM.disable")
+export const disable: Cdp.Command<"DOM.disable", void, void> = /*#__PURE__*/ Cdp.command("DOM.disable")
 
 /** Parameters for `DOM.discardSearchResults`. */
 export interface DiscardSearchResultsParams {
@@ -324,7 +327,7 @@ export interface DiscardSearchResultsParams {
  *
  * Experimental CDP API.
  */
-export const discardSearchResults: Cdp.Command<"DOM.discardSearchResults", DiscardSearchResultsParams, void> = Cdp.command<DiscardSearchResultsParams, void>()("DOM.discardSearchResults")
+export const discardSearchResults: Cdp.Command<"DOM.discardSearchResults", DiscardSearchResultsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DiscardSearchResultsParams, void>())("DOM.discardSearchResults")
 
 /** Parameters for `DOM.enable`. */
 export interface EnableParams {
@@ -337,7 +340,7 @@ export interface EnableParams {
 }
 
 /** Enables DOM agent for the given page. */
-export const enable: Cdp.Command<"DOM.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("DOM.enable")
+export const enable: Cdp.Command<"DOM.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("DOM.enable")
 
 /** Parameters for `DOM.focus`. */
 export interface FocusParams {
@@ -350,7 +353,7 @@ export interface FocusParams {
 }
 
 /** Focuses the given element. */
-export const focus: Cdp.Command<"DOM.focus", FocusParams, void> = Cdp.command<FocusParams, void>()("DOM.focus")
+export const focus: Cdp.Command<"DOM.focus", FocusParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<FocusParams, void>())("DOM.focus")
 
 /** Parameters for `DOM.getAttributes`. */
 export interface GetAttributesParams {
@@ -365,7 +368,7 @@ export interface GetAttributesResult {
 }
 
 /** Returns attributes for the specified node. */
-export const getAttributes: Cdp.Command<"DOM.getAttributes", GetAttributesParams, GetAttributesResult> = Cdp.command<GetAttributesParams, GetAttributesResult>()("DOM.getAttributes")
+export const getAttributes: Cdp.Command<"DOM.getAttributes", GetAttributesParams, GetAttributesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetAttributesParams, GetAttributesResult>())("DOM.getAttributes")
 
 /** Parameters for `DOM.getBoxModel`. */
 export interface GetBoxModelParams {
@@ -384,7 +387,7 @@ export interface GetBoxModelResult {
 }
 
 /** Returns boxes for the given node. */
-export const getBoxModel: Cdp.Command<"DOM.getBoxModel", GetBoxModelParams, GetBoxModelResult> = Cdp.command<GetBoxModelParams, GetBoxModelResult>()("DOM.getBoxModel")
+export const getBoxModel: Cdp.Command<"DOM.getBoxModel", GetBoxModelParams, GetBoxModelResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetBoxModelParams, GetBoxModelResult>())("DOM.getBoxModel")
 
 /** Parameters for `DOM.getContentQuads`. */
 export interface GetContentQuadsParams {
@@ -408,7 +411,7 @@ export interface GetContentQuadsResult {
  *
  * Experimental CDP API.
  */
-export const getContentQuads: Cdp.Command<"DOM.getContentQuads", GetContentQuadsParams, GetContentQuadsResult> = Cdp.command<GetContentQuadsParams, GetContentQuadsResult>()("DOM.getContentQuads")
+export const getContentQuads: Cdp.Command<"DOM.getContentQuads", GetContentQuadsParams, GetContentQuadsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetContentQuadsParams, GetContentQuadsResult>())("DOM.getContentQuads")
 
 /** Parameters for `DOM.getDocument`. */
 export interface GetDocumentParams {
@@ -434,7 +437,7 @@ export interface GetDocumentResult {
  * Returns the root DOM node (and optionally the subtree) to the caller.
  * Implicitly enables the DOM domain events for the current target.
  */
-export const getDocument: Cdp.Command<"DOM.getDocument", GetDocumentParams, GetDocumentResult> = Cdp.command<GetDocumentParams, GetDocumentResult>()("DOM.getDocument")
+export const getDocument: Cdp.Command<"DOM.getDocument", GetDocumentParams, GetDocumentResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetDocumentParams, GetDocumentResult>())("DOM.getDocument")
 
 /** Parameters for `DOM.getFlattenedDocument`. */
 export interface GetFlattenedDocumentParams {
@@ -463,7 +466,7 @@ export interface GetFlattenedDocumentResult {
  *
  * @deprecated
  */
-export const getFlattenedDocument: Cdp.Command<"DOM.getFlattenedDocument", GetFlattenedDocumentParams, GetFlattenedDocumentResult> = Cdp.command<GetFlattenedDocumentParams, GetFlattenedDocumentResult>()("DOM.getFlattenedDocument")
+export const getFlattenedDocument: Cdp.Command<"DOM.getFlattenedDocument", GetFlattenedDocumentParams, GetFlattenedDocumentResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetFlattenedDocumentParams, GetFlattenedDocumentResult>())("DOM.getFlattenedDocument")
 
 /** Parameters for `DOM.getNodesForSubtreeByStyle`. */
 export interface GetNodesForSubtreeByStyleParams {
@@ -489,7 +492,7 @@ export interface GetNodesForSubtreeByStyleResult {
  *
  * Experimental CDP API.
  */
-export const getNodesForSubtreeByStyle: Cdp.Command<"DOM.getNodesForSubtreeByStyle", GetNodesForSubtreeByStyleParams, GetNodesForSubtreeByStyleResult> = Cdp.command<GetNodesForSubtreeByStyleParams, GetNodesForSubtreeByStyleResult>()("DOM.getNodesForSubtreeByStyle")
+export const getNodesForSubtreeByStyle: Cdp.Command<"DOM.getNodesForSubtreeByStyle", GetNodesForSubtreeByStyleParams, GetNodesForSubtreeByStyleResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetNodesForSubtreeByStyleParams, GetNodesForSubtreeByStyleResult>())("DOM.getNodesForSubtreeByStyle")
 
 /** Parameters for `DOM.getNodeForLocation`. */
 export interface GetNodeForLocationParams {
@@ -517,7 +520,7 @@ export interface GetNodeForLocationResult {
  * Returns node id at given location. Depending on whether DOM domain is enabled, nodeId is
  * either returned or not.
  */
-export const getNodeForLocation: Cdp.Command<"DOM.getNodeForLocation", GetNodeForLocationParams, GetNodeForLocationResult> = Cdp.command<GetNodeForLocationParams, GetNodeForLocationResult>()("DOM.getNodeForLocation")
+export const getNodeForLocation: Cdp.Command<"DOM.getNodeForLocation", GetNodeForLocationParams, GetNodeForLocationResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetNodeForLocationParams, GetNodeForLocationResult>())("DOM.getNodeForLocation")
 
 /** Parameters for `DOM.getOuterHTML`. */
 export interface GetOuterHTMLParams {
@@ -542,7 +545,7 @@ export interface GetOuterHTMLResult {
 }
 
 /** Returns node's HTML markup. */
-export const getOuterHTML: Cdp.Command<"DOM.getOuterHTML", GetOuterHTMLParams, GetOuterHTMLResult> = Cdp.command<GetOuterHTMLParams, GetOuterHTMLResult>()("DOM.getOuterHTML")
+export const getOuterHTML: Cdp.Command<"DOM.getOuterHTML", GetOuterHTMLParams, GetOuterHTMLResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetOuterHTMLParams, GetOuterHTMLResult>())("DOM.getOuterHTML")
 
 /** Parameters for `DOM.getRelayoutBoundary`. */
 export interface GetRelayoutBoundaryParams {
@@ -561,7 +564,7 @@ export interface GetRelayoutBoundaryResult {
  *
  * Experimental CDP API.
  */
-export const getRelayoutBoundary: Cdp.Command<"DOM.getRelayoutBoundary", GetRelayoutBoundaryParams, GetRelayoutBoundaryResult> = Cdp.command<GetRelayoutBoundaryParams, GetRelayoutBoundaryResult>()("DOM.getRelayoutBoundary")
+export const getRelayoutBoundary: Cdp.Command<"DOM.getRelayoutBoundary", GetRelayoutBoundaryParams, GetRelayoutBoundaryResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetRelayoutBoundaryParams, GetRelayoutBoundaryResult>())("DOM.getRelayoutBoundary")
 
 /** Parameters for `DOM.getSearchResults`. */
 export interface GetSearchResultsParams {
@@ -585,35 +588,35 @@ export interface GetSearchResultsResult {
  *
  * Experimental CDP API.
  */
-export const getSearchResults: Cdp.Command<"DOM.getSearchResults", GetSearchResultsParams, GetSearchResultsResult> = Cdp.command<GetSearchResultsParams, GetSearchResultsResult>()("DOM.getSearchResults")
+export const getSearchResults: Cdp.Command<"DOM.getSearchResults", GetSearchResultsParams, GetSearchResultsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetSearchResultsParams, GetSearchResultsResult>())("DOM.getSearchResults")
 
 /**
  * Hides any highlight.
  *
  * Redirects to `Overlay`.
  */
-export const hideHighlight: Cdp.Command<"DOM.hideHighlight", void, void> = Cdp.command("DOM.hideHighlight")
+export const hideHighlight: Cdp.Command<"DOM.hideHighlight", void, void> = /*#__PURE__*/ Cdp.command("DOM.hideHighlight")
 
 /**
  * Highlights DOM node.
  *
  * Redirects to `Overlay`.
  */
-export const highlightNode: Cdp.Command<"DOM.highlightNode", void, void> = Cdp.command("DOM.highlightNode")
+export const highlightNode: Cdp.Command<"DOM.highlightNode", void, void> = /*#__PURE__*/ Cdp.command("DOM.highlightNode")
 
 /**
  * Highlights given rectangle.
  *
  * Redirects to `Overlay`.
  */
-export const highlightRect: Cdp.Command<"DOM.highlightRect", void, void> = Cdp.command("DOM.highlightRect")
+export const highlightRect: Cdp.Command<"DOM.highlightRect", void, void> = /*#__PURE__*/ Cdp.command("DOM.highlightRect")
 
 /**
  * Marks last undoable state.
  *
  * Experimental CDP API.
  */
-export const markUndoableState: Cdp.Command<"DOM.markUndoableState", void, void> = Cdp.command("DOM.markUndoableState")
+export const markUndoableState: Cdp.Command<"DOM.markUndoableState", void, void> = /*#__PURE__*/ Cdp.command("DOM.markUndoableState")
 
 /** Parameters for `DOM.moveTo`. */
 export interface MoveToParams {
@@ -635,7 +638,7 @@ export interface MoveToResult {
 }
 
 /** Moves node into the new container, places it before the given anchor. */
-export const moveTo: Cdp.Command<"DOM.moveTo", MoveToParams, MoveToResult> = Cdp.command<MoveToParams, MoveToResult>()("DOM.moveTo")
+export const moveTo: Cdp.Command<"DOM.moveTo", MoveToParams, MoveToResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<MoveToParams, MoveToResult>())("DOM.moveTo")
 
 /** Parameters for `DOM.performSearch`. */
 export interface PerformSearchParams {
@@ -659,7 +662,7 @@ export interface PerformSearchResult {
  *
  * Experimental CDP API.
  */
-export const performSearch: Cdp.Command<"DOM.performSearch", PerformSearchParams, PerformSearchResult> = Cdp.command<PerformSearchParams, PerformSearchResult>()("DOM.performSearch")
+export const performSearch: Cdp.Command<"DOM.performSearch", PerformSearchParams, PerformSearchResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<PerformSearchParams, PerformSearchResult>())("DOM.performSearch")
 
 /** Parameters for `DOM.pushNodeByPathToFrontend`. */
 export interface PushNodeByPathToFrontendParams {
@@ -678,7 +681,7 @@ export interface PushNodeByPathToFrontendResult {
  *
  * Experimental CDP API.
  */
-export const pushNodeByPathToFrontend: Cdp.Command<"DOM.pushNodeByPathToFrontend", PushNodeByPathToFrontendParams, PushNodeByPathToFrontendResult> = Cdp.command<PushNodeByPathToFrontendParams, PushNodeByPathToFrontendResult>()("DOM.pushNodeByPathToFrontend")
+export const pushNodeByPathToFrontend: Cdp.Command<"DOM.pushNodeByPathToFrontend", PushNodeByPathToFrontendParams, PushNodeByPathToFrontendResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<PushNodeByPathToFrontendParams, PushNodeByPathToFrontendResult>())("DOM.pushNodeByPathToFrontend")
 
 /** Parameters for `DOM.pushNodesByBackendIdsToFrontend`. */
 export interface PushNodesByBackendIdsToFrontendParams {
@@ -700,7 +703,7 @@ export interface PushNodesByBackendIdsToFrontendResult {
  *
  * Experimental CDP API.
  */
-export const pushNodesByBackendIdsToFrontend: Cdp.Command<"DOM.pushNodesByBackendIdsToFrontend", PushNodesByBackendIdsToFrontendParams, PushNodesByBackendIdsToFrontendResult> = Cdp.command<PushNodesByBackendIdsToFrontendParams, PushNodesByBackendIdsToFrontendResult>()("DOM.pushNodesByBackendIdsToFrontend")
+export const pushNodesByBackendIdsToFrontend: Cdp.Command<"DOM.pushNodesByBackendIdsToFrontend", PushNodesByBackendIdsToFrontendParams, PushNodesByBackendIdsToFrontendResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<PushNodesByBackendIdsToFrontendParams, PushNodesByBackendIdsToFrontendResult>())("DOM.pushNodesByBackendIdsToFrontend")
 
 /** Parameters for `DOM.querySelector`. */
 export interface QuerySelectorParams {
@@ -717,7 +720,7 @@ export interface QuerySelectorResult {
 }
 
 /** Executes `querySelector` on a given node. */
-export const querySelector: Cdp.Command<"DOM.querySelector", QuerySelectorParams, QuerySelectorResult> = Cdp.command<QuerySelectorParams, QuerySelectorResult>()("DOM.querySelector")
+export const querySelector: Cdp.Command<"DOM.querySelector", QuerySelectorParams, QuerySelectorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<QuerySelectorParams, QuerySelectorResult>())("DOM.querySelector")
 
 /** Parameters for `DOM.querySelectorAll`. */
 export interface QuerySelectorAllParams {
@@ -734,7 +737,7 @@ export interface QuerySelectorAllResult {
 }
 
 /** Executes `querySelectorAll` on a given node. */
-export const querySelectorAll: Cdp.Command<"DOM.querySelectorAll", QuerySelectorAllParams, QuerySelectorAllResult> = Cdp.command<QuerySelectorAllParams, QuerySelectorAllResult>()("DOM.querySelectorAll")
+export const querySelectorAll: Cdp.Command<"DOM.querySelectorAll", QuerySelectorAllParams, QuerySelectorAllResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<QuerySelectorAllParams, QuerySelectorAllResult>())("DOM.querySelectorAll")
 
 /** Result for `DOM.getTopLayerElements`. */
 export interface GetTopLayerElementsResult {
@@ -749,7 +752,7 @@ export interface GetTopLayerElementsResult {
  *
  * Experimental CDP API.
  */
-export const getTopLayerElements: Cdp.Command<"DOM.getTopLayerElements", void, GetTopLayerElementsResult> = Cdp.command<void, GetTopLayerElementsResult>()("DOM.getTopLayerElements")
+export const getTopLayerElements: Cdp.Command<"DOM.getTopLayerElements", void, GetTopLayerElementsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetTopLayerElementsResult>())("DOM.getTopLayerElements")
 
 /** Parameters for `DOM.getElementByRelation`. */
 export interface GetElementByRelationParams {
@@ -770,14 +773,14 @@ export interface GetElementByRelationResult {
  *
  * Experimental CDP API.
  */
-export const getElementByRelation: Cdp.Command<"DOM.getElementByRelation", GetElementByRelationParams, GetElementByRelationResult> = Cdp.command<GetElementByRelationParams, GetElementByRelationResult>()("DOM.getElementByRelation")
+export const getElementByRelation: Cdp.Command<"DOM.getElementByRelation", GetElementByRelationParams, GetElementByRelationResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetElementByRelationParams, GetElementByRelationResult>())("DOM.getElementByRelation")
 
 /**
  * Re-does the last undone action.
  *
  * Experimental CDP API.
  */
-export const redo: Cdp.Command<"DOM.redo", void, void> = Cdp.command("DOM.redo")
+export const redo: Cdp.Command<"DOM.redo", void, void> = /*#__PURE__*/ Cdp.command("DOM.redo")
 
 /** Parameters for `DOM.removeAttribute`. */
 export interface RemoveAttributeParams {
@@ -788,7 +791,7 @@ export interface RemoveAttributeParams {
 }
 
 /** Removes attribute with given name from an element with given id. */
-export const removeAttribute: Cdp.Command<"DOM.removeAttribute", RemoveAttributeParams, void> = Cdp.command<RemoveAttributeParams, void>()("DOM.removeAttribute")
+export const removeAttribute: Cdp.Command<"DOM.removeAttribute", RemoveAttributeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveAttributeParams, void>())("DOM.removeAttribute")
 
 /** Parameters for `DOM.removeNode`. */
 export interface RemoveNodeParams {
@@ -797,7 +800,7 @@ export interface RemoveNodeParams {
 }
 
 /** Removes node with given id. */
-export const removeNode: Cdp.Command<"DOM.removeNode", RemoveNodeParams, void> = Cdp.command<RemoveNodeParams, void>()("DOM.removeNode")
+export const removeNode: Cdp.Command<"DOM.removeNode", RemoveNodeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveNodeParams, void>())("DOM.removeNode")
 
 /** Parameters for `DOM.requestChildNodes`. */
 export interface RequestChildNodesParams {
@@ -820,7 +823,7 @@ export interface RequestChildNodesParams {
  * `setChildNodes` events where not only immediate children are retrieved, but all children down to
  * the specified depth.
  */
-export const requestChildNodes: Cdp.Command<"DOM.requestChildNodes", RequestChildNodesParams, void> = Cdp.command<RequestChildNodesParams, void>()("DOM.requestChildNodes")
+export const requestChildNodes: Cdp.Command<"DOM.requestChildNodes", RequestChildNodesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RequestChildNodesParams, void>())("DOM.requestChildNodes")
 
 /** Parameters for `DOM.requestNode`. */
 export interface RequestNodeParams {
@@ -839,7 +842,7 @@ export interface RequestNodeResult {
  * nodes that form the path from the node to the root are also sent to the client as a series of
  * `setChildNodes` notifications.
  */
-export const requestNode: Cdp.Command<"DOM.requestNode", RequestNodeParams, RequestNodeResult> = Cdp.command<RequestNodeParams, RequestNodeResult>()("DOM.requestNode")
+export const requestNode: Cdp.Command<"DOM.requestNode", RequestNodeParams, RequestNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RequestNodeParams, RequestNodeResult>())("DOM.requestNode")
 
 /** Parameters for `DOM.resolveNode`. */
 export interface ResolveNodeParams {
@@ -860,7 +863,7 @@ export interface ResolveNodeResult {
 }
 
 /** Resolves the JavaScript node object for a given NodeId or BackendNodeId. */
-export const resolveNode: Cdp.Command<"DOM.resolveNode", ResolveNodeParams, ResolveNodeResult> = Cdp.command<ResolveNodeParams, ResolveNodeResult>()("DOM.resolveNode")
+export const resolveNode: Cdp.Command<"DOM.resolveNode", ResolveNodeParams, ResolveNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ResolveNodeParams, ResolveNodeResult>())("DOM.resolveNode")
 
 /** Parameters for `DOM.setAttributeValue`. */
 export interface SetAttributeValueParams {
@@ -873,7 +876,7 @@ export interface SetAttributeValueParams {
 }
 
 /** Sets attribute for an element with given id. */
-export const setAttributeValue: Cdp.Command<"DOM.setAttributeValue", SetAttributeValueParams, void> = Cdp.command<SetAttributeValueParams, void>()("DOM.setAttributeValue")
+export const setAttributeValue: Cdp.Command<"DOM.setAttributeValue", SetAttributeValueParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAttributeValueParams, void>())("DOM.setAttributeValue")
 
 /** Parameters for `DOM.setAttributesAsText`. */
 export interface SetAttributesAsTextParams {
@@ -892,7 +895,7 @@ export interface SetAttributesAsTextParams {
  * Sets attributes on element with given id. This method is useful when user edits some existing
  * attribute value and types in several attribute name/value pairs.
  */
-export const setAttributesAsText: Cdp.Command<"DOM.setAttributesAsText", SetAttributesAsTextParams, void> = Cdp.command<SetAttributesAsTextParams, void>()("DOM.setAttributesAsText")
+export const setAttributesAsText: Cdp.Command<"DOM.setAttributesAsText", SetAttributesAsTextParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAttributesAsTextParams, void>())("DOM.setAttributesAsText")
 
 /** Parameters for `DOM.setFileInputFiles`. */
 export interface SetFileInputFilesParams {
@@ -907,7 +910,7 @@ export interface SetFileInputFilesParams {
 }
 
 /** Sets files for the given file input element. */
-export const setFileInputFiles: Cdp.Command<"DOM.setFileInputFiles", SetFileInputFilesParams, void> = Cdp.command<SetFileInputFilesParams, void>()("DOM.setFileInputFiles")
+export const setFileInputFiles: Cdp.Command<"DOM.setFileInputFiles", SetFileInputFilesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetFileInputFilesParams, void>())("DOM.setFileInputFiles")
 
 /** Parameters for `DOM.setNodeStackTracesEnabled`. */
 export interface SetNodeStackTracesEnabledParams {
@@ -920,7 +923,7 @@ export interface SetNodeStackTracesEnabledParams {
  *
  * Experimental CDP API.
  */
-export const setNodeStackTracesEnabled: Cdp.Command<"DOM.setNodeStackTracesEnabled", SetNodeStackTracesEnabledParams, void> = Cdp.command<SetNodeStackTracesEnabledParams, void>()("DOM.setNodeStackTracesEnabled")
+export const setNodeStackTracesEnabled: Cdp.Command<"DOM.setNodeStackTracesEnabled", SetNodeStackTracesEnabledParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetNodeStackTracesEnabledParams, void>())("DOM.setNodeStackTracesEnabled")
 
 /** Parameters for `DOM.getNodeStackTraces`. */
 export interface GetNodeStackTracesParams {
@@ -939,7 +942,7 @@ export interface GetNodeStackTracesResult {
  *
  * Experimental CDP API.
  */
-export const getNodeStackTraces: Cdp.Command<"DOM.getNodeStackTraces", GetNodeStackTracesParams, GetNodeStackTracesResult> = Cdp.command<GetNodeStackTracesParams, GetNodeStackTracesResult>()("DOM.getNodeStackTraces")
+export const getNodeStackTraces: Cdp.Command<"DOM.getNodeStackTraces", GetNodeStackTracesParams, GetNodeStackTracesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetNodeStackTracesParams, GetNodeStackTracesResult>())("DOM.getNodeStackTraces")
 
 /** Parameters for `DOM.getFileInfo`. */
 export interface GetFileInfoParams {
@@ -958,7 +961,7 @@ export interface GetFileInfoResult {
  *
  * Experimental CDP API.
  */
-export const getFileInfo: Cdp.Command<"DOM.getFileInfo", GetFileInfoParams, GetFileInfoResult> = Cdp.command<GetFileInfoParams, GetFileInfoResult>()("DOM.getFileInfo")
+export const getFileInfo: Cdp.Command<"DOM.getFileInfo", GetFileInfoParams, GetFileInfoResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetFileInfoParams, GetFileInfoResult>())("DOM.getFileInfo")
 
 /** Result for `DOM.getDetachedDomNodes`. */
 export interface GetDetachedDomNodesResult {
@@ -971,7 +974,7 @@ export interface GetDetachedDomNodesResult {
  *
  * Experimental CDP API.
  */
-export const getDetachedDomNodes: Cdp.Command<"DOM.getDetachedDomNodes", void, GetDetachedDomNodesResult> = Cdp.command<void, GetDetachedDomNodesResult>()("DOM.getDetachedDomNodes")
+export const getDetachedDomNodes: Cdp.Command<"DOM.getDetachedDomNodes", void, GetDetachedDomNodesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetDetachedDomNodesResult>())("DOM.getDetachedDomNodes")
 
 /** Parameters for `DOM.setInspectedNode`. */
 export interface SetInspectedNodeParams {
@@ -985,7 +988,7 @@ export interface SetInspectedNodeParams {
  *
  * Experimental CDP API.
  */
-export const setInspectedNode: Cdp.Command<"DOM.setInspectedNode", SetInspectedNodeParams, void> = Cdp.command<SetInspectedNodeParams, void>()("DOM.setInspectedNode")
+export const setInspectedNode: Cdp.Command<"DOM.setInspectedNode", SetInspectedNodeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetInspectedNodeParams, void>())("DOM.setInspectedNode")
 
 /** Parameters for `DOM.setNodeName`. */
 export interface SetNodeNameParams {
@@ -1002,7 +1005,7 @@ export interface SetNodeNameResult {
 }
 
 /** Sets node name for a node with given id. */
-export const setNodeName: Cdp.Command<"DOM.setNodeName", SetNodeNameParams, SetNodeNameResult> = Cdp.command<SetNodeNameParams, SetNodeNameResult>()("DOM.setNodeName")
+export const setNodeName: Cdp.Command<"DOM.setNodeName", SetNodeNameParams, SetNodeNameResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetNodeNameParams, SetNodeNameResult>())("DOM.setNodeName")
 
 /** Parameters for `DOM.setNodeValue`. */
 export interface SetNodeValueParams {
@@ -1013,7 +1016,7 @@ export interface SetNodeValueParams {
 }
 
 /** Sets node value for a node with given id. */
-export const setNodeValue: Cdp.Command<"DOM.setNodeValue", SetNodeValueParams, void> = Cdp.command<SetNodeValueParams, void>()("DOM.setNodeValue")
+export const setNodeValue: Cdp.Command<"DOM.setNodeValue", SetNodeValueParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetNodeValueParams, void>())("DOM.setNodeValue")
 
 /** Parameters for `DOM.setOuterHTML`. */
 export interface SetOuterHTMLParams {
@@ -1024,14 +1027,14 @@ export interface SetOuterHTMLParams {
 }
 
 /** Sets node HTML markup, returns new node id. */
-export const setOuterHTML: Cdp.Command<"DOM.setOuterHTML", SetOuterHTMLParams, void> = Cdp.command<SetOuterHTMLParams, void>()("DOM.setOuterHTML")
+export const setOuterHTML: Cdp.Command<"DOM.setOuterHTML", SetOuterHTMLParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetOuterHTMLParams, void>())("DOM.setOuterHTML")
 
 /**
  * Undoes the last performed action.
  *
  * Experimental CDP API.
  */
-export const undo: Cdp.Command<"DOM.undo", void, void> = Cdp.command("DOM.undo")
+export const undo: Cdp.Command<"DOM.undo", void, void> = /*#__PURE__*/ Cdp.command("DOM.undo")
 
 /** Parameters for `DOM.getFrameOwner`. */
 export interface GetFrameOwnerParams {
@@ -1051,7 +1054,7 @@ export interface GetFrameOwnerResult {
  *
  * Experimental CDP API.
  */
-export const getFrameOwner: Cdp.Command<"DOM.getFrameOwner", GetFrameOwnerParams, GetFrameOwnerResult> = Cdp.command<GetFrameOwnerParams, GetFrameOwnerResult>()("DOM.getFrameOwner")
+export const getFrameOwner: Cdp.Command<"DOM.getFrameOwner", GetFrameOwnerParams, GetFrameOwnerResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetFrameOwnerParams, GetFrameOwnerResult>())("DOM.getFrameOwner")
 
 /** Parameters for `DOM.getContainerForNode`. */
 export interface GetContainerForNodeParams {
@@ -1078,7 +1081,7 @@ export interface GetContainerForNodeResult {
  *
  * Experimental CDP API.
  */
-export const getContainerForNode: Cdp.Command<"DOM.getContainerForNode", GetContainerForNodeParams, GetContainerForNodeResult> = Cdp.command<GetContainerForNodeParams, GetContainerForNodeResult>()("DOM.getContainerForNode")
+export const getContainerForNode: Cdp.Command<"DOM.getContainerForNode", GetContainerForNodeParams, GetContainerForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetContainerForNodeParams, GetContainerForNodeResult>())("DOM.getContainerForNode")
 
 /** Parameters for `DOM.getQueryingDescendantsForContainer`. */
 export interface GetQueryingDescendantsForContainerParams {
@@ -1098,7 +1101,7 @@ export interface GetQueryingDescendantsForContainerResult {
  *
  * Experimental CDP API.
  */
-export const getQueryingDescendantsForContainer: Cdp.Command<"DOM.getQueryingDescendantsForContainer", GetQueryingDescendantsForContainerParams, GetQueryingDescendantsForContainerResult> = Cdp.command<GetQueryingDescendantsForContainerParams, GetQueryingDescendantsForContainerResult>()("DOM.getQueryingDescendantsForContainer")
+export const getQueryingDescendantsForContainer: Cdp.Command<"DOM.getQueryingDescendantsForContainer", GetQueryingDescendantsForContainerParams, GetQueryingDescendantsForContainerResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetQueryingDescendantsForContainerParams, GetQueryingDescendantsForContainerResult>())("DOM.getQueryingDescendantsForContainer")
 
 /** Parameters for `DOM.getAnchorElement`. */
 export interface GetAnchorElementParams {
@@ -1125,7 +1128,7 @@ export interface GetAnchorElementResult {
  *
  * Experimental CDP API.
  */
-export const getAnchorElement: Cdp.Command<"DOM.getAnchorElement", GetAnchorElementParams, GetAnchorElementResult> = Cdp.command<GetAnchorElementParams, GetAnchorElementResult>()("DOM.getAnchorElement")
+export const getAnchorElement: Cdp.Command<"DOM.getAnchorElement", GetAnchorElementParams, GetAnchorElementResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetAnchorElementParams, GetAnchorElementResult>())("DOM.getAnchorElement")
 
 /** Parameters for `DOM.forceShowPopover`. */
 export interface ForceShowPopoverParams {
@@ -1157,7 +1160,7 @@ export interface ForceShowPopoverResult {
  *
  * Experimental CDP API.
  */
-export const forceShowPopover: Cdp.Command<"DOM.forceShowPopover", ForceShowPopoverParams, ForceShowPopoverResult> = Cdp.command<ForceShowPopoverParams, ForceShowPopoverResult>()("DOM.forceShowPopover")
+export const forceShowPopover: Cdp.Command<"DOM.forceShowPopover", ForceShowPopoverParams, ForceShowPopoverResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ForceShowPopoverParams, ForceShowPopoverResult>())("DOM.forceShowPopover")
 
 /** Parameters for `DOM.getImplicitAnchorCandidates`. */
 export interface GetImplicitAnchorCandidatesParams {
@@ -1176,7 +1179,7 @@ export interface GetImplicitAnchorCandidatesResult {
  *
  * Experimental CDP API.
  */
-export const getImplicitAnchorCandidates: Cdp.Command<"DOM.getImplicitAnchorCandidates", GetImplicitAnchorCandidatesParams, GetImplicitAnchorCandidatesResult> = Cdp.command<GetImplicitAnchorCandidatesParams, GetImplicitAnchorCandidatesResult>()("DOM.getImplicitAnchorCandidates")
+export const getImplicitAnchorCandidates: Cdp.Command<"DOM.getImplicitAnchorCandidates", GetImplicitAnchorCandidatesParams, GetImplicitAnchorCandidatesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetImplicitAnchorCandidatesParams, GetImplicitAnchorCandidatesResult>())("DOM.getImplicitAnchorCandidates")
 
 /** Parameters for `DOM.forceShowInterest`. */
 export interface ForceShowInterestParams {
@@ -1192,7 +1195,7 @@ export interface ForceShowInterestParams {
  *
  * Experimental CDP API.
  */
-export const forceShowInterest: Cdp.Command<"DOM.forceShowInterest", ForceShowInterestParams, void> = Cdp.command<ForceShowInterestParams, void>()("DOM.forceShowInterest")
+export const forceShowInterest: Cdp.Command<"DOM.forceShowInterest", ForceShowInterestParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ForceShowInterestParams, void>())("DOM.forceShowInterest")
 
 /** Parameters for `DOM.setTextMarker`. */
 export interface SetTextMarkerParams {
@@ -1223,7 +1226,7 @@ export interface SetTextMarkerParams {
  *
  * Experimental CDP API.
  */
-export const setTextMarker: Cdp.Command<"DOM.setTextMarker", SetTextMarkerParams, void> = Cdp.command<SetTextMarkerParams, void>()("DOM.setTextMarker")
+export const setTextMarker: Cdp.Command<"DOM.setTextMarker", SetTextMarkerParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetTextMarkerParams, void>())("DOM.setTextMarker")
 
 /**
  * Clears the spelling and grammar error text markers overlapping the ranges
@@ -1232,7 +1235,7 @@ export const setTextMarker: Cdp.Command<"DOM.setTextMarker", SetTextMarkerParams
  *
  * Experimental CDP API.
  */
-export const clearTextMarkers: Cdp.Command<"DOM.clearTextMarkers", void, void> = Cdp.command("DOM.clearTextMarkers")
+export const clearTextMarkers: Cdp.Command<"DOM.clearTextMarkers", void, void> = /*#__PURE__*/ Cdp.command("DOM.clearTextMarkers")
 
 /** Payload for `DOM.attributeModified`. */
 export interface AttributeModifiedEvent {
@@ -1245,7 +1248,7 @@ export interface AttributeModifiedEvent {
 }
 
 /** Fired when `Element`'s attribute is modified. */
-export const attributeModified: Cdp.Event<"DOM.attributeModified", AttributeModifiedEvent> = Cdp.event<AttributeModifiedEvent>()("DOM.attributeModified")
+export const attributeModified: Cdp.Event<"DOM.attributeModified", AttributeModifiedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AttributeModifiedEvent>())("DOM.attributeModified")
 
 /** Payload for `DOM.adoptedStyleSheetsModified`. */
 export interface AdoptedStyleSheetsModifiedEvent {
@@ -1264,7 +1267,7 @@ export interface AdoptedStyleSheetsModifiedEvent {
  *
  * Experimental CDP API.
  */
-export const adoptedStyleSheetsModified: Cdp.Event<"DOM.adoptedStyleSheetsModified", AdoptedStyleSheetsModifiedEvent> = Cdp.event<AdoptedStyleSheetsModifiedEvent>()("DOM.adoptedStyleSheetsModified")
+export const adoptedStyleSheetsModified: Cdp.Event<"DOM.adoptedStyleSheetsModified", AdoptedStyleSheetsModifiedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AdoptedStyleSheetsModifiedEvent>())("DOM.adoptedStyleSheetsModified")
 
 /** Payload for `DOM.attributeRemoved`. */
 export interface AttributeRemovedEvent {
@@ -1275,7 +1278,7 @@ export interface AttributeRemovedEvent {
 }
 
 /** Fired when `Element`'s attribute is removed. */
-export const attributeRemoved: Cdp.Event<"DOM.attributeRemoved", AttributeRemovedEvent> = Cdp.event<AttributeRemovedEvent>()("DOM.attributeRemoved")
+export const attributeRemoved: Cdp.Event<"DOM.attributeRemoved", AttributeRemovedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AttributeRemovedEvent>())("DOM.attributeRemoved")
 
 /** Payload for `DOM.characterDataModified`. */
 export interface CharacterDataModifiedEvent {
@@ -1286,7 +1289,7 @@ export interface CharacterDataModifiedEvent {
 }
 
 /** Mirrors `DOMCharacterDataModified` event. */
-export const characterDataModified: Cdp.Event<"DOM.characterDataModified", CharacterDataModifiedEvent> = Cdp.event<CharacterDataModifiedEvent>()("DOM.characterDataModified")
+export const characterDataModified: Cdp.Event<"DOM.characterDataModified", CharacterDataModifiedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CharacterDataModifiedEvent>())("DOM.characterDataModified")
 
 /** Payload for `DOM.childNodeCountUpdated`. */
 export interface ChildNodeCountUpdatedEvent {
@@ -1297,7 +1300,7 @@ export interface ChildNodeCountUpdatedEvent {
 }
 
 /** Fired when `Container`'s child node count has changed. */
-export const childNodeCountUpdated: Cdp.Event<"DOM.childNodeCountUpdated", ChildNodeCountUpdatedEvent> = Cdp.event<ChildNodeCountUpdatedEvent>()("DOM.childNodeCountUpdated")
+export const childNodeCountUpdated: Cdp.Event<"DOM.childNodeCountUpdated", ChildNodeCountUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ChildNodeCountUpdatedEvent>())("DOM.childNodeCountUpdated")
 
 /** Payload for `DOM.childNodeInserted`. */
 export interface ChildNodeInsertedEvent {
@@ -1310,7 +1313,7 @@ export interface ChildNodeInsertedEvent {
 }
 
 /** Mirrors `DOMNodeInserted` event. */
-export const childNodeInserted: Cdp.Event<"DOM.childNodeInserted", ChildNodeInsertedEvent> = Cdp.event<ChildNodeInsertedEvent>()("DOM.childNodeInserted")
+export const childNodeInserted: Cdp.Event<"DOM.childNodeInserted", ChildNodeInsertedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ChildNodeInsertedEvent>())("DOM.childNodeInserted")
 
 /** Payload for `DOM.childNodeRemoved`. */
 export interface ChildNodeRemovedEvent {
@@ -1321,7 +1324,7 @@ export interface ChildNodeRemovedEvent {
 }
 
 /** Mirrors `DOMNodeRemoved` event. */
-export const childNodeRemoved: Cdp.Event<"DOM.childNodeRemoved", ChildNodeRemovedEvent> = Cdp.event<ChildNodeRemovedEvent>()("DOM.childNodeRemoved")
+export const childNodeRemoved: Cdp.Event<"DOM.childNodeRemoved", ChildNodeRemovedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ChildNodeRemovedEvent>())("DOM.childNodeRemoved")
 
 /** Payload for `DOM.distributedNodesUpdated`. */
 export interface DistributedNodesUpdatedEvent {
@@ -1336,10 +1339,10 @@ export interface DistributedNodesUpdatedEvent {
  *
  * Experimental CDP API.
  */
-export const distributedNodesUpdated: Cdp.Event<"DOM.distributedNodesUpdated", DistributedNodesUpdatedEvent> = Cdp.event<DistributedNodesUpdatedEvent>()("DOM.distributedNodesUpdated")
+export const distributedNodesUpdated: Cdp.Event<"DOM.distributedNodesUpdated", DistributedNodesUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DistributedNodesUpdatedEvent>())("DOM.distributedNodesUpdated")
 
 /** Fired when `Document` has been totally updated. Node ids are no longer valid. */
-export const documentUpdated: Cdp.Event<"DOM.documentUpdated", void> = Cdp.event("DOM.documentUpdated")
+export const documentUpdated: Cdp.Event<"DOM.documentUpdated", void> = /*#__PURE__*/ Cdp.event("DOM.documentUpdated")
 
 /** Payload for `DOM.inlineStyleInvalidated`. */
 export interface InlineStyleInvalidatedEvent {
@@ -1352,7 +1355,7 @@ export interface InlineStyleInvalidatedEvent {
  *
  * Experimental CDP API.
  */
-export const inlineStyleInvalidated: Cdp.Event<"DOM.inlineStyleInvalidated", InlineStyleInvalidatedEvent> = Cdp.event<InlineStyleInvalidatedEvent>()("DOM.inlineStyleInvalidated")
+export const inlineStyleInvalidated: Cdp.Event<"DOM.inlineStyleInvalidated", InlineStyleInvalidatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<InlineStyleInvalidatedEvent>())("DOM.inlineStyleInvalidated")
 
 /** Payload for `DOM.pseudoElementAdded`. */
 export interface PseudoElementAddedEvent {
@@ -1367,14 +1370,14 @@ export interface PseudoElementAddedEvent {
  *
  * Experimental CDP API.
  */
-export const pseudoElementAdded: Cdp.Event<"DOM.pseudoElementAdded", PseudoElementAddedEvent> = Cdp.event<PseudoElementAddedEvent>()("DOM.pseudoElementAdded")
+export const pseudoElementAdded: Cdp.Event<"DOM.pseudoElementAdded", PseudoElementAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PseudoElementAddedEvent>())("DOM.pseudoElementAdded")
 
 /**
  * Called when top layer elements are changed.
  *
  * Experimental CDP API.
  */
-export const topLayerElementsUpdated: Cdp.Event<"DOM.topLayerElementsUpdated", void> = Cdp.event("DOM.topLayerElementsUpdated")
+export const topLayerElementsUpdated: Cdp.Event<"DOM.topLayerElementsUpdated", void> = /*#__PURE__*/ Cdp.event("DOM.topLayerElementsUpdated")
 
 /** Payload for `DOM.scrollableFlagUpdated`. */
 export interface ScrollableFlagUpdatedEvent {
@@ -1389,7 +1392,7 @@ export interface ScrollableFlagUpdatedEvent {
  *
  * Experimental CDP API.
  */
-export const scrollableFlagUpdated: Cdp.Event<"DOM.scrollableFlagUpdated", ScrollableFlagUpdatedEvent> = Cdp.event<ScrollableFlagUpdatedEvent>()("DOM.scrollableFlagUpdated")
+export const scrollableFlagUpdated: Cdp.Event<"DOM.scrollableFlagUpdated", ScrollableFlagUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ScrollableFlagUpdatedEvent>())("DOM.scrollableFlagUpdated")
 
 /** Payload for `DOM.adRelatedStateUpdated`. */
 export interface AdRelatedStateUpdatedEvent {
@@ -1404,7 +1407,7 @@ export interface AdRelatedStateUpdatedEvent {
  *
  * Experimental CDP API.
  */
-export const adRelatedStateUpdated: Cdp.Event<"DOM.adRelatedStateUpdated", AdRelatedStateUpdatedEvent> = Cdp.event<AdRelatedStateUpdatedEvent>()("DOM.adRelatedStateUpdated")
+export const adRelatedStateUpdated: Cdp.Event<"DOM.adRelatedStateUpdated", AdRelatedStateUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AdRelatedStateUpdatedEvent>())("DOM.adRelatedStateUpdated")
 
 /** Payload for `DOM.affectedByStartingStylesFlagUpdated`. */
 export interface AffectedByStartingStylesFlagUpdatedEvent {
@@ -1419,7 +1422,7 @@ export interface AffectedByStartingStylesFlagUpdatedEvent {
  *
  * Experimental CDP API.
  */
-export const affectedByStartingStylesFlagUpdated: Cdp.Event<"DOM.affectedByStartingStylesFlagUpdated", AffectedByStartingStylesFlagUpdatedEvent> = Cdp.event<AffectedByStartingStylesFlagUpdatedEvent>()("DOM.affectedByStartingStylesFlagUpdated")
+export const affectedByStartingStylesFlagUpdated: Cdp.Event<"DOM.affectedByStartingStylesFlagUpdated", AffectedByStartingStylesFlagUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<AffectedByStartingStylesFlagUpdatedEvent>())("DOM.affectedByStartingStylesFlagUpdated")
 
 /** Payload for `DOM.pseudoElementRemoved`. */
 export interface PseudoElementRemovedEvent {
@@ -1434,7 +1437,7 @@ export interface PseudoElementRemovedEvent {
  *
  * Experimental CDP API.
  */
-export const pseudoElementRemoved: Cdp.Event<"DOM.pseudoElementRemoved", PseudoElementRemovedEvent> = Cdp.event<PseudoElementRemovedEvent>()("DOM.pseudoElementRemoved")
+export const pseudoElementRemoved: Cdp.Event<"DOM.pseudoElementRemoved", PseudoElementRemovedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<PseudoElementRemovedEvent>())("DOM.pseudoElementRemoved")
 
 /** Payload for `DOM.setChildNodes`. */
 export interface SetChildNodesEvent {
@@ -1448,7 +1451,7 @@ export interface SetChildNodesEvent {
  * Fired when backend wants to provide client with the missing DOM structure. This happens upon
  * most of the calls requesting node ids.
  */
-export const setChildNodes: Cdp.Event<"DOM.setChildNodes", SetChildNodesEvent> = Cdp.event<SetChildNodesEvent>()("DOM.setChildNodes")
+export const setChildNodes: Cdp.Event<"DOM.setChildNodes", SetChildNodesEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<SetChildNodesEvent>())("DOM.setChildNodes")
 
 /** Payload for `DOM.shadowRootPopped`. */
 export interface ShadowRootPoppedEvent {
@@ -1463,7 +1466,7 @@ export interface ShadowRootPoppedEvent {
  *
  * Experimental CDP API.
  */
-export const shadowRootPopped: Cdp.Event<"DOM.shadowRootPopped", ShadowRootPoppedEvent> = Cdp.event<ShadowRootPoppedEvent>()("DOM.shadowRootPopped")
+export const shadowRootPopped: Cdp.Event<"DOM.shadowRootPopped", ShadowRootPoppedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ShadowRootPoppedEvent>())("DOM.shadowRootPopped")
 
 /** Payload for `DOM.shadowRootPushed`. */
 export interface ShadowRootPushedEvent {
@@ -1478,4 +1481,4 @@ export interface ShadowRootPushedEvent {
  *
  * Experimental CDP API.
  */
-export const shadowRootPushed: Cdp.Event<"DOM.shadowRootPushed", ShadowRootPushedEvent> = Cdp.event<ShadowRootPushedEvent>()("DOM.shadowRootPushed")
+export const shadowRootPushed: Cdp.Event<"DOM.shadowRootPushed", ShadowRootPushedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ShadowRootPushedEvent>())("DOM.shadowRootPushed")

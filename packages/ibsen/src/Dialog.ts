@@ -8,7 +8,7 @@
  * automatically when their `Scope` or `Layer` closes.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Effect from "effect/Effect"
 import * as Function from "effect/Function"
@@ -26,7 +26,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const DialogActionTypeId = "~ibsen/Dialog/DialogAction" as const
 
@@ -36,7 +36,7 @@ export const DialogActionTypeId = "~ibsen/Dialog/DialogAction" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Dialog {
   readonly type: "alert" | "confirm" | "prompt" | "beforeunload"
@@ -49,7 +49,7 @@ export interface Dialog {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type DialogAction =
   | {
@@ -73,7 +73,7 @@ export type DialogAction =
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Handler<R = never> = (
   dialog: Dialog
@@ -84,7 +84,7 @@ export type Handler<R = never> = (
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isDialogAction = (u: unknown): u is DialogAction => Predicate.hasProperty(u, DialogActionTypeId)
 
@@ -96,7 +96,7 @@ export const isDialogAction = (u: unknown): u is DialogAction => Predicate.hasPr
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const accept = (promptText?: string | Redacted.Redacted<string> | undefined): DialogAction => ({
   [DialogActionTypeId]: DialogActionTypeId,
@@ -111,7 +111,7 @@ export const accept = (promptText?: string | Redacted.Redacted<string> | undefin
  *
  * @stability experimental
  * @category constants
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const dismiss: DialogAction = {
   [DialogActionTypeId]: DialogActionTypeId,
@@ -138,7 +138,7 @@ const registerDialog = <R = never>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layer = <R = never>(
   handler: Handler<R>
@@ -153,7 +153,7 @@ export const layer = <R = never>(
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerAutoAccept = (
   promptText?: string | Redacted.Redacted<string> | undefined
@@ -171,7 +171,7 @@ export const layerAutoAccept = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerAutoDismiss: Layer.Layer<never, BrowserError.BrowserError, Page.Page> = layer(() => dismiss)
 
@@ -185,7 +185,7 @@ export const layerAutoDismiss: Layer.Layer<never, BrowserError.BrowserError, Pag
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withHandler: {
   <R2 = never>(
@@ -215,7 +215,7 @@ export const withHandler: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withAutoAccept: {
   (
@@ -247,7 +247,7 @@ export const withAutoAccept: {
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withAutoDismiss = <A, E, R>(
   effect: Effect.Effect<A, E, R>

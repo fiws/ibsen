@@ -4,7 +4,10 @@
  * A domain for ad-related metrics and data.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as Page from "./Page.ts"
 import type * as Runtime from "./Runtime.ts"
 import type * as Network from "./Network.ts"
@@ -75,7 +78,7 @@ export interface GetAdMetricsResult {
 }
 
 /** Retrieves ad metrics for the current page. */
-export const getAdMetrics: Cdp.Command<"Ads.getAdMetrics", void, GetAdMetricsResult> = Cdp.command<void, GetAdMetricsResult>()("Ads.getAdMetrics")
+export const getAdMetrics: Cdp.Command<"Ads.getAdMetrics", void, GetAdMetricsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetAdMetricsResult>())("Ads.getAdMetrics")
 
 /** Result for `Ads.getAdScripts`. */
 export interface GetAdScriptsResult {
@@ -87,4 +90,4 @@ export interface GetAdScriptsResult {
  * only returns the newly tracked ad scripts since the last call to
  * getAdScripts (i.e., the delta).
  */
-export const getAdScripts: Cdp.Command<"Ads.getAdScripts", void, GetAdScriptsResult> = Cdp.command<void, GetAdScriptsResult>()("Ads.getAdScripts")
+export const getAdScripts: Cdp.Command<"Ads.getAdScripts", void, GetAdScriptsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetAdScriptsResult>())("Ads.getAdScripts")

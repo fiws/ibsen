@@ -3,7 +3,7 @@
  * {@link Page.Page} service in context.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -23,7 +23,7 @@ import * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const move = (
   x: number,
@@ -41,7 +41,7 @@ export const move = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const click = (
   x: number,
@@ -65,7 +65,7 @@ export const click = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const down = (options?: {
   readonly button?: Locator.MouseButton | undefined
@@ -82,7 +82,7 @@ export const down = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const up = (options?: {
   readonly button?: Locator.MouseButton | undefined
@@ -99,7 +99,7 @@ export const up = (options?: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const wheel = (
   deltaX: number,
@@ -119,7 +119,7 @@ export const wheel = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withButtonDown: {
   (options?: {
@@ -197,7 +197,7 @@ const resolveDragPoint = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const drag: {
   (

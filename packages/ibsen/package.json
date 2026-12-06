@@ -51,7 +51,6 @@
   ],
   "publishConfig": {
     "access": "public",
-    "provenance": true,
     "exports": {
       "./package.json": "./package.json",
       ".": "./dist/index.js",
@@ -68,9 +67,9 @@
     }
   },
   "scripts": {
+    "clean": "node -e \"import('node:fs').then((fs)=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('tsconfig.tsbuildinfo',{force:true})})\"",
     "build": "tsc -b tsconfig.json",
-    "check": "tsc -b tsconfig.json",
-    "prepublishOnly": "pnpm build"
+    "prepack": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('Use pnpm pack/publish to resolve catalog: peerDependencies');process.exit(1)}\" && pnpm -w run readme:check && pnpm clean && pnpm build"
   },
   "peerDependencies": {
     "effect": "catalog:"

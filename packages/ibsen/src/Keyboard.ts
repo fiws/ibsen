@@ -3,7 +3,7 @@
  * service in context.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -20,7 +20,7 @@ import * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const press = (
   key: string,
@@ -37,7 +37,7 @@ export const press = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const type = (
   text: string | Redacted.Redacted<string>,
@@ -62,7 +62,7 @@ export const type = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const insertText = (
   text: string | Redacted.Redacted<string>
@@ -80,7 +80,7 @@ export const insertText = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const down = (key: string): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStepRecorder.withRecord(
@@ -94,7 +94,7 @@ export const down = (key: string): Effect.Effect<void, BrowserError.BrowserError
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const up = (key: string): Effect.Effect<void, BrowserError.BrowserError, Page.Page> =>
   InternalStepRecorder.withRecord(
@@ -111,7 +111,7 @@ export const up = (key: string): Effect.Effect<void, BrowserError.BrowserError, 
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withHeld: {
   (
@@ -147,7 +147,7 @@ export const withHeld: {
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const shortcut = (
   ...keys: readonly [string, ...ReadonlyArray<string>]

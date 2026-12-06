@@ -6,7 +6,7 @@
  * `--remote-debugging-pipe` (`makePipe`, `makeChildProcess`).
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
@@ -29,7 +29,7 @@ import * as CdpError from "./CdpError.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = "~ibsen/cdp/CdpTransport" as const
 
@@ -43,7 +43,7 @@ export const TypeId = "~ibsen/cdp/CdpTransport" as const
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface CdpTransport {
   readonly [TypeId]: typeof TypeId
@@ -56,7 +56,7 @@ export interface CdpTransport {
  *
  * @stability experimental
  * @category services
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const CdpTransport: Context.Service<CdpTransport, CdpTransport> = Context.Service<CdpTransport>(
   "ibsen/cdp/CdpTransport"
@@ -67,7 +67,7 @@ export const CdpTransport: Context.Service<CdpTransport, CdpTransport> = Context
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isCdpTransport = (u: unknown): u is CdpTransport => Predicate.hasProperty(u, TypeId)
 
@@ -82,7 +82,7 @@ export const isCdpTransport = (u: unknown): u is CdpTransport => Predicate.hasPr
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const make = (options: {
   readonly send: (frame: string) => Effect.Effect<void, CdpError.CdpError>
@@ -122,7 +122,7 @@ const socketErrorToCdpError = (error: Socket.SocketError): CdpError.CdpError => 
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeSocket: (
   socket: Socket.Socket
@@ -142,7 +142,7 @@ export const makeSocket: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerSocket: Layer.Layer<CdpTransport, CdpError.CdpError, Socket.Socket> = Layer.effect(
   CdpTransport,
@@ -155,7 +155,7 @@ export const layerSocket: Layer.Layer<CdpTransport, CdpError.CdpError, Socket.So
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -174,7 +174,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
@@ -330,7 +330,7 @@ const pipeNulFrames = <E>(
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makePipe: <E>(options: {
   readonly input: Sink.Sink<void, Uint8Array, never, E>
@@ -403,7 +403,7 @@ export const makePipe: <E>(options: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerPipe = <E>(options: {
   readonly input: Sink.Sink<void, Uint8Array, never, E>
@@ -424,7 +424,7 @@ export const layerPipe = <E>(options: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeChildProcess = (
   handle: ChildProcessSpawner.ChildProcessHandle,

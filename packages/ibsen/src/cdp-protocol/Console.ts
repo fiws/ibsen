@@ -3,8 +3,10 @@
 /**
  * This domain is deprecated - use Runtime or Log instead.
  *
+ * @module
  * @deprecated
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Console message. */
@@ -24,16 +26,16 @@ export interface ConsoleMessage {
 }
 
 /** Does nothing. */
-export const clearMessages: Cdp.Command<"Console.clearMessages", void, void> = Cdp.command("Console.clearMessages")
+export const clearMessages: Cdp.Command<"Console.clearMessages", void, void> = /*#__PURE__*/ Cdp.command("Console.clearMessages")
 
 /** Disables console domain, prevents further console messages from being reported to the client. */
-export const disable: Cdp.Command<"Console.disable", void, void> = Cdp.command("Console.disable")
+export const disable: Cdp.Command<"Console.disable", void, void> = /*#__PURE__*/ Cdp.command("Console.disable")
 
 /**
  * Enables console domain, sends the messages collected so far to the client by means of the
  * `messageAdded` notification.
  */
-export const enable: Cdp.Command<"Console.enable", void, void> = Cdp.command("Console.enable")
+export const enable: Cdp.Command<"Console.enable", void, void> = /*#__PURE__*/ Cdp.command("Console.enable")
 
 /** Payload for `Console.messageAdded`. */
 export interface MessageAddedEvent {
@@ -42,4 +44,4 @@ export interface MessageAddedEvent {
 }
 
 /** Issued when new console message is added. */
-export const messageAdded: Cdp.Event<"Console.messageAdded", MessageAddedEvent> = Cdp.event<MessageAddedEvent>()("Console.messageAdded")
+export const messageAdded: Cdp.Event<"Console.messageAdded", MessageAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<MessageAddedEvent>())("Console.messageAdded")

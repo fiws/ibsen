@@ -133,10 +133,10 @@ export interface InsecureContentStatus {
 export type CertificateErrorAction = "continue" | "cancel"
 
 /** Disables tracking security state changes. */
-export const disable: Cdp.Command<"Security.disable", void, void> = Cdp.command("Security.disable")
+export const disable: Cdp.Command<"Security.disable", void, void> = /*#__PURE__*/ Cdp.command("Security.disable")
 
 /** Enables tracking security state changes. */
-export const enable: Cdp.Command<"Security.enable", void, void> = Cdp.command("Security.enable")
+export const enable: Cdp.Command<"Security.enable", void, void> = /*#__PURE__*/ Cdp.command("Security.enable")
 
 /** Parameters for `Security.setIgnoreCertificateErrors`. */
 export interface SetIgnoreCertificateErrorsParams {
@@ -145,7 +145,7 @@ export interface SetIgnoreCertificateErrorsParams {
 }
 
 /** Enable/disable whether all certificate errors should be ignored. */
-export const setIgnoreCertificateErrors: Cdp.Command<"Security.setIgnoreCertificateErrors", SetIgnoreCertificateErrorsParams, void> = Cdp.command<SetIgnoreCertificateErrorsParams, void>()("Security.setIgnoreCertificateErrors")
+export const setIgnoreCertificateErrors: Cdp.Command<"Security.setIgnoreCertificateErrors", SetIgnoreCertificateErrorsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetIgnoreCertificateErrorsParams, void>())("Security.setIgnoreCertificateErrors")
 
 /** Parameters for `Security.handleCertificateError`. */
 export interface HandleCertificateErrorParams {
@@ -160,7 +160,7 @@ export interface HandleCertificateErrorParams {
  *
  * @deprecated
  */
-export const handleCertificateError: Cdp.Command<"Security.handleCertificateError", HandleCertificateErrorParams, void> = Cdp.command<HandleCertificateErrorParams, void>()("Security.handleCertificateError")
+export const handleCertificateError: Cdp.Command<"Security.handleCertificateError", HandleCertificateErrorParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<HandleCertificateErrorParams, void>())("Security.handleCertificateError")
 
 /** Parameters for `Security.setOverrideCertificateErrors`. */
 export interface SetOverrideCertificateErrorsParams {
@@ -174,7 +174,7 @@ export interface SetOverrideCertificateErrorsParams {
  *
  * @deprecated
  */
-export const setOverrideCertificateErrors: Cdp.Command<"Security.setOverrideCertificateErrors", SetOverrideCertificateErrorsParams, void> = Cdp.command<SetOverrideCertificateErrorsParams, void>()("Security.setOverrideCertificateErrors")
+export const setOverrideCertificateErrors: Cdp.Command<"Security.setOverrideCertificateErrors", SetOverrideCertificateErrorsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetOverrideCertificateErrorsParams, void>())("Security.setOverrideCertificateErrors")
 
 /** Payload for `Security.certificateError`. */
 export interface CertificateErrorEvent {
@@ -194,7 +194,7 @@ export interface CertificateErrorEvent {
  *
  * @deprecated
  */
-export const certificateError: Cdp.Event<"Security.certificateError", CertificateErrorEvent> = Cdp.event<CertificateErrorEvent>()("Security.certificateError")
+export const certificateError: Cdp.Event<"Security.certificateError", CertificateErrorEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CertificateErrorEvent>())("Security.certificateError")
 
 /** Payload for `Security.visibleSecurityStateChanged`. */
 export interface VisibleSecurityStateChangedEvent {
@@ -207,7 +207,7 @@ export interface VisibleSecurityStateChangedEvent {
  *
  * Experimental CDP API.
  */
-export const visibleSecurityStateChanged: Cdp.Event<"Security.visibleSecurityStateChanged", VisibleSecurityStateChangedEvent> = Cdp.event<VisibleSecurityStateChangedEvent>()("Security.visibleSecurityStateChanged")
+export const visibleSecurityStateChanged: Cdp.Event<"Security.visibleSecurityStateChanged", VisibleSecurityStateChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<VisibleSecurityStateChangedEvent>())("Security.visibleSecurityStateChanged")
 
 /** Payload for `Security.securityStateChanged`. */
 export interface SecurityStateChangedEvent {
@@ -245,4 +245,4 @@ export interface SecurityStateChangedEvent {
  *
  * @deprecated
  */
-export const securityStateChanged: Cdp.Event<"Security.securityStateChanged", SecurityStateChangedEvent> = Cdp.event<SecurityStateChangedEvent>()("Security.securityStateChanged")
+export const securityStateChanged: Cdp.Event<"Security.securityStateChanged", SecurityStateChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<SecurityStateChangedEvent>())("Security.securityStateChanged")

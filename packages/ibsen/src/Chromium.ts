@@ -10,7 +10,7 @@
  * {@link cdp}, {@link cdpSession}, and {@link send}.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Cdp from "./cdp/Cdp.ts"
 import * as CdpClient from "./cdp/CdpClient.ts"
@@ -48,7 +48,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type Channel = "chrome" | "chrome-beta" | "chromium" | "msedge"
 
@@ -58,7 +58,7 @@ export type Channel = "chrome" | "chrome-beta" | "chromium" | "msedge"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface LaunchOptions {
   /** Path to the browser executable. Auto-discovered via `channel`, `PATH`, and standard OS locations when omitted. */
@@ -199,7 +199,7 @@ const DEFAULT_CHANNELS: ReadonlyArray<Channel> = ["chrome", "chromium", "msedge"
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const resolveExecutable = (options?: {
   readonly executablePath?: string | undefined
@@ -230,7 +230,7 @@ export const resolveExecutable = (options?: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const fromCdp = (options?: {
   readonly defaultTimeout?: Duration.Input | undefined
@@ -257,7 +257,7 @@ export const fromCdp = (options?: {
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerFromCdp = (options?: {
   readonly defaultTimeout?: Duration.Input | undefined
@@ -272,7 +272,7 @@ export const layerFromCdp = (options?: {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ConnectOptions {
   readonly cdpTimeout?: Duration.Input | undefined
@@ -294,7 +294,7 @@ export interface ConnectOptions {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -327,7 +327,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
@@ -345,7 +345,7 @@ export const layerWebSocket = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const connect = (
   endpoint: string | Effect.Effect<string>,
@@ -422,7 +422,7 @@ export const connect = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerConnect = (
   endpoint: string | Effect.Effect<string>,
@@ -511,7 +511,7 @@ const launchChromiumProcess = Effect.fnUntraced(function*(options?: LaunchOption
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const launchCdp: (
   options?: LaunchOptions | undefined
@@ -527,7 +527,7 @@ export const launchCdp: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerLaunchCdp = (
   options?: LaunchOptions | undefined
@@ -543,7 +543,7 @@ export const layerLaunchCdp = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const launch: (
   options?: LaunchOptions | undefined
@@ -604,7 +604,7 @@ export const launch: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerLaunch = (
   options?: LaunchOptions | undefined
@@ -635,7 +635,7 @@ export const layerLaunch = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerPool = (
   options?: (LaunchOptions & BrowserPool.PoolOptions) | undefined
@@ -659,7 +659,7 @@ export const layerPool = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const cdp: Effect.Effect<CdpClient.CdpClient, BrowserError.BrowserError, Browser.Browser> = Effect.flatMap(
   Browser.Browser,
@@ -693,7 +693,7 @@ export const cdp: Effect.Effect<CdpClient.CdpClient, BrowserError.BrowserError, 
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const cdpSession: Effect.Effect<CdpClient.CdpSession, BrowserError.BrowserError, Frame.Frame> = Effect.flatMap(
   Frame.Frame,
@@ -729,7 +729,7 @@ export const cdpSession: Effect.Effect<CdpClient.CdpSession, BrowserError.Browse
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const send = <Method extends string, Params, Result>(
   command: Cdp.Command<Method, Params, Result>,

@@ -10,7 +10,7 @@
  * or `Chromium.layerConnect`.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as BrowsingContext from "./bidi-protocol/BrowsingContext.ts"
 import type * as Session from "./bidi-protocol/Session.ts"
@@ -42,7 +42,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface LaunchOptions {
   /** Path to the `tinybrowser` executable. Auto-discovered via environment variables, `PATH`, local `node_modules`, and standard install locations when omitted. */
@@ -76,7 +76,7 @@ export interface LaunchOptions {
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface ConnectOptions {
   readonly bidiTimeout?: Duration.Input | undefined
@@ -167,7 +167,7 @@ const buildLaunchArgs = (options?: LaunchOptions | undefined): Array<string> => 
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const resolveExecutable = (options?: {
   readonly executablePath?: string | undefined
@@ -255,7 +255,7 @@ export const resolveExecutable = (options?: {
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const makeWebSocket = (
   url: string | Effect.Effect<string>,
@@ -272,7 +272,7 @@ export const makeWebSocket = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerWebSocket = (
   url: string | Effect.Effect<string>,
@@ -297,7 +297,7 @@ export const layerWebSocket = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const connect = (
   endpoint: string | Effect.Effect<string>,
@@ -315,7 +315,7 @@ export const connect = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerConnect = (
   endpoint: string | Effect.Effect<string>,
@@ -346,7 +346,7 @@ export const layerConnect = (
  *
  * @stability experimental
  * @category constructors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const launch: (
   options?: LaunchOptions | undefined
@@ -363,7 +363,7 @@ export const launch: (
   const downloadsPath = explicitDownloadsPath
     ? options.downloadsPath!
     : yield* InternalLauncher.makeTempDirScoped(fs, {
-      prefix: "effect-tinybrowser-downloads-",
+      prefix: "ibsen-tinybrowser-downloads-",
       executablePath,
       description: "Failed to create temporary TinyBrowser downloads directory"
     })
@@ -375,7 +375,7 @@ export const launch: (
     : rawEnvDataHome !== undefined && envDataHome !== undefined && envDataHome.length > 0
     ? rawEnvDataHome
     : yield* InternalLauncher.makeTempDirScoped(fs, {
-      prefix: "effect-tinybrowser-",
+      prefix: "ibsen-tinybrowser-",
       executablePath,
       description: "Failed to create temporary TinyBrowser data directory"
     })
@@ -440,7 +440,7 @@ export const launch: (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerLaunch = (
   options?: LaunchOptions | undefined
@@ -464,7 +464,7 @@ export const layerLaunch = (
  *
  * @stability experimental
  * @category layers
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const layerPool = (
   options?: (LaunchOptions & BrowserPool.PoolOptions) | undefined
@@ -488,7 +488,7 @@ export const layerPool = (
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bidi: Effect.Effect<
   BidiClient.BidiClient,
@@ -510,7 +510,7 @@ export const bidi: Effect.Effect<
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bidiContext: Effect.Effect<
   BrowsingContext.BrowsingContext,
@@ -545,7 +545,7 @@ export const bidiContext: Effect.Effect<
  *
  * @stability experimental
  * @category accessors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const send: <Method extends string, Params, Result>(
   command: Bidi.Command<Method, Params, Result>,

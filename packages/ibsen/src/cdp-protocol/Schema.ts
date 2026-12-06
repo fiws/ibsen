@@ -3,8 +3,10 @@
 /**
  * This domain is deprecated.
  *
+ * @module
  * @deprecated
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Description of the protocol domain. */
@@ -22,4 +24,4 @@ export interface GetDomainsResult {
 }
 
 /** Returns supported domains. */
-export const getDomains: Cdp.Command<"Schema.getDomains", void, GetDomainsResult> = Cdp.command<void, GetDomainsResult>()("Schema.getDomains")
+export const getDomains: Cdp.Command<"Schema.getDomains", void, GetDomainsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetDomainsResult>())("Schema.getDomains")

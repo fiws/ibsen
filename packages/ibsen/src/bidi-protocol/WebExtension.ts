@@ -34,7 +34,7 @@ export interface InstallResult {
 }
 
 /** Command `webExtension.install`. */
-export const install: Bidi.Command<"webExtension.install", InstallParameters, InstallResult> = Bidi.command<InstallParameters, InstallResult>()("webExtension.install")
+export const install: Bidi.Command<"webExtension.install", InstallParameters, InstallResult> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<InstallParameters, InstallResult>())("webExtension.install")
 
 /** Command `webExtension.uninstall`. */
-export const uninstall: Bidi.Command<"webExtension.uninstall", UninstallParameters, void> = Bidi.command<UninstallParameters, void>()("webExtension.uninstall")
+export const uninstall: Bidi.Command<"webExtension.uninstall", UninstallParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<UninstallParameters, void>())("webExtension.uninstall")

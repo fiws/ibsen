@@ -9,7 +9,10 @@
  * subsequently load the required stylesheet contents using the `getStyleSheet[Text]()` methods.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import type * as DOM from "./DOM.ts"
 import type * as Page from "./Page.ts"
 import * as Cdp from "../cdp/Cdp.ts"
@@ -804,7 +807,7 @@ export interface AddRuleResult {
  * Inserts a new rule with the given `ruleText` in a stylesheet with given `styleSheetId`, at the
  * position specified by `location`.
  */
-export const addRule: Cdp.Command<"CSS.addRule", AddRuleParams, AddRuleResult> = Cdp.command<AddRuleParams, AddRuleResult>()("CSS.addRule")
+export const addRule: Cdp.Command<"CSS.addRule", AddRuleParams, AddRuleResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddRuleParams, AddRuleResult>())("CSS.addRule")
 
 /** Parameters for `CSS.collectClassNames`. */
 export interface CollectClassNamesParams {
@@ -818,7 +821,7 @@ export interface CollectClassNamesResult {
 }
 
 /** Returns all class names from specified stylesheet. */
-export const collectClassNames: Cdp.Command<"CSS.collectClassNames", CollectClassNamesParams, CollectClassNamesResult> = Cdp.command<CollectClassNamesParams, CollectClassNamesResult>()("CSS.collectClassNames")
+export const collectClassNames: Cdp.Command<"CSS.collectClassNames", CollectClassNamesParams, CollectClassNamesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CollectClassNamesParams, CollectClassNamesResult>())("CSS.collectClassNames")
 
 /** Parameters for `CSS.createStyleSheet`. */
 export interface CreateStyleSheetParams {
@@ -840,16 +843,16 @@ export interface CreateStyleSheetResult {
 }
 
 /** Creates a new special "via-inspector" stylesheet in the frame with given `frameId`. */
-export const createStyleSheet: Cdp.Command<"CSS.createStyleSheet", CreateStyleSheetParams, CreateStyleSheetResult> = Cdp.command<CreateStyleSheetParams, CreateStyleSheetResult>()("CSS.createStyleSheet")
+export const createStyleSheet: Cdp.Command<"CSS.createStyleSheet", CreateStyleSheetParams, CreateStyleSheetResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<CreateStyleSheetParams, CreateStyleSheetResult>())("CSS.createStyleSheet")
 
 /** Disables the CSS agent for the given page. */
-export const disable: Cdp.Command<"CSS.disable", void, void> = Cdp.command("CSS.disable")
+export const disable: Cdp.Command<"CSS.disable", void, void> = /*#__PURE__*/ Cdp.command("CSS.disable")
 
 /**
  * Enables the CSS agent for the given page. Clients should not assume that the CSS agent has been
  * enabled until the result of this command is received.
  */
-export const enable: Cdp.Command<"CSS.enable", void, void> = Cdp.command("CSS.enable")
+export const enable: Cdp.Command<"CSS.enable", void, void> = /*#__PURE__*/ Cdp.command("CSS.enable")
 
 /** Parameters for `CSS.forcePseudoState`. */
 export interface ForcePseudoStateParams {
@@ -863,7 +866,7 @@ export interface ForcePseudoStateParams {
  * Ensures that the given node will have specified pseudo-classes whenever its style is computed by
  * the browser.
  */
-export const forcePseudoState: Cdp.Command<"CSS.forcePseudoState", ForcePseudoStateParams, void> = Cdp.command<ForcePseudoStateParams, void>()("CSS.forcePseudoState")
+export const forcePseudoState: Cdp.Command<"CSS.forcePseudoState", ForcePseudoStateParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ForcePseudoStateParams, void>())("CSS.forcePseudoState")
 
 /** Parameters for `CSS.forceStartingStyle`. */
 export interface ForceStartingStyleParams {
@@ -874,7 +877,7 @@ export interface ForceStartingStyleParams {
 }
 
 /** Ensures that the given node is in its starting-style state. */
-export const forceStartingStyle: Cdp.Command<"CSS.forceStartingStyle", ForceStartingStyleParams, void> = Cdp.command<ForceStartingStyleParams, void>()("CSS.forceStartingStyle")
+export const forceStartingStyle: Cdp.Command<"CSS.forceStartingStyle", ForceStartingStyleParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ForceStartingStyleParams, void>())("CSS.forceStartingStyle")
 
 /** Parameters for `CSS.forcePositionTryOption`. */
 export interface ForcePositionTryOptionParams {
@@ -888,7 +891,7 @@ export interface ForcePositionTryOptionParams {
 }
 
 /** Forces a position-try option for the given node. */
-export const forcePositionTryOption: Cdp.Command<"CSS.forcePositionTryOption", ForcePositionTryOptionParams, void> = Cdp.command<ForcePositionTryOptionParams, void>()("CSS.forcePositionTryOption")
+export const forcePositionTryOption: Cdp.Command<"CSS.forcePositionTryOption", ForcePositionTryOptionParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ForcePositionTryOptionParams, void>())("CSS.forcePositionTryOption")
 
 /** Parameters for `CSS.getBackgroundColors`. */
 export interface GetBackgroundColorsParams {
@@ -915,7 +918,7 @@ export interface GetBackgroundColorsResult {
   readonly computedFontWeight?: string | undefined
 }
 
-export const getBackgroundColors: Cdp.Command<"CSS.getBackgroundColors", GetBackgroundColorsParams, GetBackgroundColorsResult> = Cdp.command<GetBackgroundColorsParams, GetBackgroundColorsResult>()("CSS.getBackgroundColors")
+export const getBackgroundColors: Cdp.Command<"CSS.getBackgroundColors", GetBackgroundColorsParams, GetBackgroundColorsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetBackgroundColorsParams, GetBackgroundColorsResult>())("CSS.getBackgroundColors")
 
 /** Parameters for `CSS.getComputedStyleForNode`. */
 export interface GetComputedStyleForNodeParams {
@@ -936,7 +939,7 @@ export interface GetComputedStyleForNodeResult {
 }
 
 /** Returns the computed style for a DOM node identified by `nodeId`. */
-export const getComputedStyleForNode: Cdp.Command<"CSS.getComputedStyleForNode", GetComputedStyleForNodeParams, GetComputedStyleForNodeResult> = Cdp.command<GetComputedStyleForNodeParams, GetComputedStyleForNodeResult>()("CSS.getComputedStyleForNode")
+export const getComputedStyleForNode: Cdp.Command<"CSS.getComputedStyleForNode", GetComputedStyleForNodeParams, GetComputedStyleForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetComputedStyleForNodeParams, GetComputedStyleForNodeResult>())("CSS.getComputedStyleForNode")
 
 /** Parameters for `CSS.resolveValues`. */
 export interface ResolveValuesParams {
@@ -975,7 +978,7 @@ export interface ResolveValuesResult {
  *
  * Experimental CDP API.
  */
-export const resolveValues: Cdp.Command<"CSS.resolveValues", ResolveValuesParams, ResolveValuesResult> = Cdp.command<ResolveValuesParams, ResolveValuesResult>()("CSS.resolveValues")
+export const resolveValues: Cdp.Command<"CSS.resolveValues", ResolveValuesParams, ResolveValuesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ResolveValuesParams, ResolveValuesResult>())("CSS.resolveValues")
 
 /** Parameters for `CSS.getLonghandProperties`. */
 export interface GetLonghandPropertiesParams {
@@ -989,7 +992,7 @@ export interface GetLonghandPropertiesResult {
 }
 
 /** Experimental CDP API. */
-export const getLonghandProperties: Cdp.Command<"CSS.getLonghandProperties", GetLonghandPropertiesParams, GetLonghandPropertiesResult> = Cdp.command<GetLonghandPropertiesParams, GetLonghandPropertiesResult>()("CSS.getLonghandProperties")
+export const getLonghandProperties: Cdp.Command<"CSS.getLonghandProperties", GetLonghandPropertiesParams, GetLonghandPropertiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetLonghandPropertiesParams, GetLonghandPropertiesResult>())("CSS.getLonghandProperties")
 
 /** Parameters for `CSS.getInlineStylesForNode`. */
 export interface GetInlineStylesForNodeParams {
@@ -1008,7 +1011,7 @@ export interface GetInlineStylesForNodeResult {
  * Returns the styles defined inline (explicitly in the "style" attribute and implicitly, using DOM
  * attributes) for a DOM node identified by `nodeId`.
  */
-export const getInlineStylesForNode: Cdp.Command<"CSS.getInlineStylesForNode", GetInlineStylesForNodeParams, GetInlineStylesForNodeResult> = Cdp.command<GetInlineStylesForNodeParams, GetInlineStylesForNodeResult>()("CSS.getInlineStylesForNode")
+export const getInlineStylesForNode: Cdp.Command<"CSS.getInlineStylesForNode", GetInlineStylesForNodeParams, GetInlineStylesForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetInlineStylesForNodeParams, GetInlineStylesForNodeResult>())("CSS.getInlineStylesForNode")
 
 /** Parameters for `CSS.getAnimatedStylesForNode`. */
 export interface GetAnimatedStylesForNodeParams {
@@ -1034,7 +1037,7 @@ export interface GetAnimatedStylesForNodeResult {
  *
  * Experimental CDP API.
  */
-export const getAnimatedStylesForNode: Cdp.Command<"CSS.getAnimatedStylesForNode", GetAnimatedStylesForNodeParams, GetAnimatedStylesForNodeResult> = Cdp.command<GetAnimatedStylesForNodeParams, GetAnimatedStylesForNodeResult>()("CSS.getAnimatedStylesForNode")
+export const getAnimatedStylesForNode: Cdp.Command<"CSS.getAnimatedStylesForNode", GetAnimatedStylesForNodeParams, GetAnimatedStylesForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetAnimatedStylesForNodeParams, GetAnimatedStylesForNodeResult>())("CSS.getAnimatedStylesForNode")
 
 /** Parameters for `CSS.getMatchedStylesForNode`. */
 export interface GetMatchedStylesForNodeParams {
@@ -1085,7 +1088,7 @@ export interface GetMatchedStylesForNodeResult {
 }
 
 /** Returns requested styles for a DOM node identified by `nodeId`. */
-export const getMatchedStylesForNode: Cdp.Command<"CSS.getMatchedStylesForNode", GetMatchedStylesForNodeParams, GetMatchedStylesForNodeResult> = Cdp.command<GetMatchedStylesForNodeParams, GetMatchedStylesForNodeResult>()("CSS.getMatchedStylesForNode")
+export const getMatchedStylesForNode: Cdp.Command<"CSS.getMatchedStylesForNode", GetMatchedStylesForNodeParams, GetMatchedStylesForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetMatchedStylesForNodeParams, GetMatchedStylesForNodeResult>())("CSS.getMatchedStylesForNode")
 
 /** Result for `CSS.getEnvironmentVariables`. */
 export interface GetEnvironmentVariablesResult {
@@ -1097,7 +1100,7 @@ export interface GetEnvironmentVariablesResult {
  *
  * Experimental CDP API.
  */
-export const getEnvironmentVariables: Cdp.Command<"CSS.getEnvironmentVariables", void, GetEnvironmentVariablesResult> = Cdp.command<void, GetEnvironmentVariablesResult>()("CSS.getEnvironmentVariables")
+export const getEnvironmentVariables: Cdp.Command<"CSS.getEnvironmentVariables", void, GetEnvironmentVariablesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetEnvironmentVariablesResult>())("CSS.getEnvironmentVariables")
 
 /** Result for `CSS.getMediaQueries`. */
 export interface GetMediaQueriesResult {
@@ -1105,7 +1108,7 @@ export interface GetMediaQueriesResult {
 }
 
 /** Returns all media queries parsed by the rendering engine. */
-export const getMediaQueries: Cdp.Command<"CSS.getMediaQueries", void, GetMediaQueriesResult> = Cdp.command<void, GetMediaQueriesResult>()("CSS.getMediaQueries")
+export const getMediaQueries: Cdp.Command<"CSS.getMediaQueries", void, GetMediaQueriesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetMediaQueriesResult>())("CSS.getMediaQueries")
 
 /** Parameters for `CSS.getPlatformFontsForNode`. */
 export interface GetPlatformFontsForNodeParams {
@@ -1122,7 +1125,7 @@ export interface GetPlatformFontsForNodeResult {
  * Requests information about platform fonts which we used to render child TextNodes in the given
  * node.
  */
-export const getPlatformFontsForNode: Cdp.Command<"CSS.getPlatformFontsForNode", GetPlatformFontsForNodeParams, GetPlatformFontsForNodeResult> = Cdp.command<GetPlatformFontsForNodeParams, GetPlatformFontsForNodeResult>()("CSS.getPlatformFontsForNode")
+export const getPlatformFontsForNode: Cdp.Command<"CSS.getPlatformFontsForNode", GetPlatformFontsForNodeParams, GetPlatformFontsForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetPlatformFontsForNodeParams, GetPlatformFontsForNodeResult>())("CSS.getPlatformFontsForNode")
 
 /** Parameters for `CSS.getStyleSheetText`. */
 export interface GetStyleSheetTextParams {
@@ -1136,7 +1139,7 @@ export interface GetStyleSheetTextResult {
 }
 
 /** Returns the current textual content for a stylesheet. */
-export const getStyleSheetText: Cdp.Command<"CSS.getStyleSheetText", GetStyleSheetTextParams, GetStyleSheetTextResult> = Cdp.command<GetStyleSheetTextParams, GetStyleSheetTextResult>()("CSS.getStyleSheetText")
+export const getStyleSheetText: Cdp.Command<"CSS.getStyleSheetText", GetStyleSheetTextParams, GetStyleSheetTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetStyleSheetTextParams, GetStyleSheetTextResult>())("CSS.getStyleSheetText")
 
 /** Parameters for `CSS.getLayersForNode`. */
 export interface GetLayersForNodeParams {
@@ -1156,7 +1159,7 @@ export interface GetLayersForNodeResult {
  *
  * Experimental CDP API.
  */
-export const getLayersForNode: Cdp.Command<"CSS.getLayersForNode", GetLayersForNodeParams, GetLayersForNodeResult> = Cdp.command<GetLayersForNodeParams, GetLayersForNodeResult>()("CSS.getLayersForNode")
+export const getLayersForNode: Cdp.Command<"CSS.getLayersForNode", GetLayersForNodeParams, GetLayersForNodeResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetLayersForNodeParams, GetLayersForNodeResult>())("CSS.getLayersForNode")
 
 /** Parameters for `CSS.getLocationForSelector`. */
 export interface GetLocationForSelectorParams {
@@ -1175,7 +1178,7 @@ export interface GetLocationForSelectorResult {
  *
  * Experimental CDP API.
  */
-export const getLocationForSelector: Cdp.Command<"CSS.getLocationForSelector", GetLocationForSelectorParams, GetLocationForSelectorResult> = Cdp.command<GetLocationForSelectorParams, GetLocationForSelectorResult>()("CSS.getLocationForSelector")
+export const getLocationForSelector: Cdp.Command<"CSS.getLocationForSelector", GetLocationForSelectorParams, GetLocationForSelectorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetLocationForSelectorParams, GetLocationForSelectorResult>())("CSS.getLocationForSelector")
 
 /** Parameters for `CSS.trackComputedStyleUpdatesForNode`. */
 export interface TrackComputedStyleUpdatesForNodeParams {
@@ -1192,7 +1195,7 @@ export interface TrackComputedStyleUpdatesForNodeParams {
  *
  * Experimental CDP API.
  */
-export const trackComputedStyleUpdatesForNode: Cdp.Command<"CSS.trackComputedStyleUpdatesForNode", TrackComputedStyleUpdatesForNodeParams, void> = Cdp.command<TrackComputedStyleUpdatesForNodeParams, void>()("CSS.trackComputedStyleUpdatesForNode")
+export const trackComputedStyleUpdatesForNode: Cdp.Command<"CSS.trackComputedStyleUpdatesForNode", TrackComputedStyleUpdatesForNodeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<TrackComputedStyleUpdatesForNodeParams, void>())("CSS.trackComputedStyleUpdatesForNode")
 
 /** Parameters for `CSS.trackComputedStyleUpdates`. */
 export interface TrackComputedStyleUpdatesParams {
@@ -1209,7 +1212,7 @@ export interface TrackComputedStyleUpdatesParams {
  *
  * Experimental CDP API.
  */
-export const trackComputedStyleUpdates: Cdp.Command<"CSS.trackComputedStyleUpdates", TrackComputedStyleUpdatesParams, void> = Cdp.command<TrackComputedStyleUpdatesParams, void>()("CSS.trackComputedStyleUpdates")
+export const trackComputedStyleUpdates: Cdp.Command<"CSS.trackComputedStyleUpdates", TrackComputedStyleUpdatesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<TrackComputedStyleUpdatesParams, void>())("CSS.trackComputedStyleUpdates")
 
 /** Result for `CSS.takeComputedStyleUpdates`. */
 export interface TakeComputedStyleUpdatesResult {
@@ -1222,7 +1225,7 @@ export interface TakeComputedStyleUpdatesResult {
  *
  * Experimental CDP API.
  */
-export const takeComputedStyleUpdates: Cdp.Command<"CSS.takeComputedStyleUpdates", void, TakeComputedStyleUpdatesResult> = Cdp.command<void, TakeComputedStyleUpdatesResult>()("CSS.takeComputedStyleUpdates")
+export const takeComputedStyleUpdates: Cdp.Command<"CSS.takeComputedStyleUpdates", void, TakeComputedStyleUpdatesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, TakeComputedStyleUpdatesResult>())("CSS.takeComputedStyleUpdates")
 
 /** Parameters for `CSS.setEffectivePropertyValueForNode`. */
 export interface SetEffectivePropertyValueForNodeParams {
@@ -1236,7 +1239,7 @@ export interface SetEffectivePropertyValueForNodeParams {
  * Find a rule with the given active property for the given node and set the new value for this
  * property
  */
-export const setEffectivePropertyValueForNode: Cdp.Command<"CSS.setEffectivePropertyValueForNode", SetEffectivePropertyValueForNodeParams, void> = Cdp.command<SetEffectivePropertyValueForNodeParams, void>()("CSS.setEffectivePropertyValueForNode")
+export const setEffectivePropertyValueForNode: Cdp.Command<"CSS.setEffectivePropertyValueForNode", SetEffectivePropertyValueForNodeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetEffectivePropertyValueForNodeParams, void>())("CSS.setEffectivePropertyValueForNode")
 
 /** Parameters for `CSS.setPropertyRulePropertyName`. */
 export interface SetPropertyRulePropertyNameParams {
@@ -1252,7 +1255,7 @@ export interface SetPropertyRulePropertyNameResult {
 }
 
 /** Modifies the property rule property name. */
-export const setPropertyRulePropertyName: Cdp.Command<"CSS.setPropertyRulePropertyName", SetPropertyRulePropertyNameParams, SetPropertyRulePropertyNameResult> = Cdp.command<SetPropertyRulePropertyNameParams, SetPropertyRulePropertyNameResult>()("CSS.setPropertyRulePropertyName")
+export const setPropertyRulePropertyName: Cdp.Command<"CSS.setPropertyRulePropertyName", SetPropertyRulePropertyNameParams, SetPropertyRulePropertyNameResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetPropertyRulePropertyNameParams, SetPropertyRulePropertyNameResult>())("CSS.setPropertyRulePropertyName")
 
 /** Parameters for `CSS.setKeyframeKey`. */
 export interface SetKeyframeKeyParams {
@@ -1268,7 +1271,7 @@ export interface SetKeyframeKeyResult {
 }
 
 /** Modifies the keyframe rule key text. */
-export const setKeyframeKey: Cdp.Command<"CSS.setKeyframeKey", SetKeyframeKeyParams, SetKeyframeKeyResult> = Cdp.command<SetKeyframeKeyParams, SetKeyframeKeyResult>()("CSS.setKeyframeKey")
+export const setKeyframeKey: Cdp.Command<"CSS.setKeyframeKey", SetKeyframeKeyParams, SetKeyframeKeyResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetKeyframeKeyParams, SetKeyframeKeyResult>())("CSS.setKeyframeKey")
 
 /** Parameters for `CSS.setMediaText`. */
 export interface SetMediaTextParams {
@@ -1284,7 +1287,7 @@ export interface SetMediaTextResult {
 }
 
 /** Modifies the rule selector. */
-export const setMediaText: Cdp.Command<"CSS.setMediaText", SetMediaTextParams, SetMediaTextResult> = Cdp.command<SetMediaTextParams, SetMediaTextResult>()("CSS.setMediaText")
+export const setMediaText: Cdp.Command<"CSS.setMediaText", SetMediaTextParams, SetMediaTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetMediaTextParams, SetMediaTextResult>())("CSS.setMediaText")
 
 /** Parameters for `CSS.setContainerQueryText`. */
 export interface SetContainerQueryTextParams {
@@ -1307,7 +1310,7 @@ export interface SetContainerQueryTextResult {
  *
  * @deprecated
  */
-export const setContainerQueryText: Cdp.Command<"CSS.setContainerQueryText", SetContainerQueryTextParams, SetContainerQueryTextResult> = Cdp.command<SetContainerQueryTextParams, SetContainerQueryTextResult>()("CSS.setContainerQueryText")
+export const setContainerQueryText: Cdp.Command<"CSS.setContainerQueryText", SetContainerQueryTextParams, SetContainerQueryTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetContainerQueryTextParams, SetContainerQueryTextResult>())("CSS.setContainerQueryText")
 
 /** Parameters for `CSS.setContainerQueryConditionText`. */
 export interface SetContainerQueryConditionTextParams {
@@ -1323,7 +1326,7 @@ export interface SetContainerQueryConditionTextResult {
 }
 
 /** Experimental CDP API. */
-export const setContainerQueryConditionText: Cdp.Command<"CSS.setContainerQueryConditionText", SetContainerQueryConditionTextParams, SetContainerQueryConditionTextResult> = Cdp.command<SetContainerQueryConditionTextParams, SetContainerQueryConditionTextResult>()("CSS.setContainerQueryConditionText")
+export const setContainerQueryConditionText: Cdp.Command<"CSS.setContainerQueryConditionText", SetContainerQueryConditionTextParams, SetContainerQueryConditionTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetContainerQueryConditionTextParams, SetContainerQueryConditionTextResult>())("CSS.setContainerQueryConditionText")
 
 /** Parameters for `CSS.setSupportsText`. */
 export interface SetSupportsTextParams {
@@ -1343,7 +1346,7 @@ export interface SetSupportsTextResult {
  *
  * Experimental CDP API.
  */
-export const setSupportsText: Cdp.Command<"CSS.setSupportsText", SetSupportsTextParams, SetSupportsTextResult> = Cdp.command<SetSupportsTextParams, SetSupportsTextResult>()("CSS.setSupportsText")
+export const setSupportsText: Cdp.Command<"CSS.setSupportsText", SetSupportsTextParams, SetSupportsTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetSupportsTextParams, SetSupportsTextResult>())("CSS.setSupportsText")
 
 /** Parameters for `CSS.setNavigationText`. */
 export interface SetNavigationTextParams {
@@ -1363,7 +1366,7 @@ export interface SetNavigationTextResult {
  *
  * Experimental CDP API.
  */
-export const setNavigationText: Cdp.Command<"CSS.setNavigationText", SetNavigationTextParams, SetNavigationTextResult> = Cdp.command<SetNavigationTextParams, SetNavigationTextResult>()("CSS.setNavigationText")
+export const setNavigationText: Cdp.Command<"CSS.setNavigationText", SetNavigationTextParams, SetNavigationTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetNavigationTextParams, SetNavigationTextResult>())("CSS.setNavigationText")
 
 /** Parameters for `CSS.setScopeText`. */
 export interface SetScopeTextParams {
@@ -1383,7 +1386,7 @@ export interface SetScopeTextResult {
  *
  * Experimental CDP API.
  */
-export const setScopeText: Cdp.Command<"CSS.setScopeText", SetScopeTextParams, SetScopeTextResult> = Cdp.command<SetScopeTextParams, SetScopeTextResult>()("CSS.setScopeText")
+export const setScopeText: Cdp.Command<"CSS.setScopeText", SetScopeTextParams, SetScopeTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetScopeTextParams, SetScopeTextResult>())("CSS.setScopeText")
 
 /** Parameters for `CSS.setRuleSelector`. */
 export interface SetRuleSelectorParams {
@@ -1399,7 +1402,7 @@ export interface SetRuleSelectorResult {
 }
 
 /** Modifies the rule selector. */
-export const setRuleSelector: Cdp.Command<"CSS.setRuleSelector", SetRuleSelectorParams, SetRuleSelectorResult> = Cdp.command<SetRuleSelectorParams, SetRuleSelectorResult>()("CSS.setRuleSelector")
+export const setRuleSelector: Cdp.Command<"CSS.setRuleSelector", SetRuleSelectorParams, SetRuleSelectorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetRuleSelectorParams, SetRuleSelectorResult>())("CSS.setRuleSelector")
 
 /** Parameters for `CSS.setStyleSheetText`. */
 export interface SetStyleSheetTextParams {
@@ -1414,7 +1417,7 @@ export interface SetStyleSheetTextResult {
 }
 
 /** Sets the new stylesheet text. */
-export const setStyleSheetText: Cdp.Command<"CSS.setStyleSheetText", SetStyleSheetTextParams, SetStyleSheetTextResult> = Cdp.command<SetStyleSheetTextParams, SetStyleSheetTextResult>()("CSS.setStyleSheetText")
+export const setStyleSheetText: Cdp.Command<"CSS.setStyleSheetText", SetStyleSheetTextParams, SetStyleSheetTextResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetStyleSheetTextParams, SetStyleSheetTextResult>())("CSS.setStyleSheetText")
 
 /** Parameters for `CSS.setStyleTexts`. */
 export interface SetStyleTextsParams {
@@ -1436,10 +1439,10 @@ export interface SetStyleTextsResult {
 }
 
 /** Applies specified style edits one after another in the given order. */
-export const setStyleTexts: Cdp.Command<"CSS.setStyleTexts", SetStyleTextsParams, SetStyleTextsResult> = Cdp.command<SetStyleTextsParams, SetStyleTextsResult>()("CSS.setStyleTexts")
+export const setStyleTexts: Cdp.Command<"CSS.setStyleTexts", SetStyleTextsParams, SetStyleTextsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetStyleTextsParams, SetStyleTextsResult>())("CSS.setStyleTexts")
 
 /** Enables the selector recording. */
-export const startRuleUsageTracking: Cdp.Command<"CSS.startRuleUsageTracking", void, void> = Cdp.command("CSS.startRuleUsageTracking")
+export const startRuleUsageTracking: Cdp.Command<"CSS.startRuleUsageTracking", void, void> = /*#__PURE__*/ Cdp.command("CSS.startRuleUsageTracking")
 
 /** Result for `CSS.stopRuleUsageTracking`. */
 export interface StopRuleUsageTrackingResult {
@@ -1450,7 +1453,7 @@ export interface StopRuleUsageTrackingResult {
  * Stop tracking rule usage and return the list of rules that were used since last call to
  * `takeCoverageDelta` (or since start of coverage instrumentation).
  */
-export const stopRuleUsageTracking: Cdp.Command<"CSS.stopRuleUsageTracking", void, StopRuleUsageTrackingResult> = Cdp.command<void, StopRuleUsageTrackingResult>()("CSS.stopRuleUsageTracking")
+export const stopRuleUsageTracking: Cdp.Command<"CSS.stopRuleUsageTracking", void, StopRuleUsageTrackingResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, StopRuleUsageTrackingResult>())("CSS.stopRuleUsageTracking")
 
 /** Result for `CSS.takeCoverageDelta`. */
 export interface TakeCoverageDeltaResult {
@@ -1463,7 +1466,7 @@ export interface TakeCoverageDeltaResult {
  * Obtain list of rules that became used since last call to this method (or since start of coverage
  * instrumentation).
  */
-export const takeCoverageDelta: Cdp.Command<"CSS.takeCoverageDelta", void, TakeCoverageDeltaResult> = Cdp.command<void, TakeCoverageDeltaResult>()("CSS.takeCoverageDelta")
+export const takeCoverageDelta: Cdp.Command<"CSS.takeCoverageDelta", void, TakeCoverageDeltaResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, TakeCoverageDeltaResult>())("CSS.takeCoverageDelta")
 
 /** Parameters for `CSS.setLocalFontsEnabled`. */
 export interface SetLocalFontsEnabledParams {
@@ -1476,7 +1479,7 @@ export interface SetLocalFontsEnabledParams {
  *
  * Experimental CDP API.
  */
-export const setLocalFontsEnabled: Cdp.Command<"CSS.setLocalFontsEnabled", SetLocalFontsEnabledParams, void> = Cdp.command<SetLocalFontsEnabledParams, void>()("CSS.setLocalFontsEnabled")
+export const setLocalFontsEnabled: Cdp.Command<"CSS.setLocalFontsEnabled", SetLocalFontsEnabledParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetLocalFontsEnabledParams, void>())("CSS.setLocalFontsEnabled")
 
 /** Payload for `CSS.fontsUpdated`. */
 export interface FontsUpdatedEvent {
@@ -1488,13 +1491,13 @@ export interface FontsUpdatedEvent {
  * Fires whenever a web font is updated.  A non-empty font parameter indicates a successfully loaded
  * web font.
  */
-export const fontsUpdated: Cdp.Event<"CSS.fontsUpdated", FontsUpdatedEvent> = Cdp.event<FontsUpdatedEvent>()("CSS.fontsUpdated")
+export const fontsUpdated: Cdp.Event<"CSS.fontsUpdated", FontsUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<FontsUpdatedEvent>())("CSS.fontsUpdated")
 
 /**
  * Fires whenever a MediaQuery result changes (for example, after a browser window has been
  * resized.) The current implementation considers only viewport-dependent media features.
  */
-export const mediaQueryResultChanged: Cdp.Event<"CSS.mediaQueryResultChanged", void> = Cdp.event("CSS.mediaQueryResultChanged")
+export const mediaQueryResultChanged: Cdp.Event<"CSS.mediaQueryResultChanged", void> = /*#__PURE__*/ Cdp.event("CSS.mediaQueryResultChanged")
 
 /** Payload for `CSS.styleSheetAdded`. */
 export interface StyleSheetAddedEvent {
@@ -1503,7 +1506,7 @@ export interface StyleSheetAddedEvent {
 }
 
 /** Fired whenever an active document stylesheet is added. */
-export const styleSheetAdded: Cdp.Event<"CSS.styleSheetAdded", StyleSheetAddedEvent> = Cdp.event<StyleSheetAddedEvent>()("CSS.styleSheetAdded")
+export const styleSheetAdded: Cdp.Event<"CSS.styleSheetAdded", StyleSheetAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<StyleSheetAddedEvent>())("CSS.styleSheetAdded")
 
 /** Payload for `CSS.styleSheetChanged`. */
 export interface StyleSheetChangedEvent {
@@ -1511,7 +1514,7 @@ export interface StyleSheetChangedEvent {
 }
 
 /** Fired whenever a stylesheet is changed as a result of the client operation. */
-export const styleSheetChanged: Cdp.Event<"CSS.styleSheetChanged", StyleSheetChangedEvent> = Cdp.event<StyleSheetChangedEvent>()("CSS.styleSheetChanged")
+export const styleSheetChanged: Cdp.Event<"CSS.styleSheetChanged", StyleSheetChangedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<StyleSheetChangedEvent>())("CSS.styleSheetChanged")
 
 /** Payload for `CSS.styleSheetRemoved`. */
 export interface StyleSheetRemovedEvent {
@@ -1520,7 +1523,7 @@ export interface StyleSheetRemovedEvent {
 }
 
 /** Fired whenever an active document stylesheet is removed. */
-export const styleSheetRemoved: Cdp.Event<"CSS.styleSheetRemoved", StyleSheetRemovedEvent> = Cdp.event<StyleSheetRemovedEvent>()("CSS.styleSheetRemoved")
+export const styleSheetRemoved: Cdp.Event<"CSS.styleSheetRemoved", StyleSheetRemovedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<StyleSheetRemovedEvent>())("CSS.styleSheetRemoved")
 
 /** Payload for `CSS.computedStyleUpdated`. */
 export interface ComputedStyleUpdatedEvent {
@@ -1529,4 +1532,4 @@ export interface ComputedStyleUpdatedEvent {
 }
 
 /** Experimental CDP API. */
-export const computedStyleUpdated: Cdp.Event<"CSS.computedStyleUpdated", ComputedStyleUpdatedEvent> = Cdp.event<ComputedStyleUpdatedEvent>()("CSS.computedStyleUpdated")
+export const computedStyleUpdated: Cdp.Event<"CSS.computedStyleUpdated", ComputedStyleUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ComputedStyleUpdatedEvent>())("CSS.computedStyleUpdated")

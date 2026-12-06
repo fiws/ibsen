@@ -5,7 +5,10 @@
  * the web-bluetooth API.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Indicates the various states of Central. */
@@ -81,7 +84,7 @@ export interface EnableParams {
 }
 
 /** Enable the BluetoothEmulation domain. */
-export const enable: Cdp.Command<"BluetoothEmulation.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("BluetoothEmulation.enable")
+export const enable: Cdp.Command<"BluetoothEmulation.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("BluetoothEmulation.enable")
 
 /** Parameters for `BluetoothEmulation.setSimulatedCentralState`. */
 export interface SetSimulatedCentralStateParams {
@@ -90,10 +93,10 @@ export interface SetSimulatedCentralStateParams {
 }
 
 /** Set the state of the simulated central. */
-export const setSimulatedCentralState: Cdp.Command<"BluetoothEmulation.setSimulatedCentralState", SetSimulatedCentralStateParams, void> = Cdp.command<SetSimulatedCentralStateParams, void>()("BluetoothEmulation.setSimulatedCentralState")
+export const setSimulatedCentralState: Cdp.Command<"BluetoothEmulation.setSimulatedCentralState", SetSimulatedCentralStateParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetSimulatedCentralStateParams, void>())("BluetoothEmulation.setSimulatedCentralState")
 
 /** Disable the BluetoothEmulation domain. */
-export const disable: Cdp.Command<"BluetoothEmulation.disable", void, void> = Cdp.command("BluetoothEmulation.disable")
+export const disable: Cdp.Command<"BluetoothEmulation.disable", void, void> = /*#__PURE__*/ Cdp.command("BluetoothEmulation.disable")
 
 /** Parameters for `BluetoothEmulation.simulatePreconnectedPeripheral`. */
 export interface SimulatePreconnectedPeripheralParams {
@@ -107,7 +110,7 @@ export interface SimulatePreconnectedPeripheralParams {
  * Simulates a peripheral with |address|, |name| and |knownServiceUuids|
  * that has already been connected to the system.
  */
-export const simulatePreconnectedPeripheral: Cdp.Command<"BluetoothEmulation.simulatePreconnectedPeripheral", SimulatePreconnectedPeripheralParams, void> = Cdp.command<SimulatePreconnectedPeripheralParams, void>()("BluetoothEmulation.simulatePreconnectedPeripheral")
+export const simulatePreconnectedPeripheral: Cdp.Command<"BluetoothEmulation.simulatePreconnectedPeripheral", SimulatePreconnectedPeripheralParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulatePreconnectedPeripheralParams, void>())("BluetoothEmulation.simulatePreconnectedPeripheral")
 
 /** Parameters for `BluetoothEmulation.simulateAdvertisement`. */
 export interface SimulateAdvertisementParams {
@@ -118,7 +121,7 @@ export interface SimulateAdvertisementParams {
  * Simulates an advertisement packet described in |entry| being received by
  * the central.
  */
-export const simulateAdvertisement: Cdp.Command<"BluetoothEmulation.simulateAdvertisement", SimulateAdvertisementParams, void> = Cdp.command<SimulateAdvertisementParams, void>()("BluetoothEmulation.simulateAdvertisement")
+export const simulateAdvertisement: Cdp.Command<"BluetoothEmulation.simulateAdvertisement", SimulateAdvertisementParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateAdvertisementParams, void>())("BluetoothEmulation.simulateAdvertisement")
 
 /** Parameters for `BluetoothEmulation.simulateGATTOperationResponse`. */
 export interface SimulateGATTOperationResponseParams {
@@ -132,7 +135,7 @@ export interface SimulateGATTOperationResponseParams {
  * GATT operation of |type|. The |code| value follows the HCI Error Codes from
  * Bluetooth Core Specification Vol 2 Part D 1.3 List Of Error Codes.
  */
-export const simulateGATTOperationResponse: Cdp.Command<"BluetoothEmulation.simulateGATTOperationResponse", SimulateGATTOperationResponseParams, void> = Cdp.command<SimulateGATTOperationResponseParams, void>()("BluetoothEmulation.simulateGATTOperationResponse")
+export const simulateGATTOperationResponse: Cdp.Command<"BluetoothEmulation.simulateGATTOperationResponse", SimulateGATTOperationResponseParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateGATTOperationResponseParams, void>())("BluetoothEmulation.simulateGATTOperationResponse")
 
 /** Parameters for `BluetoothEmulation.simulateCharacteristicOperationResponse`. */
 export interface SimulateCharacteristicOperationResponseParams {
@@ -149,7 +152,7 @@ export interface SimulateCharacteristicOperationResponseParams {
  * The |data| is expected to exist when simulating a successful read operation
  * response.
  */
-export const simulateCharacteristicOperationResponse: Cdp.Command<"BluetoothEmulation.simulateCharacteristicOperationResponse", SimulateCharacteristicOperationResponseParams, void> = Cdp.command<SimulateCharacteristicOperationResponseParams, void>()("BluetoothEmulation.simulateCharacteristicOperationResponse")
+export const simulateCharacteristicOperationResponse: Cdp.Command<"BluetoothEmulation.simulateCharacteristicOperationResponse", SimulateCharacteristicOperationResponseParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateCharacteristicOperationResponseParams, void>())("BluetoothEmulation.simulateCharacteristicOperationResponse")
 
 /** Parameters for `BluetoothEmulation.simulateDescriptorOperationResponse`. */
 export interface SimulateDescriptorOperationResponseParams {
@@ -166,7 +169,7 @@ export interface SimulateDescriptorOperationResponseParams {
  * The |data| is expected to exist when simulating a successful read operation
  * response.
  */
-export const simulateDescriptorOperationResponse: Cdp.Command<"BluetoothEmulation.simulateDescriptorOperationResponse", SimulateDescriptorOperationResponseParams, void> = Cdp.command<SimulateDescriptorOperationResponseParams, void>()("BluetoothEmulation.simulateDescriptorOperationResponse")
+export const simulateDescriptorOperationResponse: Cdp.Command<"BluetoothEmulation.simulateDescriptorOperationResponse", SimulateDescriptorOperationResponseParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateDescriptorOperationResponseParams, void>())("BluetoothEmulation.simulateDescriptorOperationResponse")
 
 /** Parameters for `BluetoothEmulation.addService`. */
 export interface AddServiceParams {
@@ -181,7 +184,7 @@ export interface AddServiceResult {
 }
 
 /** Adds a service with |serviceUuid| to the peripheral with |address|. */
-export const addService: Cdp.Command<"BluetoothEmulation.addService", AddServiceParams, AddServiceResult> = Cdp.command<AddServiceParams, AddServiceResult>()("BluetoothEmulation.addService")
+export const addService: Cdp.Command<"BluetoothEmulation.addService", AddServiceParams, AddServiceResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddServiceParams, AddServiceResult>())("BluetoothEmulation.addService")
 
 /** Parameters for `BluetoothEmulation.removeService`. */
 export interface RemoveServiceParams {
@@ -189,7 +192,7 @@ export interface RemoveServiceParams {
 }
 
 /** Removes the service respresented by |serviceId| from the simulated central. */
-export const removeService: Cdp.Command<"BluetoothEmulation.removeService", RemoveServiceParams, void> = Cdp.command<RemoveServiceParams, void>()("BluetoothEmulation.removeService")
+export const removeService: Cdp.Command<"BluetoothEmulation.removeService", RemoveServiceParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveServiceParams, void>())("BluetoothEmulation.removeService")
 
 /** Parameters for `BluetoothEmulation.addCharacteristic`. */
 export interface AddCharacteristicParams {
@@ -208,7 +211,7 @@ export interface AddCharacteristicResult {
  * Adds a characteristic with |characteristicUuid| and |properties| to the
  * service represented by |serviceId|.
  */
-export const addCharacteristic: Cdp.Command<"BluetoothEmulation.addCharacteristic", AddCharacteristicParams, AddCharacteristicResult> = Cdp.command<AddCharacteristicParams, AddCharacteristicResult>()("BluetoothEmulation.addCharacteristic")
+export const addCharacteristic: Cdp.Command<"BluetoothEmulation.addCharacteristic", AddCharacteristicParams, AddCharacteristicResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddCharacteristicParams, AddCharacteristicResult>())("BluetoothEmulation.addCharacteristic")
 
 /** Parameters for `BluetoothEmulation.removeCharacteristic`. */
 export interface RemoveCharacteristicParams {
@@ -219,7 +222,7 @@ export interface RemoveCharacteristicParams {
  * Removes the characteristic respresented by |characteristicId| from the
  * simulated central.
  */
-export const removeCharacteristic: Cdp.Command<"BluetoothEmulation.removeCharacteristic", RemoveCharacteristicParams, void> = Cdp.command<RemoveCharacteristicParams, void>()("BluetoothEmulation.removeCharacteristic")
+export const removeCharacteristic: Cdp.Command<"BluetoothEmulation.removeCharacteristic", RemoveCharacteristicParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveCharacteristicParams, void>())("BluetoothEmulation.removeCharacteristic")
 
 /** Parameters for `BluetoothEmulation.addDescriptor`. */
 export interface AddDescriptorParams {
@@ -237,7 +240,7 @@ export interface AddDescriptorResult {
  * Adds a descriptor with |descriptorUuid| to the characteristic respresented
  * by |characteristicId|.
  */
-export const addDescriptor: Cdp.Command<"BluetoothEmulation.addDescriptor", AddDescriptorParams, AddDescriptorResult> = Cdp.command<AddDescriptorParams, AddDescriptorResult>()("BluetoothEmulation.addDescriptor")
+export const addDescriptor: Cdp.Command<"BluetoothEmulation.addDescriptor", AddDescriptorParams, AddDescriptorResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<AddDescriptorParams, AddDescriptorResult>())("BluetoothEmulation.addDescriptor")
 
 /** Parameters for `BluetoothEmulation.removeDescriptor`. */
 export interface RemoveDescriptorParams {
@@ -245,7 +248,7 @@ export interface RemoveDescriptorParams {
 }
 
 /** Removes the descriptor with |descriptorId| from the simulated central. */
-export const removeDescriptor: Cdp.Command<"BluetoothEmulation.removeDescriptor", RemoveDescriptorParams, void> = Cdp.command<RemoveDescriptorParams, void>()("BluetoothEmulation.removeDescriptor")
+export const removeDescriptor: Cdp.Command<"BluetoothEmulation.removeDescriptor", RemoveDescriptorParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<RemoveDescriptorParams, void>())("BluetoothEmulation.removeDescriptor")
 
 /** Parameters for `BluetoothEmulation.simulateGATTDisconnection`. */
 export interface SimulateGATTDisconnectionParams {
@@ -253,7 +256,7 @@ export interface SimulateGATTDisconnectionParams {
 }
 
 /** Simulates a GATT disconnection from the peripheral with |address|. */
-export const simulateGATTDisconnection: Cdp.Command<"BluetoothEmulation.simulateGATTDisconnection", SimulateGATTDisconnectionParams, void> = Cdp.command<SimulateGATTDisconnectionParams, void>()("BluetoothEmulation.simulateGATTDisconnection")
+export const simulateGATTDisconnection: Cdp.Command<"BluetoothEmulation.simulateGATTDisconnection", SimulateGATTDisconnectionParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateGATTDisconnectionParams, void>())("BluetoothEmulation.simulateGATTDisconnection")
 
 /** Parameters for `BluetoothEmulation.simulateGATTMtuChange`. */
 export interface SimulateGATTMtuChangeParams {
@@ -266,7 +269,7 @@ export interface SimulateGATTMtuChangeParams {
  * Vol 3 Part F 3.4.2 establishing |mtu| for the connection to the peripheral
  * with |address|.
  */
-export const simulateGATTMtuChange: Cdp.Command<"BluetoothEmulation.simulateGATTMtuChange", SimulateGATTMtuChangeParams, void> = Cdp.command<SimulateGATTMtuChangeParams, void>()("BluetoothEmulation.simulateGATTMtuChange")
+export const simulateGATTMtuChange: Cdp.Command<"BluetoothEmulation.simulateGATTMtuChange", SimulateGATTMtuChangeParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SimulateGATTMtuChangeParams, void>())("BluetoothEmulation.simulateGATTMtuChange")
 
 /** Payload for `BluetoothEmulation.gattOperationReceived`. */
 export interface GattOperationReceivedEvent {
@@ -278,7 +281,7 @@ export interface GattOperationReceivedEvent {
  * Event for when a GATT operation of |type| to the peripheral with |address|
  * happened.
  */
-export const gattOperationReceived: Cdp.Event<"BluetoothEmulation.gattOperationReceived", GattOperationReceivedEvent> = Cdp.event<GattOperationReceivedEvent>()("BluetoothEmulation.gattOperationReceived")
+export const gattOperationReceived: Cdp.Event<"BluetoothEmulation.gattOperationReceived", GattOperationReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<GattOperationReceivedEvent>())("BluetoothEmulation.gattOperationReceived")
 
 /** Payload for `BluetoothEmulation.characteristicOperationReceived`. */
 export interface CharacteristicOperationReceivedEvent {
@@ -293,7 +296,7 @@ export interface CharacteristicOperationReceivedEvent {
  * respresented by |characteristicId| happened. |data| and |writeType| is
  * expected to exist when |type| is write.
  */
-export const characteristicOperationReceived: Cdp.Event<"BluetoothEmulation.characteristicOperationReceived", CharacteristicOperationReceivedEvent> = Cdp.event<CharacteristicOperationReceivedEvent>()("BluetoothEmulation.characteristicOperationReceived")
+export const characteristicOperationReceived: Cdp.Event<"BluetoothEmulation.characteristicOperationReceived", CharacteristicOperationReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<CharacteristicOperationReceivedEvent>())("BluetoothEmulation.characteristicOperationReceived")
 
 /** Payload for `BluetoothEmulation.descriptorOperationReceived`. */
 export interface DescriptorOperationReceivedEvent {
@@ -307,4 +310,4 @@ export interface DescriptorOperationReceivedEvent {
  * respresented by |descriptorId| happened. |data| is expected to exist when
  * |type| is write.
  */
-export const descriptorOperationReceived: Cdp.Event<"BluetoothEmulation.descriptorOperationReceived", DescriptorOperationReceivedEvent> = Cdp.event<DescriptorOperationReceivedEvent>()("BluetoothEmulation.descriptorOperationReceived")
+export const descriptorOperationReceived: Cdp.Event<"BluetoothEmulation.descriptorOperationReceived", DescriptorOperationReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DescriptorOperationReceivedEvent>())("BluetoothEmulation.descriptorOperationReceived")

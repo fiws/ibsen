@@ -162,43 +162,43 @@ export interface SetTouchOverrideParameters {
 }
 
 /** Command `emulation.setForcedColorsModeThemeOverride`. */
-export const setForcedColorsModeThemeOverride: Bidi.Command<"emulation.setForcedColorsModeThemeOverride", SetForcedColorsModeThemeOverrideParameters, void> = Bidi.command<SetForcedColorsModeThemeOverrideParameters, void>()("emulation.setForcedColorsModeThemeOverride")
+export const setForcedColorsModeThemeOverride: Bidi.Command<"emulation.setForcedColorsModeThemeOverride", SetForcedColorsModeThemeOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetForcedColorsModeThemeOverrideParameters, void>())("emulation.setForcedColorsModeThemeOverride")
 
 /** Command `emulation.setGeolocationOverride`. */
-export const setGeolocationOverride: Bidi.Command<"emulation.setGeolocationOverride", SetGeolocationOverrideParameters, void> = Bidi.command<SetGeolocationOverrideParameters, void>()("emulation.setGeolocationOverride")
+export const setGeolocationOverride: Bidi.Command<"emulation.setGeolocationOverride", SetGeolocationOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetGeolocationOverrideParameters, void>())("emulation.setGeolocationOverride")
 
 /** Command `emulation.setLocaleOverride`. */
-export const setLocaleOverride: Bidi.Command<"emulation.setLocaleOverride", SetLocaleOverrideParameters, void> = Bidi.command<SetLocaleOverrideParameters, void>()("emulation.setLocaleOverride")
+export const setLocaleOverride: Bidi.Command<"emulation.setLocaleOverride", SetLocaleOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetLocaleOverrideParameters, void>())("emulation.setLocaleOverride")
 
 /** Command `emulation.setMediaFeaturesOverride`. */
-export const setMediaFeaturesOverride: Bidi.Command<"emulation.setMediaFeaturesOverride", SetMediaFeaturesOverrideParameters, void> = Bidi.command<SetMediaFeaturesOverrideParameters, void>()("emulation.setMediaFeaturesOverride")
+export const setMediaFeaturesOverride: Bidi.Command<"emulation.setMediaFeaturesOverride", SetMediaFeaturesOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetMediaFeaturesOverrideParameters, void>())("emulation.setMediaFeaturesOverride")
 
 /** Command `emulation.setNetworkConditions`. */
-export const setNetworkConditions: Bidi.Command<"emulation.setNetworkConditions", SetNetworkConditionsParameters, void> = Bidi.command<SetNetworkConditionsParameters, void>()("emulation.setNetworkConditions")
+export const setNetworkConditions: Bidi.Command<"emulation.setNetworkConditions", SetNetworkConditionsParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetNetworkConditionsParameters, void>())("emulation.setNetworkConditions")
 
 /** Command `emulation.setScreenSettingsOverride`. */
-export const setScreenSettingsOverride: Bidi.Command<"emulation.setScreenSettingsOverride", SetScreenSettingsOverrideParameters, void> = Bidi.command<SetScreenSettingsOverrideParameters, void>()("emulation.setScreenSettingsOverride")
+export const setScreenSettingsOverride: Bidi.Command<"emulation.setScreenSettingsOverride", SetScreenSettingsOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetScreenSettingsOverrideParameters, void>())("emulation.setScreenSettingsOverride")
 
 /** Command `emulation.setScreenOrientationOverride`. */
-export const setScreenOrientationOverride: Bidi.Command<"emulation.setScreenOrientationOverride", SetScreenOrientationOverrideParameters, void> = Bidi.command<SetScreenOrientationOverrideParameters, void>()("emulation.setScreenOrientationOverride")
+export const setScreenOrientationOverride: Bidi.Command<"emulation.setScreenOrientationOverride", SetScreenOrientationOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetScreenOrientationOverrideParameters, void>())("emulation.setScreenOrientationOverride")
 
 /** Command `emulation.setUserAgentOverride`. */
-export const setUserAgentOverride: Bidi.Command<"emulation.setUserAgentOverride", SetUserAgentOverrideParameters, void> = Bidi.command<SetUserAgentOverrideParameters, void>()("emulation.setUserAgentOverride")
+export const setUserAgentOverride: Bidi.Command<"emulation.setUserAgentOverride", SetUserAgentOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetUserAgentOverrideParameters, void>())("emulation.setUserAgentOverride")
 
 /** Command `emulation.setViewportMetaOverride`. */
-export const setViewportMetaOverride: Bidi.Command<"emulation.setViewportMetaOverride", SetViewportMetaOverrideParameters, void> = Bidi.command<SetViewportMetaOverrideParameters, void>()("emulation.setViewportMetaOverride")
+export const setViewportMetaOverride: Bidi.Command<"emulation.setViewportMetaOverride", SetViewportMetaOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetViewportMetaOverrideParameters, void>())("emulation.setViewportMetaOverride")
 
 /** Command `emulation.setScriptingEnabled`. */
-export const setScriptingEnabled: Bidi.Command<"emulation.setScriptingEnabled", SetScriptingEnabledParameters, void> = Bidi.command<SetScriptingEnabledParameters, void>()("emulation.setScriptingEnabled")
+export const setScriptingEnabled: Bidi.Command<"emulation.setScriptingEnabled", SetScriptingEnabledParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetScriptingEnabledParameters, void>())("emulation.setScriptingEnabled")
 
 /** Command `emulation.setScrollbarTypeOverride`. */
-export const setScrollbarTypeOverride: Bidi.Command<"emulation.setScrollbarTypeOverride", SetScrollbarTypeOverrideParameters, void> = Bidi.command<SetScrollbarTypeOverrideParameters, void>()("emulation.setScrollbarTypeOverride")
+export const setScrollbarTypeOverride: Bidi.Command<"emulation.setScrollbarTypeOverride", SetScrollbarTypeOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetScrollbarTypeOverrideParameters, void>())("emulation.setScrollbarTypeOverride")
 
 /** Command `emulation.setTextLayoutModeOverride`. */
-export const setTextLayoutModeOverride: Bidi.Command<"emulation.setTextLayoutModeOverride", SetTextLayoutModeOverrideParameters, void> = Bidi.command<SetTextLayoutModeOverrideParameters, void>()("emulation.setTextLayoutModeOverride")
+export const setTextLayoutModeOverride: Bidi.Command<"emulation.setTextLayoutModeOverride", SetTextLayoutModeOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetTextLayoutModeOverrideParameters, void>())("emulation.setTextLayoutModeOverride")
 
 /** Command `emulation.setTimezoneOverride`. */
-export const setTimezoneOverride: Bidi.Command<"emulation.setTimezoneOverride", SetTimezoneOverrideParameters, void> = Bidi.command<SetTimezoneOverrideParameters, void>()("emulation.setTimezoneOverride")
+export const setTimezoneOverride: Bidi.Command<"emulation.setTimezoneOverride", SetTimezoneOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetTimezoneOverrideParameters, void>())("emulation.setTimezoneOverride")
 
 /** Command `emulation.setTouchOverride`. */
-export const setTouchOverride: Bidi.Command<"emulation.setTouchOverride", SetTouchOverrideParameters, void> = Bidi.command<SetTouchOverrideParameters, void>()("emulation.setTouchOverride")
+export const setTouchOverride: Bidi.Command<"emulation.setTouchOverride", SetTouchOverrideParameters, void> = /*#__PURE__*/ (/*#__PURE__*/ Bidi.command<SetTouchOverrideParameters, void>())("emulation.setTouchOverride")

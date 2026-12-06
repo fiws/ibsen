@@ -6,7 +6,7 @@
  * schema validation errors.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Predicate from "effect/Predicate"
 import * as Schema from "effect/Schema"
@@ -21,7 +21,7 @@ const ReasonTypeId = "~ibsen/bidi/BidiError/Reason" as const
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TransportError extends Schema.Error<TransportError>("ibsen/bidi/BidiError/TransportError")({
   _tag: Schema.tag("TransportError"),
@@ -43,7 +43,7 @@ export class TransportError extends Schema.Error<TransportError>("ibsen/bidi/Bid
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/bidi/BidiError/ProtocolError")({
   _tag: Schema.tag("ProtocolError"),
@@ -67,7 +67,7 @@ export class ProtocolError extends Schema.Error<ProtocolError>("ibsen/bidi/BidiE
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ClosedError extends Schema.Error<ClosedError>("ibsen/bidi/BidiError/ClosedError")({
   _tag: Schema.tag("ClosedError"),
@@ -86,7 +86,7 @@ export class ClosedError extends Schema.Error<ClosedError>("ibsen/bidi/BidiError
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/bidi/BidiError/TimeoutError")({
   _tag: Schema.tag("TimeoutError"),
@@ -105,7 +105,7 @@ export class TimeoutError extends Schema.Error<TimeoutError>("ibsen/bidi/BidiErr
  *
  * @stability experimental
  * @category reasons
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class ValidationError extends Schema.Error<ValidationError>("ibsen/bidi/BidiError/ValidationError")({
   _tag: Schema.tag("ValidationError"),
@@ -124,7 +124,7 @@ export class ValidationError extends Schema.Error<ValidationError>("ibsen/bidi/B
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type BidiErrorReason =
   | TransportError
@@ -138,7 +138,7 @@ export type BidiErrorReason =
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BidiErrorReason: Schema.Union<[
   typeof TransportError,
@@ -164,7 +164,7 @@ export const BidiErrorReason: Schema.Union<[
  *
  * @stability experimental
  * @category errors
- * @since 4.1.6
+ * @since 0.1.0
  */
 export class BidiError extends Schema.Error<BidiError>("ibsen/bidi/BidiError/BidiError")({
   _tag: Schema.tag("BidiError"),
@@ -184,7 +184,7 @@ export class BidiError extends Schema.Error<BidiError>("ibsen/bidi/BidiError/Bid
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBidiError = (u: unknown): u is BidiError => Predicate.hasProperty(u, TypeId)
 
@@ -193,6 +193,6 @@ export const isBidiError = (u: unknown): u is BidiError => Predicate.hasProperty
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isBidiErrorReason = (u: unknown): u is BidiErrorReason => Predicate.hasProperty(u, ReasonTypeId)

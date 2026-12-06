@@ -32,17 +32,16 @@ const shared: ViteUserConfig = {
   }
 }
 
-const project = (name: string, directory: string, config: ViteUserConfig = {}) => [
+const project = (name: string, directory: string, config: ViteUserConfig = {}): ViteUserConfig =>
   mergeConfig(shared, mergeConfig({ root: directory, test: { name } }, config))
-]
 
 export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
-      ...project("ibsen", "packages/ibsen"),
-      ...project("@ibsen/bidi-generator", "packages/tools/bidi-generator"),
-      ...project("@ibsen/cdp-generator", "packages/tools/cdp-generator")
+      project("ibsen", "packages/ibsen"),
+      project("@ibsen/bidi-generator", "packages/tools/bidi-generator"),
+      project("@ibsen/cdp-generator", "packages/tools/cdp-generator")
     ]
   }
 })

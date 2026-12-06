@@ -12,7 +12,7 @@
  * {@link text}, {@link stream}, {@link saveAs}, {@link remove}) require it.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -41,7 +41,7 @@ import type * as Page from "./Page.ts"
  *
  * @stability experimental
  * @category type IDs
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TypeId = InternalServices.DownloadTypeId
 
@@ -50,7 +50,7 @@ export const TypeId = InternalServices.DownloadTypeId
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type DownloadId = string
 
@@ -67,7 +67,7 @@ export type DownloadId = string
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export interface Download extends Pipeable.Pipeable, Inspectable.Inspectable {
   readonly [TypeId]: typeof TypeId
@@ -82,7 +82,7 @@ export interface Download extends Pipeable.Pipeable, Inspectable.Inspectable {
  *
  * @stability experimental
  * @category guards
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const isDownload = (u: unknown): u is Download => Predicate.hasProperty(u, TypeId)
 
@@ -191,7 +191,7 @@ const readBytes = (
  *
  * @stability experimental
  * @category getters
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const path = (self: Download): Effect.Effect<string, BrowserError.BrowserError> =>
   resolvePath(self, "Download.path")
@@ -214,7 +214,7 @@ export const path = (self: Download): Effect.Effect<string, BrowserError.Browser
  *
  * @stability experimental
  * @category getters
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const failure = (
   self: Download
@@ -241,7 +241,7 @@ export const failure = (
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const cancel = (self: Download): Effect.Effect<void, BrowserError.BrowserError> =>
   InternalStepRecorder.withRecord(
@@ -264,7 +264,7 @@ export const cancel = (self: Download): Effect.Effect<void, BrowserError.Browser
  *
  * @stability experimental
  * @category getters
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const bytes = (
   self: Download
@@ -278,7 +278,7 @@ export const bytes = (
  *
  * @stability experimental
  * @category getters
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const text = (
   self: Download
@@ -304,7 +304,7 @@ export const text = (
  *
  * @stability experimental
  * @category getters
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const stream = (
   self: Download
@@ -337,7 +337,7 @@ export const stream = (
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const saveAs: {
   (
@@ -386,7 +386,7 @@ export const saveAs: {
  *
  * @stability experimental
  * @category actions
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const remove = (
   self: Download
@@ -453,7 +453,7 @@ export const remove = (
  *
  * @stability experimental
  * @category combinators
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const withDownload: {
   <B, E2, R2>(

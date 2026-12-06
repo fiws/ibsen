@@ -7,7 +7,7 @@
  * definition.
  *
  * @stability experimental
- * @since 4.1.6
+ * @since 0.1.0
  */
 import * as Effect from "effect/Effect"
 import * as HttpClient from "effect/http/HttpClient"
@@ -21,7 +21,7 @@ import * as CdpError from "./CdpError.ts"
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const BrowserVersion = Schema.Struct({
   Browser: Schema.String,
@@ -37,7 +37,7 @@ export const BrowserVersion = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type BrowserVersion = typeof BrowserVersion.Type
 
@@ -46,7 +46,7 @@ export type BrowserVersion = typeof BrowserVersion.Type
  *
  * @stability experimental
  * @category schemas
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const TargetDescriptor = Schema.Struct({
   id: Schema.String,
@@ -66,7 +66,7 @@ export const TargetDescriptor = Schema.Struct({
  *
  * @stability experimental
  * @category models
- * @since 4.1.6
+ * @since 0.1.0
  */
 export type TargetDescriptor = typeof TargetDescriptor.Type
 
@@ -138,7 +138,7 @@ const fetchJson = <A>(
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const getVersion = (
   endpoint: string
@@ -150,7 +150,7 @@ export const getVersion = (
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const listTargets = (
   endpoint: string
@@ -171,7 +171,7 @@ export const listTargets = (
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const newTarget = (
   endpoint: string,
@@ -188,7 +188,7 @@ export const newTarget = (
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const activateTarget = (
   endpoint: string,
@@ -204,7 +204,7 @@ export const activateTarget = (
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const closeTarget = (
   endpoint: string,
@@ -220,7 +220,7 @@ export const closeTarget = (
  *
  * @stability experimental
  * @category discovery
- * @since 4.1.6
+ * @since 0.1.0
  */
 export const getProtocol = (
   endpoint: string

@@ -3,7 +3,10 @@
 /**
  * Network domain allows tracking network activities of the page. It exposes information about http,
  * file, data and other requests and responses, their headers, bodies, timing, etc.
+ *
+ * @module
  */
+
 import type * as Security from "./Security.ts"
 import type * as Runtime from "./Runtime.ts"
 import type * as IO from "./IO.ts"
@@ -1323,7 +1326,7 @@ export interface CanClearBrowserCacheResult {
  *
  * @deprecated
  */
-export const canClearBrowserCache: Cdp.Command<"Network.canClearBrowserCache", void, CanClearBrowserCacheResult> = Cdp.command<void, CanClearBrowserCacheResult>()("Network.canClearBrowserCache")
+export const canClearBrowserCache: Cdp.Command<"Network.canClearBrowserCache", void, CanClearBrowserCacheResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, CanClearBrowserCacheResult>())("Network.canClearBrowserCache")
 
 /** Result for `Network.canClearBrowserCookies`. */
 export interface CanClearBrowserCookiesResult {
@@ -1336,7 +1339,7 @@ export interface CanClearBrowserCookiesResult {
  *
  * @deprecated
  */
-export const canClearBrowserCookies: Cdp.Command<"Network.canClearBrowserCookies", void, CanClearBrowserCookiesResult> = Cdp.command<void, CanClearBrowserCookiesResult>()("Network.canClearBrowserCookies")
+export const canClearBrowserCookies: Cdp.Command<"Network.canClearBrowserCookies", void, CanClearBrowserCookiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, CanClearBrowserCookiesResult>())("Network.canClearBrowserCookies")
 
 /** Result for `Network.canEmulateNetworkConditions`. */
 export interface CanEmulateNetworkConditionsResult {
@@ -1349,13 +1352,13 @@ export interface CanEmulateNetworkConditionsResult {
  *
  * @deprecated
  */
-export const canEmulateNetworkConditions: Cdp.Command<"Network.canEmulateNetworkConditions", void, CanEmulateNetworkConditionsResult> = Cdp.command<void, CanEmulateNetworkConditionsResult>()("Network.canEmulateNetworkConditions")
+export const canEmulateNetworkConditions: Cdp.Command<"Network.canEmulateNetworkConditions", void, CanEmulateNetworkConditionsResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, CanEmulateNetworkConditionsResult>())("Network.canEmulateNetworkConditions")
 
 /** Clears browser cache. */
-export const clearBrowserCache: Cdp.Command<"Network.clearBrowserCache", void, void> = Cdp.command("Network.clearBrowserCache")
+export const clearBrowserCache: Cdp.Command<"Network.clearBrowserCache", void, void> = /*#__PURE__*/ Cdp.command("Network.clearBrowserCache")
 
 /** Clears browser cookies. */
-export const clearBrowserCookies: Cdp.Command<"Network.clearBrowserCookies", void, void> = Cdp.command("Network.clearBrowserCookies")
+export const clearBrowserCookies: Cdp.Command<"Network.clearBrowserCookies", void, void> = /*#__PURE__*/ Cdp.command("Network.clearBrowserCookies")
 
 /** Parameters for `Network.deleteCookies`. */
 export interface DeleteCookiesParams {
@@ -1380,10 +1383,10 @@ export interface DeleteCookiesParams {
 }
 
 /** Deletes browser cookies with matching name and url or domain/path/partitionKey pair. */
-export const deleteCookies: Cdp.Command<"Network.deleteCookies", DeleteCookiesParams, void> = Cdp.command<DeleteCookiesParams, void>()("Network.deleteCookies")
+export const deleteCookies: Cdp.Command<"Network.deleteCookies", DeleteCookiesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DeleteCookiesParams, void>())("Network.deleteCookies")
 
 /** Disables network tracking, prevents network events from being sent to the client. */
-export const disable: Cdp.Command<"Network.disable", void, void> = Cdp.command("Network.disable")
+export const disable: Cdp.Command<"Network.disable", void, void> = /*#__PURE__*/ Cdp.command("Network.disable")
 
 /** Parameters for `Network.emulateNetworkConditions`. */
 export interface EmulateNetworkConditionsParams {
@@ -1423,7 +1426,7 @@ export interface EmulateNetworkConditionsParams {
  *
  * @deprecated
  */
-export const emulateNetworkConditions: Cdp.Command<"Network.emulateNetworkConditions", EmulateNetworkConditionsParams, void> = Cdp.command<EmulateNetworkConditionsParams, void>()("Network.emulateNetworkConditions")
+export const emulateNetworkConditions: Cdp.Command<"Network.emulateNetworkConditions", EmulateNetworkConditionsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EmulateNetworkConditionsParams, void>())("Network.emulateNetworkConditions")
 
 /** Parameters for `Network.emulateNetworkConditionsByRule`. */
 export interface EmulateNetworkConditionsByRuleParams {
@@ -1460,7 +1463,7 @@ export interface EmulateNetworkConditionsByRuleResult {
  *
  * Experimental CDP API.
  */
-export const emulateNetworkConditionsByRule: Cdp.Command<"Network.emulateNetworkConditionsByRule", EmulateNetworkConditionsByRuleParams, EmulateNetworkConditionsByRuleResult> = Cdp.command<EmulateNetworkConditionsByRuleParams, EmulateNetworkConditionsByRuleResult>()("Network.emulateNetworkConditionsByRule")
+export const emulateNetworkConditionsByRule: Cdp.Command<"Network.emulateNetworkConditionsByRule", EmulateNetworkConditionsByRuleParams, EmulateNetworkConditionsByRuleResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EmulateNetworkConditionsByRuleParams, EmulateNetworkConditionsByRuleResult>())("Network.emulateNetworkConditionsByRule")
 
 /** Parameters for `Network.overrideNetworkState`. */
 export interface OverrideNetworkStateParams {
@@ -1481,7 +1484,7 @@ export interface OverrideNetworkStateParams {
  *
  * Experimental CDP API.
  */
-export const overrideNetworkState: Cdp.Command<"Network.overrideNetworkState", OverrideNetworkStateParams, void> = Cdp.command<OverrideNetworkStateParams, void>()("Network.overrideNetworkState")
+export const overrideNetworkState: Cdp.Command<"Network.overrideNetworkState", OverrideNetworkStateParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<OverrideNetworkStateParams, void>())("Network.overrideNetworkState")
 
 /** Parameters for `Network.enable`. */
 export interface EnableParams {
@@ -1520,7 +1523,7 @@ export interface EnableParams {
 }
 
 /** Enables network tracking, network events will now be delivered to the client. */
-export const enable: Cdp.Command<"Network.enable", EnableParams, void> = Cdp.command<EnableParams, void>()("Network.enable")
+export const enable: Cdp.Command<"Network.enable", EnableParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableParams, void>())("Network.enable")
 
 /** Parameters for `Network.configureDurableMessages`. */
 export interface ConfigureDurableMessagesParams {
@@ -1537,7 +1540,7 @@ export interface ConfigureDurableMessagesParams {
  *
  * Experimental CDP API.
  */
-export const configureDurableMessages: Cdp.Command<"Network.configureDurableMessages", ConfigureDurableMessagesParams, void> = Cdp.command<ConfigureDurableMessagesParams, void>()("Network.configureDurableMessages")
+export const configureDurableMessages: Cdp.Command<"Network.configureDurableMessages", ConfigureDurableMessagesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ConfigureDurableMessagesParams, void>())("Network.configureDurableMessages")
 
 /** Result for `Network.getAllCookies`. */
 export interface GetAllCookiesResult {
@@ -1552,7 +1555,7 @@ export interface GetAllCookiesResult {
  *
  * @deprecated
  */
-export const getAllCookies: Cdp.Command<"Network.getAllCookies", void, GetAllCookiesResult> = Cdp.command<void, GetAllCookiesResult>()("Network.getAllCookies")
+export const getAllCookies: Cdp.Command<"Network.getAllCookies", void, GetAllCookiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<void, GetAllCookiesResult>())("Network.getAllCookies")
 
 /** Parameters for `Network.getCertificate`. */
 export interface GetCertificateParams {
@@ -1570,7 +1573,7 @@ export interface GetCertificateResult {
  *
  * Experimental CDP API.
  */
-export const getCertificate: Cdp.Command<"Network.getCertificate", GetCertificateParams, GetCertificateResult> = Cdp.command<GetCertificateParams, GetCertificateResult>()("Network.getCertificate")
+export const getCertificate: Cdp.Command<"Network.getCertificate", GetCertificateParams, GetCertificateResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetCertificateParams, GetCertificateResult>())("Network.getCertificate")
 
 /** Parameters for `Network.getCookies`. */
 export interface GetCookiesParams {
@@ -1592,7 +1595,7 @@ export interface GetCookiesResult {
  * Returns all browser cookies for the current URL. Depending on the backend support, will return
  * detailed cookie information in the `cookies` field.
  */
-export const getCookies: Cdp.Command<"Network.getCookies", GetCookiesParams, GetCookiesResult> = Cdp.command<GetCookiesParams, GetCookiesResult>()("Network.getCookies")
+export const getCookies: Cdp.Command<"Network.getCookies", GetCookiesParams, GetCookiesResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetCookiesParams, GetCookiesResult>())("Network.getCookies")
 
 /** Parameters for `Network.getResponseBody`. */
 export interface GetResponseBodyParams {
@@ -1609,7 +1612,7 @@ export interface GetResponseBodyResult {
 }
 
 /** Returns content served for the given request. */
-export const getResponseBody: Cdp.Command<"Network.getResponseBody", GetResponseBodyParams, GetResponseBodyResult> = Cdp.command<GetResponseBodyParams, GetResponseBodyResult>()("Network.getResponseBody")
+export const getResponseBody: Cdp.Command<"Network.getResponseBody", GetResponseBodyParams, GetResponseBodyResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetResponseBodyParams, GetResponseBodyResult>())("Network.getResponseBody")
 
 /** Parameters for `Network.getRequestPostData`. */
 export interface GetRequestPostDataParams {
@@ -1626,7 +1629,7 @@ export interface GetRequestPostDataResult {
 }
 
 /** Returns post data sent with the request. Returns an error when no data was sent with the request. */
-export const getRequestPostData: Cdp.Command<"Network.getRequestPostData", GetRequestPostDataParams, GetRequestPostDataResult> = Cdp.command<GetRequestPostDataParams, GetRequestPostDataResult>()("Network.getRequestPostData")
+export const getRequestPostData: Cdp.Command<"Network.getRequestPostData", GetRequestPostDataParams, GetRequestPostDataResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetRequestPostDataParams, GetRequestPostDataResult>())("Network.getRequestPostData")
 
 /** Parameters for `Network.replayXHR`. */
 export interface ReplayXHRParams {
@@ -1641,7 +1644,7 @@ export interface ReplayXHRParams {
  *
  * Experimental CDP API.
  */
-export const replayXHR: Cdp.Command<"Network.replayXHR", ReplayXHRParams, void> = Cdp.command<ReplayXHRParams, void>()("Network.replayXHR")
+export const replayXHR: Cdp.Command<"Network.replayXHR", ReplayXHRParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<ReplayXHRParams, void>())("Network.replayXHR")
 
 /** Parameters for `Network.searchInResponseBody`. */
 export interface SearchInResponseBodyParams {
@@ -1666,7 +1669,7 @@ export interface SearchInResponseBodyResult {
  *
  * Experimental CDP API.
  */
-export const searchInResponseBody: Cdp.Command<"Network.searchInResponseBody", SearchInResponseBodyParams, SearchInResponseBodyResult> = Cdp.command<SearchInResponseBodyParams, SearchInResponseBodyResult>()("Network.searchInResponseBody")
+export const searchInResponseBody: Cdp.Command<"Network.searchInResponseBody", SearchInResponseBodyParams, SearchInResponseBodyResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SearchInResponseBodyParams, SearchInResponseBodyResult>())("Network.searchInResponseBody")
 
 /** Parameters for `Network.setBlockedURLs`. */
 export interface SetBlockedURLsParams {
@@ -1688,7 +1691,7 @@ export interface SetBlockedURLsParams {
  *
  * Experimental CDP API.
  */
-export const setBlockedURLs: Cdp.Command<"Network.setBlockedURLs", SetBlockedURLsParams, void> = Cdp.command<SetBlockedURLsParams, void>()("Network.setBlockedURLs")
+export const setBlockedURLs: Cdp.Command<"Network.setBlockedURLs", SetBlockedURLsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBlockedURLsParams, void>())("Network.setBlockedURLs")
 
 /** Parameters for `Network.setBypassServiceWorker`. */
 export interface SetBypassServiceWorkerParams {
@@ -1697,7 +1700,7 @@ export interface SetBypassServiceWorkerParams {
 }
 
 /** Toggles ignoring of service worker for each request. */
-export const setBypassServiceWorker: Cdp.Command<"Network.setBypassServiceWorker", SetBypassServiceWorkerParams, void> = Cdp.command<SetBypassServiceWorkerParams, void>()("Network.setBypassServiceWorker")
+export const setBypassServiceWorker: Cdp.Command<"Network.setBypassServiceWorker", SetBypassServiceWorkerParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetBypassServiceWorkerParams, void>())("Network.setBypassServiceWorker")
 
 /** Parameters for `Network.setCacheDisabled`. */
 export interface SetCacheDisabledParams {
@@ -1706,7 +1709,7 @@ export interface SetCacheDisabledParams {
 }
 
 /** Toggles ignoring cache for each request. If `true`, cache will not be used. */
-export const setCacheDisabled: Cdp.Command<"Network.setCacheDisabled", SetCacheDisabledParams, void> = Cdp.command<SetCacheDisabledParams, void>()("Network.setCacheDisabled")
+export const setCacheDisabled: Cdp.Command<"Network.setCacheDisabled", SetCacheDisabledParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCacheDisabledParams, void>())("Network.setCacheDisabled")
 
 /** Parameters for `Network.setCookie`. */
 export interface SetCookieParams {
@@ -1770,7 +1773,7 @@ export interface SetCookieResult {
 }
 
 /** Sets a cookie with the given cookie data; may overwrite equivalent cookies if they exist. */
-export const setCookie: Cdp.Command<"Network.setCookie", SetCookieParams, SetCookieResult> = Cdp.command<SetCookieParams, SetCookieResult>()("Network.setCookie")
+export const setCookie: Cdp.Command<"Network.setCookie", SetCookieParams, SetCookieResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCookieParams, SetCookieResult>())("Network.setCookie")
 
 /** Parameters for `Network.setCookies`. */
 export interface SetCookiesParams {
@@ -1779,7 +1782,7 @@ export interface SetCookiesParams {
 }
 
 /** Sets given cookies. */
-export const setCookies: Cdp.Command<"Network.setCookies", SetCookiesParams, void> = Cdp.command<SetCookiesParams, void>()("Network.setCookies")
+export const setCookies: Cdp.Command<"Network.setCookies", SetCookiesParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCookiesParams, void>())("Network.setCookies")
 
 /** Parameters for `Network.setExtraHTTPHeaders`. */
 export interface SetExtraHTTPHeadersParams {
@@ -1788,7 +1791,7 @@ export interface SetExtraHTTPHeadersParams {
 }
 
 /** Specifies whether to always send extra HTTP headers with the requests from this page. */
-export const setExtraHTTPHeaders: Cdp.Command<"Network.setExtraHTTPHeaders", SetExtraHTTPHeadersParams, void> = Cdp.command<SetExtraHTTPHeadersParams, void>()("Network.setExtraHTTPHeaders")
+export const setExtraHTTPHeaders: Cdp.Command<"Network.setExtraHTTPHeaders", SetExtraHTTPHeadersParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetExtraHTTPHeadersParams, void>())("Network.setExtraHTTPHeaders")
 
 /** Parameters for `Network.setAttachDebugStack`. */
 export interface SetAttachDebugStackParams {
@@ -1801,7 +1804,7 @@ export interface SetAttachDebugStackParams {
  *
  * Experimental CDP API.
  */
-export const setAttachDebugStack: Cdp.Command<"Network.setAttachDebugStack", SetAttachDebugStackParams, void> = Cdp.command<SetAttachDebugStackParams, void>()("Network.setAttachDebugStack")
+export const setAttachDebugStack: Cdp.Command<"Network.setAttachDebugStack", SetAttachDebugStackParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetAttachDebugStackParams, void>())("Network.setAttachDebugStack")
 
 /** Parameters for `Network.setUserAgentOverride`. */
 export interface SetUserAgentOverrideParams {
@@ -1824,7 +1827,7 @@ export interface SetUserAgentOverrideParams {
  *
  * Redirects to `Emulation`.
  */
-export const setUserAgentOverride: Cdp.Command<"Network.setUserAgentOverride", SetUserAgentOverrideParams, void> = Cdp.command<SetUserAgentOverrideParams, void>()("Network.setUserAgentOverride")
+export const setUserAgentOverride: Cdp.Command<"Network.setUserAgentOverride", SetUserAgentOverrideParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetUserAgentOverrideParams, void>())("Network.setUserAgentOverride")
 
 /** Parameters for `Network.streamResourceContent`. */
 export interface StreamResourceContentParams {
@@ -1844,7 +1847,7 @@ export interface StreamResourceContentResult {
  *
  * Experimental CDP API.
  */
-export const streamResourceContent: Cdp.Command<"Network.streamResourceContent", StreamResourceContentParams, StreamResourceContentResult> = Cdp.command<StreamResourceContentParams, StreamResourceContentResult>()("Network.streamResourceContent")
+export const streamResourceContent: Cdp.Command<"Network.streamResourceContent", StreamResourceContentParams, StreamResourceContentResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<StreamResourceContentParams, StreamResourceContentResult>())("Network.streamResourceContent")
 
 /** Parameters for `Network.getSecurityIsolationStatus`. */
 export interface GetSecurityIsolationStatusParams {
@@ -1862,7 +1865,7 @@ export interface GetSecurityIsolationStatusResult {
  *
  * Experimental CDP API.
  */
-export const getSecurityIsolationStatus: Cdp.Command<"Network.getSecurityIsolationStatus", GetSecurityIsolationStatusParams, GetSecurityIsolationStatusResult> = Cdp.command<GetSecurityIsolationStatusParams, GetSecurityIsolationStatusResult>()("Network.getSecurityIsolationStatus")
+export const getSecurityIsolationStatus: Cdp.Command<"Network.getSecurityIsolationStatus", GetSecurityIsolationStatusParams, GetSecurityIsolationStatusResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<GetSecurityIsolationStatusParams, GetSecurityIsolationStatusResult>())("Network.getSecurityIsolationStatus")
 
 /** Parameters for `Network.enableReportingApi`. */
 export interface EnableReportingApiParams {
@@ -1876,7 +1879,7 @@ export interface EnableReportingApiParams {
  *
  * Experimental CDP API.
  */
-export const enableReportingApi: Cdp.Command<"Network.enableReportingApi", EnableReportingApiParams, void> = Cdp.command<EnableReportingApiParams, void>()("Network.enableReportingApi")
+export const enableReportingApi: Cdp.Command<"Network.enableReportingApi", EnableReportingApiParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableReportingApiParams, void>())("Network.enableReportingApi")
 
 /** Parameters for `Network.enableDeviceBoundSessions`. */
 export interface EnableDeviceBoundSessionsParams {
@@ -1889,7 +1892,7 @@ export interface EnableDeviceBoundSessionsParams {
  *
  * Experimental CDP API.
  */
-export const enableDeviceBoundSessions: Cdp.Command<"Network.enableDeviceBoundSessions", EnableDeviceBoundSessionsParams, void> = Cdp.command<EnableDeviceBoundSessionsParams, void>()("Network.enableDeviceBoundSessions")
+export const enableDeviceBoundSessions: Cdp.Command<"Network.enableDeviceBoundSessions", EnableDeviceBoundSessionsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<EnableDeviceBoundSessionsParams, void>())("Network.enableDeviceBoundSessions")
 
 /** Parameters for `Network.deleteDeviceBoundSession`. */
 export interface DeleteDeviceBoundSessionParams {
@@ -1901,7 +1904,7 @@ export interface DeleteDeviceBoundSessionParams {
  *
  * Experimental CDP API.
  */
-export const deleteDeviceBoundSession: Cdp.Command<"Network.deleteDeviceBoundSession", DeleteDeviceBoundSessionParams, void> = Cdp.command<DeleteDeviceBoundSessionParams, void>()("Network.deleteDeviceBoundSession")
+export const deleteDeviceBoundSession: Cdp.Command<"Network.deleteDeviceBoundSession", DeleteDeviceBoundSessionParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<DeleteDeviceBoundSessionParams, void>())("Network.deleteDeviceBoundSession")
 
 /** Parameters for `Network.fetchSchemefulSite`. */
 export interface FetchSchemefulSiteParams {
@@ -1920,7 +1923,7 @@ export interface FetchSchemefulSiteResult {
  *
  * Experimental CDP API.
  */
-export const fetchSchemefulSite: Cdp.Command<"Network.fetchSchemefulSite", FetchSchemefulSiteParams, FetchSchemefulSiteResult> = Cdp.command<FetchSchemefulSiteParams, FetchSchemefulSiteResult>()("Network.fetchSchemefulSite")
+export const fetchSchemefulSite: Cdp.Command<"Network.fetchSchemefulSite", FetchSchemefulSiteParams, FetchSchemefulSiteResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<FetchSchemefulSiteParams, FetchSchemefulSiteResult>())("Network.fetchSchemefulSite")
 
 /** Parameters for `Network.loadNetworkResource`. */
 export interface LoadNetworkResourceParams {
@@ -1945,7 +1948,7 @@ export interface LoadNetworkResourceResult {
  *
  * Experimental CDP API.
  */
-export const loadNetworkResource: Cdp.Command<"Network.loadNetworkResource", LoadNetworkResourceParams, LoadNetworkResourceResult> = Cdp.command<LoadNetworkResourceParams, LoadNetworkResourceResult>()("Network.loadNetworkResource")
+export const loadNetworkResource: Cdp.Command<"Network.loadNetworkResource", LoadNetworkResourceParams, LoadNetworkResourceResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<LoadNetworkResourceParams, LoadNetworkResourceResult>())("Network.loadNetworkResource")
 
 /** Parameters for `Network.setCookieControls`. */
 export interface SetCookieControlsParams {
@@ -1959,7 +1962,7 @@ export interface SetCookieControlsParams {
  *
  * Experimental CDP API.
  */
-export const setCookieControls: Cdp.Command<"Network.setCookieControls", SetCookieControlsParams, void> = Cdp.command<SetCookieControlsParams, void>()("Network.setCookieControls")
+export const setCookieControls: Cdp.Command<"Network.setCookieControls", SetCookieControlsParams, void> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<SetCookieControlsParams, void>())("Network.setCookieControls")
 
 /** Payload for `Network.dataReceived`. */
 export interface DataReceivedEvent {
@@ -1980,7 +1983,7 @@ export interface DataReceivedEvent {
 }
 
 /** Fired when data chunk was received over the network. */
-export const dataReceived: Cdp.Event<"Network.dataReceived", DataReceivedEvent> = Cdp.event<DataReceivedEvent>()("Network.dataReceived")
+export const dataReceived: Cdp.Event<"Network.dataReceived", DataReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DataReceivedEvent>())("Network.dataReceived")
 
 /** Payload for `Network.eventSourceMessageReceived`. */
 export interface EventSourceMessageReceivedEvent {
@@ -1997,7 +2000,7 @@ export interface EventSourceMessageReceivedEvent {
 }
 
 /** Fired when EventSource message is received. */
-export const eventSourceMessageReceived: Cdp.Event<"Network.eventSourceMessageReceived", EventSourceMessageReceivedEvent> = Cdp.event<EventSourceMessageReceivedEvent>()("Network.eventSourceMessageReceived")
+export const eventSourceMessageReceived: Cdp.Event<"Network.eventSourceMessageReceived", EventSourceMessageReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<EventSourceMessageReceivedEvent>())("Network.eventSourceMessageReceived")
 
 /** Payload for `Network.loadingFailed`. */
 export interface LoadingFailedEvent {
@@ -2018,7 +2021,7 @@ export interface LoadingFailedEvent {
 }
 
 /** Fired when HTTP request has failed to load. */
-export const loadingFailed: Cdp.Event<"Network.loadingFailed", LoadingFailedEvent> = Cdp.event<LoadingFailedEvent>()("Network.loadingFailed")
+export const loadingFailed: Cdp.Event<"Network.loadingFailed", LoadingFailedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<LoadingFailedEvent>())("Network.loadingFailed")
 
 /** Payload for `Network.loadingFinished`. */
 export interface LoadingFinishedEvent {
@@ -2038,7 +2041,7 @@ export interface LoadingFinishedEvent {
 }
 
 /** Fired when HTTP request has finished loading. */
-export const loadingFinished: Cdp.Event<"Network.loadingFinished", LoadingFinishedEvent> = Cdp.event<LoadingFinishedEvent>()("Network.loadingFinished")
+export const loadingFinished: Cdp.Event<"Network.loadingFinished", LoadingFinishedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<LoadingFinishedEvent>())("Network.loadingFinished")
 
 /** Payload for `Network.requestServedFromCache`. */
 export interface RequestServedFromCacheEvent {
@@ -2047,7 +2050,7 @@ export interface RequestServedFromCacheEvent {
 }
 
 /** Fired if request ended up loading from cache. */
-export const requestServedFromCache: Cdp.Event<"Network.requestServedFromCache", RequestServedFromCacheEvent> = Cdp.event<RequestServedFromCacheEvent>()("Network.requestServedFromCache")
+export const requestServedFromCache: Cdp.Event<"Network.requestServedFromCache", RequestServedFromCacheEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<RequestServedFromCacheEvent>())("Network.requestServedFromCache")
 
 /** Payload for `Network.requestWillBeSent`. */
 export interface RequestWillBeSentEvent {
@@ -2090,7 +2093,7 @@ export interface RequestWillBeSentEvent {
 }
 
 /** Fired when page is about to send HTTP request. */
-export const requestWillBeSent: Cdp.Event<"Network.requestWillBeSent", RequestWillBeSentEvent> = Cdp.event<RequestWillBeSentEvent>()("Network.requestWillBeSent")
+export const requestWillBeSent: Cdp.Event<"Network.requestWillBeSent", RequestWillBeSentEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<RequestWillBeSentEvent>())("Network.requestWillBeSent")
 
 /** Payload for `Network.resourceChangedPriority`. */
 export interface ResourceChangedPriorityEvent {
@@ -2107,7 +2110,7 @@ export interface ResourceChangedPriorityEvent {
  *
  * Experimental CDP API.
  */
-export const resourceChangedPriority: Cdp.Event<"Network.resourceChangedPriority", ResourceChangedPriorityEvent> = Cdp.event<ResourceChangedPriorityEvent>()("Network.resourceChangedPriority")
+export const resourceChangedPriority: Cdp.Event<"Network.resourceChangedPriority", ResourceChangedPriorityEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ResourceChangedPriorityEvent>())("Network.resourceChangedPriority")
 
 /** Payload for `Network.signedExchangeReceived`. */
 export interface SignedExchangeReceivedEvent {
@@ -2122,7 +2125,7 @@ export interface SignedExchangeReceivedEvent {
  *
  * Experimental CDP API.
  */
-export const signedExchangeReceived: Cdp.Event<"Network.signedExchangeReceived", SignedExchangeReceivedEvent> = Cdp.event<SignedExchangeReceivedEvent>()("Network.signedExchangeReceived")
+export const signedExchangeReceived: Cdp.Event<"Network.signedExchangeReceived", SignedExchangeReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<SignedExchangeReceivedEvent>())("Network.signedExchangeReceived")
 
 /** Payload for `Network.responseReceived`. */
 export interface ResponseReceivedEvent {
@@ -2148,7 +2151,7 @@ export interface ResponseReceivedEvent {
 }
 
 /** Fired when HTTP response is available. */
-export const responseReceived: Cdp.Event<"Network.responseReceived", ResponseReceivedEvent> = Cdp.event<ResponseReceivedEvent>()("Network.responseReceived")
+export const responseReceived: Cdp.Event<"Network.responseReceived", ResponseReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ResponseReceivedEvent>())("Network.responseReceived")
 
 /** Payload for `Network.webSocketClosed`. */
 export interface WebSocketClosedEvent {
@@ -2159,7 +2162,7 @@ export interface WebSocketClosedEvent {
 }
 
 /** Fired when WebSocket is closed. */
-export const webSocketClosed: Cdp.Event<"Network.webSocketClosed", WebSocketClosedEvent> = Cdp.event<WebSocketClosedEvent>()("Network.webSocketClosed")
+export const webSocketClosed: Cdp.Event<"Network.webSocketClosed", WebSocketClosedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketClosedEvent>())("Network.webSocketClosed")
 
 /** Payload for `Network.webSocketCreated`. */
 export interface WebSocketCreatedEvent {
@@ -2172,7 +2175,7 @@ export interface WebSocketCreatedEvent {
 }
 
 /** Fired upon WebSocket creation. */
-export const webSocketCreated: Cdp.Event<"Network.webSocketCreated", WebSocketCreatedEvent> = Cdp.event<WebSocketCreatedEvent>()("Network.webSocketCreated")
+export const webSocketCreated: Cdp.Event<"Network.webSocketCreated", WebSocketCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketCreatedEvent>())("Network.webSocketCreated")
 
 /** Payload for `Network.webSocketFrameError`. */
 export interface WebSocketFrameErrorEvent {
@@ -2185,7 +2188,7 @@ export interface WebSocketFrameErrorEvent {
 }
 
 /** Fired when WebSocket message error occurs. */
-export const webSocketFrameError: Cdp.Event<"Network.webSocketFrameError", WebSocketFrameErrorEvent> = Cdp.event<WebSocketFrameErrorEvent>()("Network.webSocketFrameError")
+export const webSocketFrameError: Cdp.Event<"Network.webSocketFrameError", WebSocketFrameErrorEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketFrameErrorEvent>())("Network.webSocketFrameError")
 
 /** Payload for `Network.webSocketFrameReceived`. */
 export interface WebSocketFrameReceivedEvent {
@@ -2198,7 +2201,7 @@ export interface WebSocketFrameReceivedEvent {
 }
 
 /** Fired when WebSocket message is received. */
-export const webSocketFrameReceived: Cdp.Event<"Network.webSocketFrameReceived", WebSocketFrameReceivedEvent> = Cdp.event<WebSocketFrameReceivedEvent>()("Network.webSocketFrameReceived")
+export const webSocketFrameReceived: Cdp.Event<"Network.webSocketFrameReceived", WebSocketFrameReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketFrameReceivedEvent>())("Network.webSocketFrameReceived")
 
 /** Payload for `Network.webSocketFrameSent`. */
 export interface WebSocketFrameSentEvent {
@@ -2211,7 +2214,7 @@ export interface WebSocketFrameSentEvent {
 }
 
 /** Fired when WebSocket message is sent. */
-export const webSocketFrameSent: Cdp.Event<"Network.webSocketFrameSent", WebSocketFrameSentEvent> = Cdp.event<WebSocketFrameSentEvent>()("Network.webSocketFrameSent")
+export const webSocketFrameSent: Cdp.Event<"Network.webSocketFrameSent", WebSocketFrameSentEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketFrameSentEvent>())("Network.webSocketFrameSent")
 
 /** Payload for `Network.webSocketHandshakeResponseReceived`. */
 export interface WebSocketHandshakeResponseReceivedEvent {
@@ -2224,7 +2227,7 @@ export interface WebSocketHandshakeResponseReceivedEvent {
 }
 
 /** Fired when WebSocket handshake response becomes available. */
-export const webSocketHandshakeResponseReceived: Cdp.Event<"Network.webSocketHandshakeResponseReceived", WebSocketHandshakeResponseReceivedEvent> = Cdp.event<WebSocketHandshakeResponseReceivedEvent>()("Network.webSocketHandshakeResponseReceived")
+export const webSocketHandshakeResponseReceived: Cdp.Event<"Network.webSocketHandshakeResponseReceived", WebSocketHandshakeResponseReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketHandshakeResponseReceivedEvent>())("Network.webSocketHandshakeResponseReceived")
 
 /** Payload for `Network.webSocketWillSendHandshakeRequest`. */
 export interface WebSocketWillSendHandshakeRequestEvent {
@@ -2239,7 +2242,7 @@ export interface WebSocketWillSendHandshakeRequestEvent {
 }
 
 /** Fired when WebSocket is about to initiate handshake. */
-export const webSocketWillSendHandshakeRequest: Cdp.Event<"Network.webSocketWillSendHandshakeRequest", WebSocketWillSendHandshakeRequestEvent> = Cdp.event<WebSocketWillSendHandshakeRequestEvent>()("Network.webSocketWillSendHandshakeRequest")
+export const webSocketWillSendHandshakeRequest: Cdp.Event<"Network.webSocketWillSendHandshakeRequest", WebSocketWillSendHandshakeRequestEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebSocketWillSendHandshakeRequestEvent>())("Network.webSocketWillSendHandshakeRequest")
 
 /** Payload for `Network.webTransportCreated`. */
 export interface WebTransportCreatedEvent {
@@ -2254,7 +2257,7 @@ export interface WebTransportCreatedEvent {
 }
 
 /** Fired upon WebTransport creation. */
-export const webTransportCreated: Cdp.Event<"Network.webTransportCreated", WebTransportCreatedEvent> = Cdp.event<WebTransportCreatedEvent>()("Network.webTransportCreated")
+export const webTransportCreated: Cdp.Event<"Network.webTransportCreated", WebTransportCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebTransportCreatedEvent>())("Network.webTransportCreated")
 
 /** Payload for `Network.webTransportConnectionEstablished`. */
 export interface WebTransportConnectionEstablishedEvent {
@@ -2265,7 +2268,7 @@ export interface WebTransportConnectionEstablishedEvent {
 }
 
 /** Fired when WebTransport handshake is finished. */
-export const webTransportConnectionEstablished: Cdp.Event<"Network.webTransportConnectionEstablished", WebTransportConnectionEstablishedEvent> = Cdp.event<WebTransportConnectionEstablishedEvent>()("Network.webTransportConnectionEstablished")
+export const webTransportConnectionEstablished: Cdp.Event<"Network.webTransportConnectionEstablished", WebTransportConnectionEstablishedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebTransportConnectionEstablishedEvent>())("Network.webTransportConnectionEstablished")
 
 /** Payload for `Network.webTransportClosed`. */
 export interface WebTransportClosedEvent {
@@ -2276,7 +2279,7 @@ export interface WebTransportClosedEvent {
 }
 
 /** Fired when WebTransport is disposed. */
-export const webTransportClosed: Cdp.Event<"Network.webTransportClosed", WebTransportClosedEvent> = Cdp.event<WebTransportClosedEvent>()("Network.webTransportClosed")
+export const webTransportClosed: Cdp.Event<"Network.webTransportClosed", WebTransportClosedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<WebTransportClosedEvent>())("Network.webTransportClosed")
 
 /** Payload for `Network.directTCPSocketCreated`. */
 export interface DirectTCPSocketCreatedEvent {
@@ -2294,7 +2297,7 @@ export interface DirectTCPSocketCreatedEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketCreated: Cdp.Event<"Network.directTCPSocketCreated", DirectTCPSocketCreatedEvent> = Cdp.event<DirectTCPSocketCreatedEvent>()("Network.directTCPSocketCreated")
+export const directTCPSocketCreated: Cdp.Event<"Network.directTCPSocketCreated", DirectTCPSocketCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketCreatedEvent>())("Network.directTCPSocketCreated")
 
 /** Payload for `Network.directTCPSocketOpened`. */
 export interface DirectTCPSocketOpenedEvent {
@@ -2313,7 +2316,7 @@ export interface DirectTCPSocketOpenedEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketOpened: Cdp.Event<"Network.directTCPSocketOpened", DirectTCPSocketOpenedEvent> = Cdp.event<DirectTCPSocketOpenedEvent>()("Network.directTCPSocketOpened")
+export const directTCPSocketOpened: Cdp.Event<"Network.directTCPSocketOpened", DirectTCPSocketOpenedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketOpenedEvent>())("Network.directTCPSocketOpened")
 
 /** Payload for `Network.directTCPSocketAborted`. */
 export interface DirectTCPSocketAbortedEvent {
@@ -2327,7 +2330,7 @@ export interface DirectTCPSocketAbortedEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketAborted: Cdp.Event<"Network.directTCPSocketAborted", DirectTCPSocketAbortedEvent> = Cdp.event<DirectTCPSocketAbortedEvent>()("Network.directTCPSocketAborted")
+export const directTCPSocketAborted: Cdp.Event<"Network.directTCPSocketAborted", DirectTCPSocketAbortedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketAbortedEvent>())("Network.directTCPSocketAborted")
 
 /** Payload for `Network.directTCPSocketClosed`. */
 export interface DirectTCPSocketClosedEvent {
@@ -2340,7 +2343,7 @@ export interface DirectTCPSocketClosedEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketClosed: Cdp.Event<"Network.directTCPSocketClosed", DirectTCPSocketClosedEvent> = Cdp.event<DirectTCPSocketClosedEvent>()("Network.directTCPSocketClosed")
+export const directTCPSocketClosed: Cdp.Event<"Network.directTCPSocketClosed", DirectTCPSocketClosedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketClosedEvent>())("Network.directTCPSocketClosed")
 
 /** Payload for `Network.directTCPSocketChunkSent`. */
 export interface DirectTCPSocketChunkSentEvent {
@@ -2354,7 +2357,7 @@ export interface DirectTCPSocketChunkSentEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketChunkSent: Cdp.Event<"Network.directTCPSocketChunkSent", DirectTCPSocketChunkSentEvent> = Cdp.event<DirectTCPSocketChunkSentEvent>()("Network.directTCPSocketChunkSent")
+export const directTCPSocketChunkSent: Cdp.Event<"Network.directTCPSocketChunkSent", DirectTCPSocketChunkSentEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketChunkSentEvent>())("Network.directTCPSocketChunkSent")
 
 /** Payload for `Network.directTCPSocketChunkReceived`. */
 export interface DirectTCPSocketChunkReceivedEvent {
@@ -2368,7 +2371,7 @@ export interface DirectTCPSocketChunkReceivedEvent {
  *
  * Experimental CDP API.
  */
-export const directTCPSocketChunkReceived: Cdp.Event<"Network.directTCPSocketChunkReceived", DirectTCPSocketChunkReceivedEvent> = Cdp.event<DirectTCPSocketChunkReceivedEvent>()("Network.directTCPSocketChunkReceived")
+export const directTCPSocketChunkReceived: Cdp.Event<"Network.directTCPSocketChunkReceived", DirectTCPSocketChunkReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectTCPSocketChunkReceivedEvent>())("Network.directTCPSocketChunkReceived")
 
 /** Payload for `Network.directUDPSocketJoinedMulticastGroup`. */
 export interface DirectUDPSocketJoinedMulticastGroupEvent {
@@ -2383,7 +2386,7 @@ export interface DirectUDPSocketJoinedMulticastGroupEvent {
 }
 
 /** Experimental CDP API. */
-export const directUDPSocketJoinedMulticastGroup: Cdp.Event<"Network.directUDPSocketJoinedMulticastGroup", DirectUDPSocketJoinedMulticastGroupEvent> = Cdp.event<DirectUDPSocketJoinedMulticastGroupEvent>()("Network.directUDPSocketJoinedMulticastGroup")
+export const directUDPSocketJoinedMulticastGroup: Cdp.Event<"Network.directUDPSocketJoinedMulticastGroup", DirectUDPSocketJoinedMulticastGroupEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketJoinedMulticastGroupEvent>())("Network.directUDPSocketJoinedMulticastGroup")
 
 /** Payload for `Network.directUDPSocketLeftMulticastGroup`. */
 export interface DirectUDPSocketLeftMulticastGroupEvent {
@@ -2398,7 +2401,7 @@ export interface DirectUDPSocketLeftMulticastGroupEvent {
 }
 
 /** Experimental CDP API. */
-export const directUDPSocketLeftMulticastGroup: Cdp.Event<"Network.directUDPSocketLeftMulticastGroup", DirectUDPSocketLeftMulticastGroupEvent> = Cdp.event<DirectUDPSocketLeftMulticastGroupEvent>()("Network.directUDPSocketLeftMulticastGroup")
+export const directUDPSocketLeftMulticastGroup: Cdp.Event<"Network.directUDPSocketLeftMulticastGroup", DirectUDPSocketLeftMulticastGroupEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketLeftMulticastGroupEvent>())("Network.directUDPSocketLeftMulticastGroup")
 
 /** Payload for `Network.directUDPSocketCreated`. */
 export interface DirectUDPSocketCreatedEvent {
@@ -2413,7 +2416,7 @@ export interface DirectUDPSocketCreatedEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketCreated: Cdp.Event<"Network.directUDPSocketCreated", DirectUDPSocketCreatedEvent> = Cdp.event<DirectUDPSocketCreatedEvent>()("Network.directUDPSocketCreated")
+export const directUDPSocketCreated: Cdp.Event<"Network.directUDPSocketCreated", DirectUDPSocketCreatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketCreatedEvent>())("Network.directUDPSocketCreated")
 
 /** Payload for `Network.directUDPSocketOpened`. */
 export interface DirectUDPSocketOpenedEvent {
@@ -2432,7 +2435,7 @@ export interface DirectUDPSocketOpenedEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketOpened: Cdp.Event<"Network.directUDPSocketOpened", DirectUDPSocketOpenedEvent> = Cdp.event<DirectUDPSocketOpenedEvent>()("Network.directUDPSocketOpened")
+export const directUDPSocketOpened: Cdp.Event<"Network.directUDPSocketOpened", DirectUDPSocketOpenedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketOpenedEvent>())("Network.directUDPSocketOpened")
 
 /** Payload for `Network.directUDPSocketAborted`. */
 export interface DirectUDPSocketAbortedEvent {
@@ -2446,7 +2449,7 @@ export interface DirectUDPSocketAbortedEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketAborted: Cdp.Event<"Network.directUDPSocketAborted", DirectUDPSocketAbortedEvent> = Cdp.event<DirectUDPSocketAbortedEvent>()("Network.directUDPSocketAborted")
+export const directUDPSocketAborted: Cdp.Event<"Network.directUDPSocketAborted", DirectUDPSocketAbortedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketAbortedEvent>())("Network.directUDPSocketAborted")
 
 /** Payload for `Network.directUDPSocketClosed`. */
 export interface DirectUDPSocketClosedEvent {
@@ -2459,7 +2462,7 @@ export interface DirectUDPSocketClosedEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketClosed: Cdp.Event<"Network.directUDPSocketClosed", DirectUDPSocketClosedEvent> = Cdp.event<DirectUDPSocketClosedEvent>()("Network.directUDPSocketClosed")
+export const directUDPSocketClosed: Cdp.Event<"Network.directUDPSocketClosed", DirectUDPSocketClosedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketClosedEvent>())("Network.directUDPSocketClosed")
 
 /** Payload for `Network.directUDPSocketChunkSent`. */
 export interface DirectUDPSocketChunkSentEvent {
@@ -2473,7 +2476,7 @@ export interface DirectUDPSocketChunkSentEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketChunkSent: Cdp.Event<"Network.directUDPSocketChunkSent", DirectUDPSocketChunkSentEvent> = Cdp.event<DirectUDPSocketChunkSentEvent>()("Network.directUDPSocketChunkSent")
+export const directUDPSocketChunkSent: Cdp.Event<"Network.directUDPSocketChunkSent", DirectUDPSocketChunkSentEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketChunkSentEvent>())("Network.directUDPSocketChunkSent")
 
 /** Payload for `Network.directUDPSocketChunkReceived`. */
 export interface DirectUDPSocketChunkReceivedEvent {
@@ -2487,7 +2490,7 @@ export interface DirectUDPSocketChunkReceivedEvent {
  *
  * Experimental CDP API.
  */
-export const directUDPSocketChunkReceived: Cdp.Event<"Network.directUDPSocketChunkReceived", DirectUDPSocketChunkReceivedEvent> = Cdp.event<DirectUDPSocketChunkReceivedEvent>()("Network.directUDPSocketChunkReceived")
+export const directUDPSocketChunkReceived: Cdp.Event<"Network.directUDPSocketChunkReceived", DirectUDPSocketChunkReceivedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DirectUDPSocketChunkReceivedEvent>())("Network.directUDPSocketChunkReceived")
 
 /** Payload for `Network.requestWillBeSentExtraInfo`. */
 export interface RequestWillBeSentExtraInfoEvent {
@@ -2527,7 +2530,7 @@ export interface RequestWillBeSentExtraInfoEvent {
  *
  * Experimental CDP API.
  */
-export const requestWillBeSentExtraInfo: Cdp.Event<"Network.requestWillBeSentExtraInfo", RequestWillBeSentExtraInfoEvent> = Cdp.event<RequestWillBeSentExtraInfoEvent>()("Network.requestWillBeSentExtraInfo")
+export const requestWillBeSentExtraInfo: Cdp.Event<"Network.requestWillBeSentExtraInfo", RequestWillBeSentExtraInfoEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<RequestWillBeSentExtraInfoEvent>())("Network.requestWillBeSentExtraInfo")
 
 /** Payload for `Network.responseReceivedExtraInfo`. */
 export interface ResponseReceivedExtraInfoEvent {
@@ -2585,7 +2588,7 @@ export interface ResponseReceivedExtraInfoEvent {
  *
  * Experimental CDP API.
  */
-export const responseReceivedExtraInfo: Cdp.Event<"Network.responseReceivedExtraInfo", ResponseReceivedExtraInfoEvent> = Cdp.event<ResponseReceivedExtraInfoEvent>()("Network.responseReceivedExtraInfo")
+export const responseReceivedExtraInfo: Cdp.Event<"Network.responseReceivedExtraInfo", ResponseReceivedExtraInfoEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ResponseReceivedExtraInfoEvent>())("Network.responseReceivedExtraInfo")
 
 /** Payload for `Network.responseReceivedEarlyHints`. */
 export interface ResponseReceivedEarlyHintsEvent {
@@ -2607,7 +2610,7 @@ export interface ResponseReceivedEarlyHintsEvent {
  *
  * Experimental CDP API.
  */
-export const responseReceivedEarlyHints: Cdp.Event<"Network.responseReceivedEarlyHints", ResponseReceivedEarlyHintsEvent> = Cdp.event<ResponseReceivedEarlyHintsEvent>()("Network.responseReceivedEarlyHints")
+export const responseReceivedEarlyHints: Cdp.Event<"Network.responseReceivedEarlyHints", ResponseReceivedEarlyHintsEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ResponseReceivedEarlyHintsEvent>())("Network.responseReceivedEarlyHints")
 
 /** Payload for `Network.trustTokenOperationDone`. */
 export interface TrustTokenOperationDoneEvent {
@@ -2636,14 +2639,14 @@ export interface TrustTokenOperationDoneEvent {
  *
  * Experimental CDP API.
  */
-export const trustTokenOperationDone: Cdp.Event<"Network.trustTokenOperationDone", TrustTokenOperationDoneEvent> = Cdp.event<TrustTokenOperationDoneEvent>()("Network.trustTokenOperationDone")
+export const trustTokenOperationDone: Cdp.Event<"Network.trustTokenOperationDone", TrustTokenOperationDoneEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<TrustTokenOperationDoneEvent>())("Network.trustTokenOperationDone")
 
 /**
  * Fired once security policy has been updated.
  *
  * Experimental CDP API.
  */
-export const policyUpdated: Cdp.Event<"Network.policyUpdated", void> = Cdp.event("Network.policyUpdated")
+export const policyUpdated: Cdp.Event<"Network.policyUpdated", void> = /*#__PURE__*/ Cdp.event("Network.policyUpdated")
 
 /** Payload for `Network.reportingApiReportAdded`. */
 export interface ReportingApiReportAddedEvent {
@@ -2656,7 +2659,7 @@ export interface ReportingApiReportAddedEvent {
  *
  * Experimental CDP API.
  */
-export const reportingApiReportAdded: Cdp.Event<"Network.reportingApiReportAdded", ReportingApiReportAddedEvent> = Cdp.event<ReportingApiReportAddedEvent>()("Network.reportingApiReportAdded")
+export const reportingApiReportAdded: Cdp.Event<"Network.reportingApiReportAdded", ReportingApiReportAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ReportingApiReportAddedEvent>())("Network.reportingApiReportAdded")
 
 /** Payload for `Network.reportingApiReportUpdated`. */
 export interface ReportingApiReportUpdatedEvent {
@@ -2664,7 +2667,7 @@ export interface ReportingApiReportUpdatedEvent {
 }
 
 /** Experimental CDP API. */
-export const reportingApiReportUpdated: Cdp.Event<"Network.reportingApiReportUpdated", ReportingApiReportUpdatedEvent> = Cdp.event<ReportingApiReportUpdatedEvent>()("Network.reportingApiReportUpdated")
+export const reportingApiReportUpdated: Cdp.Event<"Network.reportingApiReportUpdated", ReportingApiReportUpdatedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ReportingApiReportUpdatedEvent>())("Network.reportingApiReportUpdated")
 
 /** Payload for `Network.reportingApiEndpointsChangedForOrigin`. */
 export interface ReportingApiEndpointsChangedForOriginEvent {
@@ -2674,7 +2677,7 @@ export interface ReportingApiEndpointsChangedForOriginEvent {
 }
 
 /** Experimental CDP API. */
-export const reportingApiEndpointsChangedForOrigin: Cdp.Event<"Network.reportingApiEndpointsChangedForOrigin", ReportingApiEndpointsChangedForOriginEvent> = Cdp.event<ReportingApiEndpointsChangedForOriginEvent>()("Network.reportingApiEndpointsChangedForOrigin")
+export const reportingApiEndpointsChangedForOrigin: Cdp.Event<"Network.reportingApiEndpointsChangedForOrigin", ReportingApiEndpointsChangedForOriginEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<ReportingApiEndpointsChangedForOriginEvent>())("Network.reportingApiEndpointsChangedForOrigin")
 
 /** Payload for `Network.deviceBoundSessionsAdded`. */
 export interface DeviceBoundSessionsAddedEvent {
@@ -2687,7 +2690,7 @@ export interface DeviceBoundSessionsAddedEvent {
  *
  * Experimental CDP API.
  */
-export const deviceBoundSessionsAdded: Cdp.Event<"Network.deviceBoundSessionsAdded", DeviceBoundSessionsAddedEvent> = Cdp.event<DeviceBoundSessionsAddedEvent>()("Network.deviceBoundSessionsAdded")
+export const deviceBoundSessionsAdded: Cdp.Event<"Network.deviceBoundSessionsAdded", DeviceBoundSessionsAddedEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DeviceBoundSessionsAddedEvent>())("Network.deviceBoundSessionsAdded")
 
 /** Payload for `Network.deviceBoundSessionEventOccurred`. */
 export interface DeviceBoundSessionEventOccurredEvent {
@@ -2714,4 +2717,4 @@ export interface DeviceBoundSessionEventOccurredEvent {
  *
  * Experimental CDP API.
  */
-export const deviceBoundSessionEventOccurred: Cdp.Event<"Network.deviceBoundSessionEventOccurred", DeviceBoundSessionEventOccurredEvent> = Cdp.event<DeviceBoundSessionEventOccurredEvent>()("Network.deviceBoundSessionEventOccurred")
+export const deviceBoundSessionEventOccurred: Cdp.Event<"Network.deviceBoundSessionEventOccurred", DeviceBoundSessionEventOccurredEvent> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.event<DeviceBoundSessionEventOccurredEvent>())("Network.deviceBoundSessionEventOccurred")

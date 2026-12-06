@@ -4,7 +4,10 @@
  * This domain provides experimental commands only supported in headless mode.
  *
  * Experimental CDP API.
+ *
+ * @module
  */
+
 import * as Cdp from "../cdp/Cdp.ts"
 
 /** Encoding options for a screenshot. */
@@ -60,18 +63,18 @@ export interface BeginFrameResult {
  * BeginFrameControl. Designed for use with --run-all-compositor-stages-before-draw, see also
  * https://goo.gle/chrome-headless-rendering for more background.
  */
-export const beginFrame: Cdp.Command<"HeadlessExperimental.beginFrame", BeginFrameParams, BeginFrameResult> = Cdp.command<BeginFrameParams, BeginFrameResult>()("HeadlessExperimental.beginFrame")
+export const beginFrame: Cdp.Command<"HeadlessExperimental.beginFrame", BeginFrameParams, BeginFrameResult> = /*#__PURE__*/ (/*#__PURE__*/ Cdp.command<BeginFrameParams, BeginFrameResult>())("HeadlessExperimental.beginFrame")
 
 /**
  * Disables headless events for the target.
  *
  * @deprecated
  */
-export const disable: Cdp.Command<"HeadlessExperimental.disable", void, void> = Cdp.command("HeadlessExperimental.disable")
+export const disable: Cdp.Command<"HeadlessExperimental.disable", void, void> = /*#__PURE__*/ Cdp.command("HeadlessExperimental.disable")
 
 /**
  * Enables headless events for the target.
  *
  * @deprecated
  */
-export const enable: Cdp.Command<"HeadlessExperimental.enable", void, void> = Cdp.command("HeadlessExperimental.enable")
+export const enable: Cdp.Command<"HeadlessExperimental.enable", void, void> = /*#__PURE__*/ Cdp.command("HeadlessExperimental.enable")
