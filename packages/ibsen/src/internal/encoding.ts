@@ -73,8 +73,7 @@ export const mergeHeaderEntries = (
   return base.filter(([k]) => !incomingKeys.has(k)).concat(incoming)
 }
 
-/** @internal */
-export const headersFromInput = (input: Page.HeadersInput): Headers.Headers => {
+const headersFromInput = (input: Page.HeadersInput): Headers.Headers => {
   if (Symbol.iterator in input) {
     const entries: Array<readonly [string, string]> = []
     for (const [k, v] of input) {

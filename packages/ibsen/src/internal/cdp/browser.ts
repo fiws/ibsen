@@ -9,7 +9,6 @@ import type * as FileSystem from "effect/FileSystem"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import type * as Browser from "../../Browser.ts"
-import type * as BrowserContext from "../../BrowserContext.ts"
 import * as BrowserError from "../../BrowserError.ts"
 import * as InternalDownloads from "../downloads.ts"
 import * as InternalDrivers from "../drivers.ts"
@@ -104,11 +103,6 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     }))
   )
 
-  const contexts: Effect.Effect<ReadonlyArray<BrowserContext.BrowserContext>, BrowserError.BrowserError> = ensureOpen
-    .pipe(
-      Effect.andThen(Effect.sync(() => Array.from(activeContexts.values(), (h) => h.context)))
-    )
-
   const contextInfos: Effect.Effect<ReadonlyArray<InternalDrivers.ContextInfoRecord>, BrowserError.BrowserError> =
     ensureOpen.pipe(
       Effect.andThen(
@@ -148,7 +142,6 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
   baseBrowser = InternalProtos.makeBrowserView({
     version,
     defaultContext: defaultHandle.context,
-    contexts,
     contextInfos,
     cdpClient: cdp,
     createContext: (selfBrowser, config, contextOptions) =>

@@ -137,8 +137,7 @@ export const prepareNetworkIdleWait = Effect.fnUntraced(function*(options: {
   })
 })
 
-/** @internal */
-export const waitForNetworkIdle = (options: {
+const waitForNetworkIdle = (options: {
   readonly bidi: BidiClient.BidiClient
   readonly contextId: BrowsingContext.BrowsingContext
   readonly ensureOpen?: Effect.Effect<void, BrowserError.BrowserError> | undefined
@@ -148,8 +147,7 @@ export const waitForNetworkIdle = (options: {
     Effect.flatMap(prepareNetworkIdleWait(options), (awaitIdle) => awaitIdle)
   )
 
-/** @internal */
-export const waitForContextLoadState = (options: {
+const waitForContextLoadState = (options: {
   readonly bidi: BidiClient.BidiClient
   readonly contextId: BrowsingContext.BrowsingContext
   readonly ensureOpen: Effect.Effect<void, BrowserError.BrowserError>

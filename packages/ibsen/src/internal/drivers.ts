@@ -331,7 +331,6 @@ export interface BrowserContextDriver {
   readonly browser: Browser.Browser
   readonly baseUrl?: string | undefined
   readonly newPage: Effect.Effect<Page.Page, BrowserError.BrowserError, Scope.Scope>
-  readonly pages: Effect.Effect<ReadonlyArray<Page.Page>, BrowserError.BrowserError>
   readonly pageInfos: Effect.Effect<ReadonlyArray<PageInfoRecord>, BrowserError.BrowserError>
 
   readonly addRoute: <R = never>(
@@ -374,7 +373,6 @@ export interface BrowserContextDriver {
 export interface BrowserDriver {
   readonly version: Effect.Effect<Browser.BrowserVersion, BrowserError.BrowserError>
   readonly defaultContext: BrowserContext.BrowserContext
-  readonly contexts: Effect.Effect<ReadonlyArray<BrowserContext.BrowserContext>, BrowserError.BrowserError>
   readonly contextInfos: Effect.Effect<ReadonlyArray<ContextInfoRecord>, BrowserError.BrowserError>
 
   readonly newContext: (

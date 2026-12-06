@@ -223,7 +223,7 @@ export const matchesStringOrRegExp = (pattern: string | RegExp | undefined, valu
 }
 
 const matchesUrl = (matcher: string | RegExp | ((url: URL) => boolean), urlStr: string): boolean => {
-  if (typeof matcher === "string") return urlStr === matcher || urlStr.includes(matcher)
+  if (typeof matcher === "string") return urlStr.includes(matcher)
   if (matcher instanceof RegExp) {
     return testRegExp(matcher, urlStr)
   }

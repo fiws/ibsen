@@ -67,9 +67,6 @@ interface BufferedDownloadEnd {
   readonly filepath?: string | undefined
 }
 
-const isUnknownCommandError = (error: BrowserError.BrowserError): boolean =>
-  BidiErrors.isUnsupportedProtocolError(error)
-
 const resolveDownloadId = (ev: {
   readonly download?: unknown
   readonly navigation?: unknown
@@ -225,7 +222,7 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     }).pipe(
       BidiErrors.mapBidiError,
       Effect.catch((error) => {
-        if (isUnknownCommandError(error)) {
+        if (BidiErrors.isUnsupportedProtocolError(error)) {
           return ignoreUnknownCommand
             ? Effect.void
             : Effect.fail(
@@ -268,13 +265,6 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
     )
   )
 
-  const contexts: Effect.Effect<
-    ReadonlyArray<BrowserContext.BrowserContext>,
-    BrowserError.BrowserError
-  > = ensureOpen.pipe(
-    Effect.andThen(Effect.sync(() => Array.from(activeContexts.values(), (h) => h.context)))
-  )
-
   const contextInfos: Effect.Effect<
     ReadonlyArray<InternalDrivers.ContextInfoRecord>,
     BrowserError.BrowserError
@@ -309,7 +299,6 @@ export const makeBrowser = Effect.fnUntraced(function*(options?: {
   browser = InternalProtos.makeBrowserView({
     version,
     defaultContext: defaultHandle.context,
-    contexts,
     contextInfos,
     bidiClient: bidi,
     createContext: (view, config, contextOptions) =>

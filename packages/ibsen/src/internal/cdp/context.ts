@@ -524,10 +524,6 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     )
   )
 
-  const pages: Effect.Effect<ReadonlyArray<Page.Page>, BrowserError.BrowserError> = ensureOpen.pipe(
-    Effect.andThen(Effect.sync(() => Array.from(activePages.values(), (h) => h.page)))
-  )
-
   const pageInfos = InternalDrivers.collectPageInfos(
     ensureOpen,
     () => Array.from(activePages.values(), (h) => h.page)
@@ -554,7 +550,6 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     },
     baseUrl: contextOptions?.baseUrl,
     newPage,
-    pages,
     pageInfos,
     addRoute: interceptRegistry.addRoute,
     addInitScript,

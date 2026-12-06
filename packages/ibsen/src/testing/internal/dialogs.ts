@@ -29,7 +29,6 @@ export const makeDialogController = (
     | ((dialog: Dialog.Dialog) => Effect.Effect<Runtime.DialogActionResult>)
     | undefined = undefined
   let active = false
-  let nextId = 1
 
   const getOrCreateState = (page: Page.Page): PageDialogState => {
     let state = stateByPage.get(page)
@@ -95,14 +94,8 @@ export const makeDialogController = (
       )
     })
 
-  const ensureInstalled: Effect.Effect<void, BrowserError.BrowserError, Page.Page> = Effect.flatMap(
-    Page.Page,
-    (page) => ensureInstalledOn(page, getPageScope(page))
-  )
-
   return {
     isActive: () => active,
-    ensureInstalled,
     ensureInstalledOn,
     setFallback: Effect.fnUntraced(function*<R>(handler: Dialog.Handler<R>) {
       const page = yield* Page.Page
@@ -127,7 +120,6 @@ export const makeDialogController = (
       yield* ensureInstalledOn(page, getPageScope(page))
       active = true
       getOrCreateState(page).queue.push({
-        id: nextId++,
         label: expectation.label,
         matcher: expectation.matcher,
         action: (dialog) => Effect.provideContext(Runtime.runDialogAction(dialog, expectation.action), services),

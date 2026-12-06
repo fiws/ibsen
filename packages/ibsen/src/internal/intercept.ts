@@ -18,8 +18,7 @@ import * as InternalJs from "./js.ts"
 /** @internal */
 export const ActionTypeId = "~ibsen/Intercept/Action" as const
 
-/** @internal */
-export const isAction = (u: unknown): u is Intercept.Action => Predicate.hasProperty(u, ActionTypeId)
+const isAction = (u: unknown): u is Intercept.Action => Predicate.hasProperty(u, ActionTypeId)
 
 const StageSymbol = Symbol.for("ibsen/Intercept/stage")
 const PatternSymbol = Symbol.for("ibsen/Intercept/pattern")
@@ -306,8 +305,7 @@ const compileMatcher = (matcher: Intercept.Matcher): CompiledMatcher => {
 
 /** @internal */
 export interface InterceptorEntry {
-  readonly id: number
-  readonly groupId?: number | undefined
+  readonly groupId: number
   readonly compiled: CompiledMatcher
   readonly handler: (request: Intercept.InterceptedRequest) => Effect.Effect<Intercept.Action>
 }
@@ -547,19 +545,14 @@ const orderedForEvaluation = (entries: ReadonlyArray<InterceptorEntry>): Readonl
   let i = entries.length - 1
   while (i >= 0) {
     const groupId = entries[i].groupId
-    if (groupId === undefined) {
-      result.push(entries[i])
-      i -= 1
-    } else {
-      let start = i
-      while (start > 0 && entries[start - 1].groupId === groupId) {
-        start -= 1
-      }
-      for (let j = start; j <= i; j++) {
-        result.push(entries[j])
-      }
-      i = start - 1
+    let start = i
+    while (start > 0 && entries[start - 1].groupId === groupId) {
+      start -= 1
     }
+    for (let j = start; j <= i; j++) {
+      result.push(entries[j])
+    }
+    i = start - 1
   }
   return result
 }
@@ -573,15 +566,12 @@ export interface InterceptManager {
   readonly close: Effect.Effect<void>
 }
 
-/** @internal */
-export const makeRouteEntries = Effect.fnUntraced(function*<R>(
+const makeRouteEntries = Effect.fnUntraced(function*<R>(
   groupId: number,
-  allocateId: () => number,
   route: Intercept.Route<R>
 ): Effect.fn.Return<ReadonlyArray<InterceptorEntry>, never, R> {
   const services = yield* Effect.context<R>()
   return route.rules.map((rule): InterceptorEntry => ({
-    id: allocateId(),
     groupId,
     compiled: compileMatcher(rule.matcher),
     handler: (request) =>
@@ -603,7 +593,6 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
   const ensureOpen = options.ensureOpen ?? Effect.void
   const pageScope = yield* Scope.Scope
   const reconcileSemaphore = yield* Semaphore.make(1)
-  let nextId = 1
   let nextGroupId = 1
   const localEntries: Array<InterceptorEntry> = []
   let externalEntries: ReadonlyArray<InterceptorEntry> = options.initialExternal ?? []
@@ -880,7 +869,7 @@ export const makeInterceptManager = Effect.fnUntraced(function*(options: {
   const addRoute = <R>(
     route: Intercept.Route<R>
   ): Effect.Effect<void, BrowserError.BrowserError, Scope.Scope | R> =>
-    addBatch(Effect.suspend(() => makeRouteEntries(nextGroupId++, () => nextId++, route)))
+    addBatch(Effect.suspend(() => makeRouteEntries(nextGroupId++, route)))
 
   const syncExternal = (entries: ReadonlyArray<InterceptorEntry>): Effect.Effect<void, BrowserError.BrowserError> =>
     reconcileSemaphore.withPermit(
@@ -928,7 +917,6 @@ export const makeContextInterceptorRegistry = Effect.fnUntraced(function*(option
 }): Effect.fn.Return<ContextInterceptorRegistry> {
   const entries: Array<InterceptorEntry> = []
   let version = 0
-  let nextId = 1
   let nextGroupId = 1
   const semaphore = yield* Semaphore.make(1)
 
@@ -959,7 +947,7 @@ export const makeContextInterceptorRegistry = Effect.fnUntraced(function*(option
     Effect.acquireRelease(
       Effect.gen(function*() {
         yield* options.ensureOpen
-        const batch = yield* makeRouteEntries(nextGroupId++, () => nextId++, route)
+        const batch = yield* makeRouteEntries(nextGroupId++, route)
         if (batch.length === 0) return batch
         return yield* semaphore.withPermit(
           Effect.gen(function*() {

@@ -1172,7 +1172,7 @@ const makeCursor = (
           ),
           BrowserContext.BrowserContext,
           InternalDrivers.getPageDriver(page).context
-        ) as any) as any
+        )) as any
     },
 
     withClock(optionsOrFn: any, maybeFn?: any): any {
@@ -1243,7 +1243,7 @@ const makeCursor = (
             return yield* f(child)
           }),
           name
-        ) as any) as any
+        )) as any
     }
   }
 

@@ -369,10 +369,9 @@ export const launch: (
     })
 
   const rawEnvDataHome = options?.env?.XDG_DATA_HOME
-  const envDataHome = rawEnvDataHome !== undefined ? InternalEncoding.revealSecret(rawEnvDataHome) : undefined
   const dataDir: string | Redacted.Redacted<string> = options?.userDataDir !== undefined
     ? options.userDataDir
-    : rawEnvDataHome !== undefined && envDataHome !== undefined && envDataHome.length > 0
+    : rawEnvDataHome !== undefined && InternalEncoding.revealSecret(rawEnvDataHome).length > 0
     ? rawEnvDataHome
     : yield* InternalLauncher.makeTempDirScoped(fs, {
       prefix: "ibsen-tinybrowser-",

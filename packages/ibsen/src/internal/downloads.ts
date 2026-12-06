@@ -13,11 +13,7 @@ type DownloadOutcome = InternalDrivers.DownloadOutcome
 
 /** @internal */
 export interface DownloadEntry {
-  readonly id: Download.DownloadId
-  readonly url: string
-  readonly suggestedFilename: string
   readonly download: Download.Download
-  readonly isDone: () => boolean
   readonly complete: (filePath: string | undefined) => void
   readonly cancel: () => void
   readonly fail: (description?: string | undefined, cause?: unknown) => void
@@ -35,7 +31,6 @@ export interface DownloadTracker {
     readonly defaultTimeout?: Duration.Duration | undefined
     readonly onCancel: () => Effect.Effect<void, BrowserError.BrowserError>
   }) => DownloadEntry
-  readonly get: (id: Download.DownloadId) => DownloadEntry | undefined
   readonly complete: (id: Download.DownloadId, filePath: string | undefined) => void
   readonly cancel: (id: Download.DownloadId) => void
   readonly fail: (id: Download.DownloadId, description?: string | undefined, cause?: unknown) => void
@@ -104,11 +99,7 @@ const makeDownloadEntry = (options: {
   const download = InternalProtos.makeDownloadHandle(driver)
 
   return {
-    id: options.id,
-    url: options.url,
-    suggestedFilename: options.suggestedFilename,
     download,
-    isDone: () => settled,
     complete: (filePath) => settleOutcome({ _tag: "Completed", path: filePath }),
     cancel: () => settleOutcome({ _tag: "Canceled" }),
     fail: (description, cause) => settleOutcome({ _tag: "Failed", description, cause }),
@@ -165,7 +156,6 @@ export const makeDownloadTracker = (): DownloadTracker => {
       set.add(options.id)
       return entry
     },
-    get: (id) => entries.get(id),
     complete: (id, filePath) => {
       entries.get(id)?.complete(filePath)
     },

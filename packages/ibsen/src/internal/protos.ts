@@ -91,8 +91,7 @@ const FileChooserProto: object = {
   }
 }
 
-/** @internal */
-export const makeBrowserHandle = (driver: InternalDrivers.BrowserDriver): Browser.Browser => {
+const makeBrowserHandle = (driver: InternalDrivers.BrowserDriver): Browser.Browser => {
   const handle = Object.create(BrowserProto)
   handle[InternalServices.BrowserTypeId] = InternalServices.BrowserTypeId
   handle[InternalDrivers.BrowserDriverSymbol] = driver
@@ -194,7 +193,6 @@ export interface BrowserViewConfig {
 export const makeBrowserView = (options: {
   readonly version: Effect.Effect<Browser.BrowserVersion, BrowserError.BrowserError>
   readonly defaultContext: BrowserContext.BrowserContext
-  readonly contexts: Effect.Effect<ReadonlyArray<BrowserContext.BrowserContext>, BrowserError.BrowserError>
   readonly contextInfos: Effect.Effect<ReadonlyArray<InternalDrivers.ContextInfoRecord>, BrowserError.BrowserError>
   readonly createContext: (
     view: Browser.Browser,
@@ -229,7 +227,6 @@ export const makeBrowserView = (options: {
     const driver: InternalDrivers.BrowserDriver = {
       version: options.version,
       defaultContext,
-      contexts: options.contexts,
       contextInfos: options.contextInfos,
       newContext,
       newPage,

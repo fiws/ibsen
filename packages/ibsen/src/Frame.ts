@@ -446,7 +446,7 @@ const matchChildFrame = (
     for (const child of frames) {
       const info = yield* InternalDrivers.frameToInfo(child)
       if (typeof selector === "string") {
-        if (info.name === selector || info.url === selector || info.url.includes(selector)) {
+        if (info.name === selector || info.url.includes(selector)) {
           return Option.some(child)
         }
       } else if (selector instanceof RegExp) {

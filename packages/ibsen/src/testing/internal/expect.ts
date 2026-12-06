@@ -14,8 +14,7 @@ const toAttributeAssertion = (
   options?: Expect.ExpectOptions | undefined
 ): Expect.Assertion<any, any> => Expect.attribute(locator, name, expected === undefined ? true : expected, options)
 
-/** @internal */
-export type BindAssertion = <E, R>(
+type BindAssertion = <E, R>(
   assertion: Effect.Effect<void, E, R>
 ) => Effect.Effect<void, E, Exclude<R, Page.Page | Frame.Frame>>
 

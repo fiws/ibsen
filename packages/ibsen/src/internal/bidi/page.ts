@@ -5,6 +5,7 @@ import * as Log from "../../bidi-protocol/Log.ts"
 import * as Network from "../../bidi-protocol/Network.ts"
 import * as Script from "../../bidi-protocol/Script.ts"
 import type * as BidiClient from "../../bidi/BidiClient.ts"
+import type * as BidiError from "../../bidi/BidiError.ts"
 import * as Cause from "effect/Cause"
 import * as Deferred from "effect/Deferred"
 import type * as Duration from "effect/Duration"
@@ -146,7 +147,6 @@ const parsePageRanges = (ranges: string | undefined): ReadonlyArray<string> | un
 export interface PageHandle {
   readonly id: BrowsingContext.BrowsingContext
   readonly page: Page.Page
-  readonly driver: InternalDrivers.PageDriver
   readonly mainFrameUrl: () => string
   readonly hasDownloadSubscribers: () => boolean
   readonly syncInterceptors: (
@@ -893,34 +893,34 @@ export const makePage = Effect.fnUntraced(function*(options: {
   })
 
   const subscribeBidiEvent = <P, A>(
-    acquire: Effect.Effect<Stream.Stream<P, any>, any, Scope.Scope>,
-    mapStream: (stream: Stream.Stream<P, any>) => Stream.Stream<A, BrowserError.BrowserError>,
+    acquire: Effect.Effect<Stream.Stream<P, BidiError.BidiError>, BidiError.BidiError, Scope.Scope>,
+    mapStream: (stream: Stream.Stream<P, BidiError.BidiError>) => Stream.Stream<A, BrowserError.BrowserError>,
     requireOpen: boolean
   ): Effect.Effect<Stream.Stream<A, BrowserError.BrowserError>, BrowserError.BrowserError, Scope.Scope> =>
     eventScopes.subscribe(acquire.pipe(BidiErrors.mapBidiError), mapStream, requireOpen)
 
-  const mapConsoleStream = (stream: Stream.Stream<Log.Entry, any>) =>
+  const mapConsoleStream = (stream: Stream.Stream<Log.Entry, BidiError.BidiError>) =>
     stream.pipe(
       Stream.filter((ev): ev is Log.ConsoleLogEntry => ev.type === "console" && belongsToPage(ev.source.context)),
       Stream.map(mapConsoleEvent),
       Stream.mapError(BidiErrors.fromBidiError)
     )
 
-  const mapPageErrorStream = (stream: Stream.Stream<Log.Entry, any>) =>
+  const mapPageErrorStream = (stream: Stream.Stream<Log.Entry, BidiError.BidiError>) =>
     stream.pipe(
       Stream.filter((ev): ev is Log.JavascriptLogEntry => ev.type === "javascript" && belongsToPage(ev.source.context)),
       Stream.map(mapExceptionEvent),
       Stream.mapError(BidiErrors.fromBidiError)
     )
 
-  const mapRequestStream = (stream: Stream.Stream<Network.BeforeRequestSentParameters, any>) =>
+  const mapRequestStream = (stream: Stream.Stream<Network.BeforeRequestSentParameters, BidiError.BidiError>) =>
     stream.pipe(
       Stream.filter((ev) => belongsToPage(ev.context)),
       Stream.map((ev) => mapRequestEvent(contextId, ev)),
       Stream.mapError(BidiErrors.fromBidiError)
     )
 
-  const mapResponseStream = (stream: Stream.Stream<Network.ResponseCompletedParameters, any>) =>
+  const mapResponseStream = (stream: Stream.Stream<Network.ResponseCompletedParameters, BidiError.BidiError>) =>
     stream.pipe(
       Stream.filter((ev) => belongsToPage(ev.context)),
       Stream.map((ev) => mapResponseEvent(bidi, ev, () => responseDataCollector)),
@@ -1183,7 +1183,6 @@ export const makePage = Effect.fnUntraced(function*(options: {
   return {
     id: contextId,
     page,
-    driver,
     mainFrameUrl: () => frameUrls.get(contextId) ?? "",
     hasDownloadSubscribers: () => downloads.hasSubscribers(),
     syncInterceptors: interceptManager.syncExternal,

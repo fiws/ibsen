@@ -535,7 +535,7 @@ export const json = (
 ): Effect.Effect<FulfillAction, HttpBody.HttpBodyError> =>
   Effect.map(HttpBody.json(data), (encodedBody) =>
     fulfill({
-      status: options?.status ?? 200,
+      status: options?.status,
       statusText: options?.statusText,
       headers: options?.headers,
       body: encodedBody
@@ -566,7 +566,7 @@ export const jsonUnsafe = (
   options?: ResponseOptions | undefined
 ): FulfillAction =>
   fulfill({
-    status: options?.status ?? 200,
+    status: options?.status,
     statusText: options?.statusText,
     headers: options?.headers,
     body: HttpBody.jsonUnsafe(data)
@@ -590,7 +590,7 @@ export const html = (
   options?: ResponseOptions | undefined
 ): FulfillAction =>
   fulfill({
-    status: options?.status ?? 200,
+    status: options?.status,
     statusText: options?.statusText,
     headers: options?.headers,
     body: HttpBody.text(content, "text/html; charset=utf-8")
@@ -612,7 +612,7 @@ export const text = (
   options?: (ResponseOptions & { readonly contentType?: string | undefined }) | undefined
 ): FulfillAction =>
   fulfill({
-    status: options?.status ?? 200,
+    status: options?.status,
     statusText: options?.statusText,
     headers: options?.headers,
     body: HttpBody.text(content, options?.contentType ?? "text/plain; charset=utf-8")
@@ -655,7 +655,7 @@ export const uint8Array = (
   options?: (ResponseOptions & { readonly contentType?: string | undefined }) | undefined
 ): FulfillAction =>
   fulfill({
-    status: options?.status ?? 200,
+    status: options?.status,
     statusText: options?.statusText,
     headers: options?.headers,
     body: HttpBody.uint8Array(bytes, options?.contentType)
@@ -677,7 +677,7 @@ export const body = (
   options?: ResponseOptions | undefined
 ): FulfillAction =>
   fulfill({
-    status: options?.status ?? 200,
+    status: options?.status,
     statusText: options?.statusText,
     headers: options?.headers,
     body: content

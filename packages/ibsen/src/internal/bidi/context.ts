@@ -599,7 +599,6 @@ export const makeContext = Effect.fnUntraced(function*(options: {
     },
     baseUrl: contextOptions?.baseUrl,
     newPage,
-    pages: ensureOpen.pipe(Effect.andThen(Effect.sync(() => Array.from(activePages.values(), (h) => h.page)))),
     pageInfos,
     addRoute: interceptRegistry.addRoute,
     addInitScript,

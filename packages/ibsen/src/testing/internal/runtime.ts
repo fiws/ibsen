@@ -16,8 +16,7 @@ import type * as Page from "../../Page.ts"
 /** @internal */
 export const MatcherResolverSymbol = Symbol.for("ibsen/testing/Network/matcherResolver")
 
-/** @internal */
-export const StepLabelRegistry = new WeakMap<object, string>()
+const StepLabelRegistry = new WeakMap<object, string>()
 
 /** @internal */
 export const setStepLabel = <T extends object>(value: T, label: string): T => {
@@ -29,8 +28,7 @@ export const setStepLabel = <T extends object>(value: T, label: string): T => {
 export const getStepLabel = (value: unknown): string | undefined =>
   typeof value === "object" && value !== null ? StepLabelRegistry.get(value) : undefined
 
-/** @internal */
-export const RawAssertionRegistry = new WeakMap<object, Effect.Effect<void, any, any>>()
+const RawAssertionRegistry = new WeakMap<object, Effect.Effect<void, any, any>>()
 
 /** @internal */
 export const setRawAssertion = <T extends object>(value: T, assertion: Effect.Effect<void, any, any>): T => {
@@ -74,7 +72,6 @@ export type Restore = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect
 
 /** @internal */
 export interface HeldRequestEntry {
-  readonly id: number
   readonly defName: string
   readonly defKey: object
   readonly page: Page.Page
@@ -103,7 +100,6 @@ export interface DialogActionResult {
 
 /** @internal */
 export interface QueuedDialogExpectation {
-  readonly id: number
   readonly label: string
   readonly matcher?: DialogMatcherLike | undefined
   readonly action: (dialog: Dialog.Dialog) => Effect.Effect<DialogActionResult>
@@ -206,7 +202,6 @@ export interface NetworkController {
 /** @internal */
 export interface DialogController {
   readonly isActive: () => boolean
-  readonly ensureInstalled: Effect.Effect<void, BrowserError.BrowserError, Page.Page>
   readonly ensureInstalledOn: (
     page: Page.Page,
     scope: Scope.Scope
@@ -378,8 +373,7 @@ export const formatDialogMismatches = (
   return cause !== undefined ? { actual, cause } : { actual }
 }
 
-/** @internal */
-export const toDialogMismatch = (cause: Cause.Cause<unknown>): DialogMismatch => {
+const toDialogMismatch = (cause: Cause.Cause<unknown>): DialogMismatch => {
   const error = Cause.squash(cause)
   return { message: formatUnknown(error), cause: error }
 }

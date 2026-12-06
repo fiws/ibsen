@@ -1215,12 +1215,12 @@ export const failOnPageError: {
                 Effect.fail(
                   onError !== undefined
                     ? onError(event)
-                    : (InternalErrors.fromReason(
+                    : InternalErrors.fromReason(
                       new BrowserError.EvaluationError({
                         text: event.message,
                         stackTrace: event.stack
                       })
-                    ) as unknown as E2)
+                    )
                 )
             })
           )

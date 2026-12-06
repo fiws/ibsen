@@ -72,7 +72,6 @@ export const makeNetworkController = (
   getPageScope: (page: Page.Page) => Scope.Scope,
   fallbackTimeout: Duration.Duration | undefined
 ): Runtime.NetworkController => {
-  let nextId = 1
   const pending: Array<Runtime.HeldRequestEntry> = []
   const heldDefsByPage = new WeakMap<Page.Page, Set<object>>()
   const heldInFlightByPage = new WeakMap<
@@ -280,7 +279,6 @@ export const makeNetworkController = (
                       }
                     }
                     const entry: Runtime.HeldRequestEntry = {
-                      id: nextId++,
                       defName,
                       defKey,
                       page,

@@ -148,8 +148,7 @@ const getSpec = (locator: Locator.Locator): LocatorSpec => (locator as unknown a
 const getInvalidReason = (locator: Locator.Locator): string | undefined =>
   (locator as unknown as InternalLocatorShape)[InvalidReasonSymbol]
 
-/** @internal */
-export const getDescription = (locator: Locator.Locator): string | undefined =>
+const getDescription = (locator: Locator.Locator): string | undefined =>
   (locator as unknown as InternalLocatorShape)[DescriptionSymbol]
 
 const wrapSpec = (frameChain: ReadonlyArray<LocatorSpec>, spec: LocatorSpec): LocatorSpec =>

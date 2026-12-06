@@ -153,12 +153,9 @@ export const withButtonDown: {
 )
 
 const resolveDragPoint = (
-  target: Locator.Point | Locator.Locator
-): Effect.Effect<Locator.Point, BrowserError.BrowserError, Frame.Frame> => {
-  if (!Locator.isLocator(target)) {
-    return Effect.succeed(target)
-  }
-  return Effect.gen(function*() {
+  target: Locator.Locator
+): Effect.Effect<Locator.Point, BrowserError.BrowserError, Frame.Frame> =>
+  Effect.gen(function*() {
     const frame = yield* Frame.Frame
     const driver = InternalDrivers.getFrameDriver(frame)
     yield* driver.scrollIntoViewIfNeeded(target)
@@ -178,7 +175,6 @@ const resolveDragPoint = (
       y: box.value.y + box.value.height / 2
     }
   })
-}
 
 /**
  * Performs an interrupt-safe mouse drag from `from` to `to`, accepting either
