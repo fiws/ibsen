@@ -21,6 +21,7 @@
     "**/CHANGELOG.md",
     "packages/kurogo/src/bidi-protocol/**/*.ts",
     "packages/kurogo/src/cdp-protocol/**/*.ts",
+    "repos",
     "**/.*",
     "!.github",
     "!.github/**/*",

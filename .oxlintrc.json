@@ -15,7 +15,8 @@
     "!.gitignore",
     "!.oxlintrc.json",
     "!.vscode",
-    "!.vscode/**/*"
+    "!.vscode/**/*",
+    "repos/**"
   ],
   "jsPlugins": ["@kurogo/oxc/oxlint"],
   "overrides": [{
