@@ -1,0 +1,87 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Optional npm dist-tag (e.g. next). Leave empty for latest.
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: Run pnpm stage publish with --dry-run
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage-publish:
+    name: Stage publish kurogo
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/setup@v3
+        with:
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+
+      - name: Verify release tag matches package version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          pkg_version=$(node -p "JSON.parse(require('node:fs').readFileSync('packages/kurogo/package.json', 'utf8')).version")
+          expected_tag="v${pkg_version}"
+          if [ "$RELEASE_TAG" != "$expected_tag" ]; then
+            echo "Release tag '$RELEASE_TAG' does not match packages/kurogo/package.json version '$pkg_version' (expected '$expected_tag')."
+            exit 1
+          fi
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm check
+
+      - name: Check README & codegen
+        run: pnpm readme:check && pnpm codegen:check
+
+      - name: Test types
+        run: pnpm test-types
+
+      - name: Test
+        run: pnpm test --run
+
+      - name: Stage publish to npm
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          args=(--filter kurogo stage publish --access public --provenance --no-git-checks)
+          if [ -n "$INPUT_TAG" ]; then
+            args+=(--tag "$INPUT_TAG")
+          elif [ "$IS_PRERELEASE" = "true" ]; then
+            args+=(--tag next)
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            args+=(--dry-run --force)
+          fi
+          pnpm "${args[@]}"
