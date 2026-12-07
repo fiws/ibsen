@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest"
-import rule from "@ibsen/oxc/oxlint/rules/no-unused-internal"
+import rule from "@kurogo/oxc/oxlint/rules/no-unused-internal"
 import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"

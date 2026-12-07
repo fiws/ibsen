@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
-import * as main from "@ibsen/bidi-generator/main"
+import * as main from "@kurogo/bidi-generator/main"
 import { Cause, Effect, Exit, FileSystem, Layer, Path, Runtime, Stdio, Stream } from "effect"
 import { CliOutput } from "effect/cli"
 import { ChildProcess } from "effect/process"

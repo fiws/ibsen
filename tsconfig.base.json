@@ -28,7 +28,7 @@
     "plugins": [{
       "name": "@effect/language-service",
       "effectFn": ["untraced"],
-      "namespaceImportPackages": ["effect", "@effect/*", "ibsen"],
+      "namespaceImportPackages": ["effect", "@effect/*", "kurogo"],
       "diagnosticSeverity": {
         "globalErrorInEffectFailure": "off",
         "unstableApiUsage": "off",
@@ -47,8 +47,8 @@
             "**/index.mts",
             "**/index.cts",
             "**/test/**/*",
-            "**/packages/ibsen/src/bidi-protocol/**/*",
-            "**/packages/ibsen/src/cdp-protocol/**/*",
+            "**/packages/kurogo/src/bidi-protocol/**/*",
+            "**/packages/kurogo/src/cdp-protocol/**/*",
             "**/packages/tools/**/*"
           ],
           "options": {

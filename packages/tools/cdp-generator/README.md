@@ -1,6 +1,6 @@
-# `@ibsen/cdp-generator`
+# `@kurogo/cdp-generator`
 
-Generates typed, tree-shakeable TypeScript modules for `ibsen/cdp` from Chrome
+Generates typed, tree-shakeable TypeScript modules for `kurogo/cdp` from Chrome
 DevTools Protocol JSON specifications (`browser_protocol.json`,
 `js_protocol.json`, or a live browser's `/json/protocol` endpoint).
 

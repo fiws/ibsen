@@ -2,7 +2,7 @@
  * The `bidigen` command-line program.
  *
  * Reads W3C WebDriver BiDi CDDL files from `--input` (and/or Bikeshed/HTML
- * specs via `--spec`), generates per-module `ibsen/bidi` TypeScript files via
+ * specs via `--spec`), generates per-module `kurogo/bidi` TypeScript files via
  * {@link Generator.generate}, and writes them to `--out` (or verifies freshness
  * with `--check`).
  *
@@ -66,7 +66,7 @@ const importExtensionFlag = Flag.Literals("import-extension", ["js", "ts", "none
 )
 
 const bidiImportFlag = Flag.String("bidi-import").pipe(
-  Flag.withDescription("Module specifier used to import Bidi in generated modules (default: ibsen/bidi/Bidi)"),
+  Flag.withDescription("Module specifier used to import Bidi in generated modules (default: kurogo/bidi/Bidi)"),
   Flag.optional
 )
 
@@ -102,7 +102,7 @@ const root = Command.make("bidigen", {
   noBarrel: noBarrelFlag,
   check: checkFlag
 }).pipe(
-  Command.withDescription("Generate typed ibsen/bidi modules from W3C WebDriver BiDi CDDL specifications."),
+  Command.withDescription("Generate typed kurogo/bidi modules from W3C WebDriver BiDi CDDL specifications."),
   Command.withHandler(Effect.fnUntraced(function*(flags) {
     if (flags.input.length === 0 && flags.spec.length === 0) {
       return yield* new CliError.UserError({

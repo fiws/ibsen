@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import * as Cddl from "@ibsen/bidi-generator/Cddl"
-import * as Generator from "@ibsen/bidi-generator/Generator"
+import * as Cddl from "@kurogo/bidi-generator/Cddl"
+import * as Generator from "@kurogo/bidi-generator/Generator"
 import { Result } from "effect"
 
 const byName = (files: ReadonlyArray<Generator.GeneratedFile>): ReadonlyMap<string, string> =>
@@ -108,7 +108,7 @@ browsingContext.NavigationInfo = {
 }
 `
 
-describe("@ibsen/bidi-generator", () => {
+describe("@kurogo/bidi-generator", () => {
   describe("Cddl.parse", () => {
     it("parses ranges, controls, choices, tuples, index signatures, and comments", () => {
       const parsed = Cddl.parse(sampleRemoteCddl)

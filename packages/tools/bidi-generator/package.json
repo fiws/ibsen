@@ -1,5 +1,5 @@
 {
-  "name": "@ibsen/bidi-generator",
+  "name": "@kurogo/bidi-generator",
   "private": true,
   "type": "module",
   "version": "0.0.0",

@@ -1,5 +1,5 @@
 {
-  "name": "@ibsen/cdp-generator",
+  "name": "@kurogo/cdp-generator",
   "private": true,
   "type": "module",
   "version": "0.0.0",
@@ -27,6 +27,6 @@
     "effect": "catalog:"
   },
   "dependencies": {
-    "ibsen": "workspace:^"
+    "kurogo": "workspace:^"
   }
 }

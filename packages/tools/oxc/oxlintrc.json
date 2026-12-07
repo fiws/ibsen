@@ -15,8 +15,8 @@
         "^effect/(.+/)?[a-z][a-z0-9]*$",
         "^@effect/[^/]+$",
         "^@effect/[^/]+/(.+/)?[a-z][a-z0-9]*$",
-        "^ibsen$",
-        "^ibsen/(.+/)?[a-z][a-z0-9-]*$"
+        "^kurogo$",
+        "^kurogo/(.+/)?[a-z][a-z0-9-]*$"
       ],
       "checkRelativeIndexImports": true
     }],

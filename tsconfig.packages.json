@@ -3,7 +3,7 @@
   "extends": "./tsconfig.base.json",
   "include": [],
   "references": [
-    { "path": "packages/ibsen" },
+    { "path": "packages/kurogo" },
     { "path": "packages/tools/bidi-generator" },
     { "path": "packages/tools/cdp-generator" },
     { "path": "packages/tools/oxc" }

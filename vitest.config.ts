@@ -39,10 +39,10 @@ export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
-      project("ibsen", "packages/ibsen"),
-      project("@ibsen/bidi-generator", "packages/tools/bidi-generator"),
-      project("@ibsen/cdp-generator", "packages/tools/cdp-generator"),
-      project("@ibsen/oxc", "packages/tools/oxc")
+      project("kurogo", "packages/kurogo"),
+      project("@kurogo/bidi-generator", "packages/tools/bidi-generator"),
+      project("@kurogo/cdp-generator", "packages/tools/cdp-generator"),
+      project("@kurogo/oxc", "packages/tools/oxc")
     ]
   }
 })

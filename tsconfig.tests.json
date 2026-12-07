@@ -4,9 +4,9 @@
   "references": [{ "path": "tsconfig.packages.json" }],
   "include": [
     "./vitest.*.ts",
-    "./packages/ibsen/test/**/*.ts",
-    "./packages/ibsen/typetest/**/*.ts",
-    "./packages/ibsen/examples/**/*.ts",
+    "./packages/kurogo/test/**/*.ts",
+    "./packages/kurogo/typetest/**/*.ts",
+    "./packages/kurogo/examples/**/*.ts",
     "./packages/tools/*/test/**/*.ts"
   ],
   "exclude": [
@@ -20,16 +20,16 @@
     "resolveJsonModule": true,
     "types": ["node"],
     "paths": {
-      "ibsen": ["./packages/ibsen/src/index.ts"],
-      "ibsen/testing": ["./packages/ibsen/src/testing/index.ts"],
-      "ibsen/bidi": ["./packages/ibsen/src/bidi/index.ts"],
-      "ibsen/bidi-protocol": ["./packages/ibsen/src/bidi-protocol/index.ts"],
-      "ibsen/cdp": ["./packages/ibsen/src/cdp/index.ts"],
-      "ibsen/cdp-protocol": ["./packages/ibsen/src/cdp-protocol/index.ts"],
-      "ibsen/*": ["./packages/ibsen/src/*.ts"],
-      "@ibsen/bidi-generator/*": ["./packages/tools/bidi-generator/src/*.ts"],
-      "@ibsen/cdp-generator/*": ["./packages/tools/cdp-generator/src/*.ts"],
-      "@ibsen/oxc/*": ["./packages/tools/oxc/src/*.ts"]
+      "kurogo": ["./packages/kurogo/src/index.ts"],
+      "kurogo/testing": ["./packages/kurogo/src/testing/index.ts"],
+      "kurogo/bidi": ["./packages/kurogo/src/bidi/index.ts"],
+      "kurogo/bidi-protocol": ["./packages/kurogo/src/bidi-protocol/index.ts"],
+      "kurogo/cdp": ["./packages/kurogo/src/cdp/index.ts"],
+      "kurogo/cdp-protocol": ["./packages/kurogo/src/cdp-protocol/index.ts"],
+      "kurogo/*": ["./packages/kurogo/src/*.ts"],
+      "@kurogo/bidi-generator/*": ["./packages/tools/bidi-generator/src/*.ts"],
+      "@kurogo/cdp-generator/*": ["./packages/tools/cdp-generator/src/*.ts"],
+      "@kurogo/oxc/*": ["./packages/tools/oxc/src/*.ts"]
     },
     "plugins": [{
       "name": "@effect/language-service",

@@ -1,4 +1,4 @@
-import rule from "@ibsen/oxc/oxlint/rules/no-import-from-barrel-package"
+import rule from "@kurogo/oxc/oxlint/rules/no-import-from-barrel-package"
 import { describe, expect, it } from "vitest"
 import { runRule } from "./utils.ts"
 

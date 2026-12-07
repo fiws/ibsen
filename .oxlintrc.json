@@ -7,8 +7,8 @@
     "**/docs",
     "**/*.tsbuildinfo",
     "**/CHANGELOG.md",
-    "packages/ibsen/src/bidi-protocol/**/*.ts",
-    "packages/ibsen/src/cdp-protocol/**/*.ts",
+    "packages/kurogo/src/bidi-protocol/**/*.ts",
+    "packages/kurogo/src/cdp-protocol/**/*.ts",
     "**/.*",
     "!.github",
     "!.github/**/*",
@@ -17,7 +17,7 @@
     "!.vscode",
     "!.vscode/**/*"
   ],
-  "jsPlugins": ["@ibsen/oxc/oxlint"],
+  "jsPlugins": ["@kurogo/oxc/oxlint"],
   "overrides": [{
     "files": ["**/{test,typetest,examples,scripts}/**"],
     "rules": {

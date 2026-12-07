@@ -206,13 +206,13 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)))
-      '@ibsen/bidi-generator':
+      '@kurogo/bidi-generator':
         specifier: workspace:^
         version: link:packages/tools/bidi-generator
-      '@ibsen/cdp-generator':
+      '@kurogo/cdp-generator':
         specifier: workspace:^
         version: link:packages/tools/cdp-generator
-      '@ibsen/oxc':
+      '@kurogo/oxc':
         specifier: workspace:^
         version: link:packages/tools/oxc
       '@types/node':
@@ -240,7 +240,7 @@ importers:
         specifier: ^5.1.0
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
-  packages/ibsen:
+  packages/kurogo:
     devDependencies:
       effect:
         specifier: 'catalog:'
@@ -264,9 +264,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)(redis@6.4.0)
-      ibsen:
+      kurogo:
         specifier: workspace:^
-        version: link:../../ibsen
+        version: link:../../kurogo
     devDependencies:
       effect:
         specifier: 'catalog:'

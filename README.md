@@ -1,4 +1,4 @@
-# `ibsen`
+# `kurogo`
 
 Effect-native browser automation and end-to-end testing for Chromium (CDP), Firefox (WebDriver BiDi), and TinyBrowser (WebDriver BiDi). It drives a local or remote browser directly (no Playwright or Puppeteer required) with `Scope`-managed lifecycles, reusable locators, and `Schema`-validated evaluation.
 
@@ -7,7 +7,7 @@ Effect-native browser automation and end-to-end testing for Chromium (CDP), Fire
 ## Installation
 
 ```sh
-pnpm add ibsen effect
+pnpm add kurogo effect
 ```
 
 Local browser launching also requires an Effect platform layer such as `@effect/platform-node`:
@@ -23,7 +23,7 @@ Local launching works with an existing Chrome, Chromium, Edge, Firefox, or TinyB
 ```ts
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Layer, Schema } from "effect"
-import { Browser, Chromium, Locator, Page } from "ibsen"
+import { Browser, Chromium, Locator, Page } from "kurogo"
 
 const Summary = Schema.Struct({
   title: Schema.String,
@@ -70,7 +70,7 @@ Compose routes into a table and attach them alongside dialog handlers as a layer
 
 ```ts
 import { Effect, Layer } from "effect"
-import { Dialog, Intercept, Page } from "ibsen"
+import { Dialog, Intercept, Page } from "kurogo"
 
 const routes = Intercept.all([
   Intercept.mockJson("http://localhost:3000/api/items", { items: ["alpha", "beta"] }),
@@ -97,8 +97,8 @@ Use `Intercept.route` when a response depends on request details or ambient Effe
 import { NodeServices } from "@effect/platform-node"
 import { layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { BrowserPool, Chromium, Dialog, Locator } from "ibsen"
-import { Expect } from "ibsen/testing"
+import { BrowserPool, Chromium, Dialog, Locator } from "kurogo"
+import { Expect } from "kurogo/testing"
 
 const addToCartButton = Locator.role("button", { name: "Add to cart" })
 const cartCount = Locator.testId("cart-count")
@@ -132,14 +132,14 @@ Notes when running against real Chromium, Firefox, or TinyBrowser:
 
 ### Multi-step flows with `Play`
 
-For interactive flows that need `Schema`-typed network gates, dialog expectations, deterministic browser clocks, or failure transcripts with pinned call-site stack traces, acquire a scoped `Play` cursor from `ibsen/testing` with `Play.open(...)` (or `Play.make(...)` on an existing `Page`):
+For interactive flows that need `Schema`-typed network gates, dialog expectations, deterministic browser clocks, or failure transcripts with pinned call-site stack traces, acquire a scoped `Play` cursor from `kurogo/testing` with `Play.open(...)` (or `Play.make(...)` on an existing `Page`):
 
 ```ts
 import { NodeServices } from "@effect/platform-node"
 import { assert, layer } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
-import { BrowserPool, Chromium, Locator, Page } from "ibsen"
-import { Dialogs, Network, Play } from "ibsen/testing"
+import { BrowserPool, Chromium, Locator, Page } from "kurogo"
+import { Dialogs, Network, Play } from "kurogo/testing"
 
 const submitButton = Locator.role("button", { name: "Place order" })
 const statusBanner = Locator.role("status")
@@ -205,7 +205,7 @@ layer(poolLayer, { excludeTestServices: true, concurrent: true })("orders", (it)
 
 When a test finishes cleanly, `Play` verifies that no held network request was left unresolved across any page (unless marked with `play.network.keepPending`), no expected dialog went unconsumed, and no fatal page or console error occurred. If the test already failed, those checks are skipped so the original error isn't masked, and `onFailure` hooks receive a `FailureContext` with pre-release snapshots of `pendingRequests`, `pageErrors`, and `consoleErrors`.
 
-Key behaviors in `ibsen/testing`:
+Key behaviors in `kurogo/testing`:
 
 - **Relative URLs with native pushdown.** Relative string `url` patterns in `Network.define` (such as `"/api/orders"` or `"/api/orders/*"`) resolve against the context's `baseUrl` when attached via `hold` or `record`, preserving glob syntax (`*`, `?`, `{a,b}`) and native `urlPattern` pushdown (prefer them over `"**"` prefixes, which disable native pushdown).
 - **Exact `HeldRequest` handles.** `play.network.expect` and single-definition `play.network.expectExact` return a `HeldRequest` handle; pass it to `resolve`, `fulfillJson`, or `keepPending` to target that exact in-flight request (including out-of-order concurrent responses) without re-decoding its body schema.
@@ -220,8 +220,8 @@ Reuse `effect/ui` `Case` definitions served by `DevToolsVite`'s `/__workbench/` 
 import { NodeServices } from "@effect/platform-node"
 import { layer } from "@effect/vitest"
 import { Effect, Layer } from "effect"
-import { Chromium, Locator } from "ibsen"
-import { Workbench } from "ibsen/testing"
+import { Chromium, Locator } from "kurogo"
+import { Workbench } from "kurogo/testing"
 import { TodoItemCases } from "../src/TodoItem.cases.ts"
 
 const testLayer = Layer.merge(
@@ -247,11 +247,11 @@ You can also pass `url` inline to omit `Workbench.layer`, pass a `"<Component>/<
 - **Firefox**: Launches with WebDriver BiDi over a loopback WebSocket via `Firefox.layerLaunch` or `Firefox.layerPool`, or connects remotely via `Firefox.layerConnect` / `Firefox.layerWebSocket`. Because BiDi uses WebSockets, provide `Socket.layerWebSocketConstructorGlobal` from `effect/socket` alongside your platform layer.
 - **TinyBrowser**: Launches a scoped `tinybrowser daemon serve` process over WebDriver BiDi via `TinyBrowser.layerLaunch` or `TinyBrowser.layerPool`, or connects to an existing daemon via `TinyBrowser.layerConnect` / `TinyBrowser.layerWebSocket`. Provide `Socket.layerWebSocketConstructorGlobal` alongside your platform layer. To connect to a running TinyBrowser daemon over CDP instead, use `Chromium.layerConnect`.
 
-When you need a protocol command that isn't wrapped at a high level, drop down to `ibsen/cdp-protocol` or `ibsen/bidi-protocol` directly against the ambient frame:
+When you need a protocol command that isn't wrapped at a high level, drop down to `kurogo/cdp-protocol` or `kurogo/bidi-protocol` directly against the ambient frame:
 
 ```ts
-import { Chromium } from "ibsen"
-import * as Emulation from "ibsen/cdp-protocol/Emulation"
+import { Chromium } from "kurogo"
+import * as Emulation from "kurogo/cdp-protocol/Emulation"
 
 const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
   timezoneId: "Asia/Tokyo"
@@ -262,7 +262,7 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 
 ## Modules
 
-### `ibsen`
+### `kurogo`
 
 | Module                                 | Purpose                                                                   |
 | -------------------------------------- | ------------------------------------------------------------------------- |
@@ -281,7 +281,7 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 | `Chromium` / `Firefox` / `TinyBrowser` | Launchers, remote connectors, pools, and raw CDP/BiDi commands            |
 | `BrowserError`                         | Structured error wrapper and typed failure reasons                        |
 
-### `ibsen/testing`
+### `kurogo/testing`
 
 | Module      | Purpose                                                                |
 | ----------- | ---------------------------------------------------------------------- |
@@ -293,21 +293,21 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 
 ### Protocol & client subpaths
 
-| Entrypoint            | Purpose                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------- |
-| `ibsen/cdp`           | Low-level Effect CDP client, flattened session multiplexer, discovery, and transports |
-| `ibsen/cdp-protocol`  | Pre-generated Chrome DevTools Protocol domain types and command/event descriptors     |
-| `ibsen/bidi`          | Low-level Effect W3C WebDriver BiDi client and transport                              |
-| `ibsen/bidi-protocol` | Pre-generated W3C WebDriver BiDi and Permissions types and command/event descriptors  |
+| Entrypoint             | Purpose                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `kurogo/cdp`           | Low-level Effect CDP client, flattened session multiplexer, discovery, and transports |
+| `kurogo/cdp-protocol`  | Pre-generated Chrome DevTools Protocol domain types and command/event descriptors     |
+| `kurogo/bidi`          | Low-level Effect W3C WebDriver BiDi client and transport                              |
+| `kurogo/bidi-protocol` | Pre-generated W3C WebDriver BiDi and Permissions types and command/event descriptors  |
 
-Individual protocol domains can be imported directly for minimal bundle size (e.g., `ibsen/cdp-protocol/Page`, `ibsen/bidi-protocol/BrowsingContext`).
+Individual protocol domains can be imported directly for minimal bundle size (e.g., `kurogo/cdp-protocol/Page`, `kurogo/bidi-protocol/BrowsingContext`).
 
 ## Examples
 
-Runnable scripts live in [`examples/`](https://github.com/fiws/ibsen/tree/main/packages/ibsen/examples) in the repository:
+Runnable scripts live in [`examples/`](https://github.com/fiws/kurogo/tree/main/packages/kurogo/examples) in the repository:
 
 - `01-locators-and-extraction.ts` — form interaction, `Schema`-validated extraction, and screenshots
 - `02-network-interception-and-events.ts` — route mocking with ambient services, dialog handling, and event expectations
 - `03-cdp-and-concurrent-pages.ts` — pooled concurrent pages, raw CDP commands, PDFs, and `BrowserError` recovery
 
-See [`examples/README.md`](https://github.com/fiws/ibsen/blob/main/packages/ibsen/examples/README.md) for how to run them from the repository root.
+See [`examples/README.md`](https://github.com/fiws/kurogo/blob/main/packages/kurogo/examples/README.md) for how to run them from the repository root.

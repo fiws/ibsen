@@ -1,10 +1,10 @@
 {
-  "name": "@ibsen/oxc",
+  "name": "@kurogo/oxc",
   "private": true,
   "type": "module",
   "version": "0.0.0",
   "license": "MIT",
-  "description": "Opinionated linting configuration and custom oxlint rules for ibsen",
+  "description": "Opinionated linting configuration and custom oxlint rules for kurogo",
   "sideEffects": [],
   "exports": {
     "./package.json": "./package.json",

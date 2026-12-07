@@ -1,4 +1,4 @@
-import rule from "@ibsen/oxc/oxlint/rules/no-js-extension-imports"
+import rule from "@kurogo/oxc/oxlint/rules/no-js-extension-imports"
 import type { Fix, Visitor } from "@oxlint/plugins"
 import { describe, expect, it } from "vitest"
 import { runRule } from "./utils.ts"

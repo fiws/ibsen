@@ -1,5 +1,5 @@
 /**
- * Generates typed `ibsen/bidi` domain modules from W3C WebDriver BiDi CDDL
+ * Generates typed `kurogo/bidi` domain modules from W3C WebDriver BiDi CDDL
  * specifications.
  *
  * @stability experimental
@@ -28,7 +28,7 @@ export { GeneratorError } from "./internal/generate.ts"
 export type GeneratedFile = Internal.GeneratedFile
 
 /**
- * Generates typed `ibsen/bidi` domain modules in memory from one or more
+ * Generates typed `kurogo/bidi` domain modules in memory from one or more
  * WebDriver BiDi CDDL source strings.
  *
  * @stability experimental

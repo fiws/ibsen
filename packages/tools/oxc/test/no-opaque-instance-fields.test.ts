@@ -1,4 +1,4 @@
-import rule from "@ibsen/oxc/oxlint/rules/no-opaque-instance-fields"
+import rule from "@kurogo/oxc/oxlint/rules/no-opaque-instance-fields"
 import { describe, expect, it } from "vitest"
 import { createTestContext, runRule } from "./utils.ts"
 

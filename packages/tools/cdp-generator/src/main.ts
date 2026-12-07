@@ -3,7 +3,7 @@
  *
  * Reads Chrome DevTools Protocol JSON specifications from local `--input` files
  * and/or a live Chromium `--url` (`/json/protocol`), generates per-domain
- * `ibsen/cdp` modules via {@link Generator.generate}, and writes them to
+ * `kurogo/cdp` modules via {@link Generator.generate}, and writes them to
  * `--out` (or verifies freshness with `--check`).
  *
  * @stability experimental
@@ -20,7 +20,7 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import * as Runtime from "effect/Runtime"
-import * as CdpDiscovery from "ibsen/cdp/CdpDiscovery"
+import * as CdpDiscovery from "kurogo/cdp/CdpDiscovery"
 import * as Generator from "./Generator.ts"
 import * as Protocol from "./Protocol.ts"
 
@@ -70,7 +70,7 @@ const importExtensionFlag = Flag.Literals("import-extension", ["js", "ts", "none
 )
 
 const cdpImportFlag = Flag.String("cdp-import").pipe(
-  Flag.withDescription("Module specifier used to import Cdp in generated modules (default: ibsen/cdp/Cdp)"),
+  Flag.withDescription("Module specifier used to import Cdp in generated modules (default: kurogo/cdp/Cdp)"),
   Flag.optional
 )
 
@@ -150,7 +150,7 @@ const root = Command.make("cdpgen", {
   noBarrel: noBarrelFlag,
   check: checkFlag
 }).pipe(
-  Command.withDescription("Generate typed ibsen/cdp modules from Chrome DevTools Protocol JSON specifications."),
+  Command.withDescription("Generate typed kurogo/cdp modules from Chrome DevTools Protocol JSON specifications."),
   Command.withHandler(Effect.fnUntraced(function*(flags) {
     if (flags.input.length === 0 && Option.isNone(flags.url)) {
       return yield* new CliError.UserError({
