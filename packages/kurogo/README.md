@@ -1,8 +1,8 @@
-# `kurogo`
+# kurogo
 
 Effect-native browser automation and end-to-end testing for Chromium (CDP), Firefox (WebDriver BiDi), and TinyBrowser (WebDriver BiDi). It drives a local or remote browser directly (no Playwright or Puppeteer required) with `Scope`-managed lifecycles, reusable locators, and `Schema`-validated evaluation.
 
-> This package is experimental and requires `effect` (`>=4.2.0`).
+[API Documentation](https://fiws.github.io/kurogo/)
 
 ## Installation
 
@@ -103,11 +103,7 @@ import { Expect } from "kurogo/testing"
 const addToCartButton = Locator.role("button", { name: "Add to cart" })
 const cartCount = Locator.testId("cart-count")
 
-const poolLayer = Chromium.layerPool({
-  min: 1,
-  max: 1,
-  maxPagesPerBrowser: 16
-}).pipe(
+const poolLayer = Chromium.layerPool().pipe(
   BrowserPool.withDefaultContext({ viewport: { width: 1280, height: 800 } }),
   BrowserPool.withPageSetup(Dialog.layerAutoDismiss),
   Layer.provide(NodeServices.layer)
@@ -153,7 +149,7 @@ const CreateOrder = Network.define("CreateOrder", {
 
 const SummarySchema = Schema.Struct({ items: Schema.Int, status: Schema.String })
 
-const poolLayer = Chromium.layerPool({ min: 1, max: 1, maxPagesPerBrowser: 16 }).pipe(
+const poolLayer = Chromium.layerPool().pipe(
   BrowserPool.withDefaultContext({
     baseUrl: "http://localhost:3000",
     viewport: { width: 1280, height: 800 }
