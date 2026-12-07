@@ -16,9 +16,11 @@
     "codegen:cdp": "cdpgen --input node_modules/devtools-protocol/json/browser_protocol.json --input node_modules/devtools-protocol/json/js_protocol.json --out packages/kurogo/src/cdp-protocol --import-extension ts --cdp-import ../cdp/Cdp.ts",
     "codegen:bidi": "bidigen --input packages/kurogo/spec/webdriver-bidi-remote.cddl --input packages/kurogo/spec/webdriver-bidi-local.cddl --input packages/kurogo/spec/permissions-remote.cddl --input packages/kurogo/spec/permissions-local.cddl --out packages/kurogo/src/bidi-protocol --import-extension ts --bidi-import ../bidi/Bidi.ts",
     "codegen": "pnpm codegen:cdp && pnpm codegen:bidi",
-    "codegen:check": "pnpm codegen:cdp --check && pnpm codegen:bidi --check"
+    "codegen:check": "pnpm codegen:cdp --check && pnpm codegen:bidi --check",
+    "docgen": "pnpm --filter kurogo docgen"
   },
   "devDependencies": {
+    "@effect/docgen": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/tsgo": "^0.74.2",
     "@effect/vitest": "catalog:",

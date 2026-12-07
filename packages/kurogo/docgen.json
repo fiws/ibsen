@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/@effect/docgen/schema.json",
+  "projectHomepage": "https://github.com/fiws/kurogo",
+  "srcLink": "https://github.com/fiws/kurogo/tree/main/packages/kurogo/src/",
+  "exclude": [
+    "src/**/index.ts",
+    "src/internal/**/*.ts",
+    "src/testing/internal/**/*.ts",
+    "src/cdp-protocol/**/*.ts",
+    "src/bidi-protocol/**/*.ts"
+  ],
+  "parseCompilerOptions": "tsconfig.json",
+  "examplesCompilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "allowImportingTsExtensions": true,
+    "exactOptionalPropertyTypes": true
+  }
+}

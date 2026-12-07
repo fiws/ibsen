@@ -4,8 +4,16 @@ packages:
 
 catalog:
   effect: ^4.2.0
+  "@effect/docgen": ^4.2.0
   "@effect/platform-node": ^4.2.0
   "@effect/vitest": ^4.2.0
 
 allowBuilds:
   dprint: false
+  esbuild: false
+
+peerDependencyRules:
+  allowedVersions:
+    "@effect/docgen>typescript": "7"
+    "tsconfck>typescript": "7"
+  esbuild: set this to true or false
