@@ -309,6 +309,24 @@ export const connect = (
  * Layer that connects a {@link Browser.Browser} to a running TinyBrowser daemon
  * over W3C WebDriver BiDi.
  *
+ * **Example** (Connecting to an already-running TinyBrowser daemon)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { Page, TinyBrowser } from "kurogo"
+ *
+ * const DaemonBrowser = TinyBrowser.layerConnect("http://127.0.0.1:41234").pipe(
+ *   Layer.provide(Socket.layerWebSocketConstructorGlobal)
+ * )
+ *
+ * const program = Page.goto("https://example.com").pipe(
+ *   Effect.andThen(Page.title),
+ *   Page.withIsolated(),
+ *   Effect.provide(DaemonBrowser)
+ * )
+ * ```
+ *
  * @see {@link connect} for the scoped `Effect` variant
  * @see {@link layerWebSocket} to connect without upgrading HTTP schemes
  * @see {@link layerLaunch} for spawning a managed local TinyBrowser daemon
@@ -433,6 +451,24 @@ export const launch: (
 /**
  * Layer that launches a local TinyBrowser daemon over W3C WebDriver BiDi and
  * provides {@link Browser.Browser}.
+ *
+ * **Example** (Launching a scoped local TinyBrowser daemon)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Effect, Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { Page, TinyBrowser } from "kurogo"
+ *
+ * const BrowserLayer = TinyBrowser.layerLaunch().pipe(
+ *   Layer.provide(Layer.mergeAll(NodeServices.layer, Socket.layerWebSocketConstructorGlobal))
+ * )
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("https://example.com")
+ *   return yield* Page.title
+ * }).pipe(Page.withIsolated(), Effect.provide(BrowserLayer))
+ * ```
  *
  * @see {@link launch} for the scoped `Effect` variant
  * @see {@link layerPool} for managing a pool of TinyBrowser processes

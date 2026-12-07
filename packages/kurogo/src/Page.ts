@@ -425,6 +425,20 @@ export const withNew = <A, E, R>(
  * from the ambient {@link Browser.Browser}, co-provides {@link Page} and
  * {@link Frame.Frame} to `effect`, and closes both when `effect` exits.
  *
+ * **Example** (Running an automation workflow in an isolated page)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("/login")
+ *   yield* Locator.fill(Locator.label("Email"), "ada@example.com")
+ *   yield* Locator.click(Locator.role("button", { name: "Sign in" }))
+ *   return yield* Page.url
+ * }).pipe(Page.withIsolated({ baseUrl: "http://localhost:3000" }))
+ * ```
+ *
  * @see {@link layerIsolated} for the `Layer` variant
  * @see {@link withNew} to open a tab in an existing {@link BrowserContext.BrowserContext}
  *
@@ -505,6 +519,24 @@ export const layerTabs: Layer.Layer<Tabs, never, BrowserContext.BrowserContext> 
  *
  * Use with {@link inTab} to switch between multiple named tabs sharing cookies
  * and storage within the same browser context.
+ *
+ * **Example** (Switching between two named tabs in the same browser context)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("/editor").pipe(Page.inTab("editor"))
+ *   yield* Page.goto("/preview").pipe(Page.inTab("preview"))
+ *
+ *   yield* Locator.fill(Locator.label("Title"), "Hello").pipe(Page.inTab("editor"))
+ *   return yield* Page.reload().pipe(
+ *     Effect.andThen(Locator.innerText(Locator.role("heading"))),
+ *     Page.inTab("preview")
+ *   )
+ * }).pipe(Page.withTabs)
+ * ```
  *
  * @see {@link makeTabs} for the scoped `Effect` variant
  * @see {@link layerTabs} for the `Layer` variant
@@ -746,6 +778,23 @@ export const waitForUrl = (
  * When the first argument is a `Schema` (including `Schema.Class`), the value
  * returned by `fn` is decoded with `Schema.toCodecJson(schema)`. Otherwise `fn`
  * is evaluated directly and its awaited result is returned.
+ *
+ * **Example** (Decoding a structured summary from the page DOM)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { Page } from "kurogo"
+ *
+ * const PageSummary = Schema.Struct({
+ *   title: Schema.String,
+ *   linkCount: Schema.Int
+ * })
+ *
+ * const summary = Page.evaluate(PageSummary, () => ({
+ *   title: document.title,
+ *   linkCount: document.querySelectorAll("a").length
+ * }))
+ * ```
  *
  * @stability experimental
  * @category accessors
@@ -1091,6 +1140,16 @@ export const layerConsoleLogger: Layer.Layer<never, BrowserError.BrowserError, P
  * fails, the event subscription is cancelled immediately and `trigger`'s error
  * is propagated.
  *
+ * **Example** (Waiting for an API response triggered by a button click)
+ *
+ * ```ts
+ * import { Locator, Page } from "kurogo"
+ *
+ * const saveResponse = Locator.click(Locator.role("button", { name: "Save" })).pipe(
+ *   Page.expectEvent("response", (res) => res.url.includes("/api/save") && res.ok)
+ * )
+ * ```
+ *
  * @see {@link withPopup} for handling a triggered popup with automatic cleanup
  * @see {@link Download.withDownload} for handling a triggered download with automatic cleanup
  * @see {@link FileChooser.withFileChooser} for handling a triggered file chooser with automatic cleanup
@@ -1183,6 +1242,18 @@ export const expectEvent: {
  * is omitted, fails with {@link BrowserError.EvaluationError}; otherwise fails
  * with the error returned by `onError`.
  *
+ * **Example** (Failing immediately on uncaught runtime exceptions)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator, Page } from "kurogo"
+ *
+ * const strictFlow = Effect.gen(function*() {
+ *   yield* Page.goto("/checkout")
+ *   yield* Locator.click(Locator.role("button", { name: "Pay now" }))
+ * }).pipe(Page.failOnPageError())
+ * ```
+ *
  * @stability experimental
  * @category combinators
  * @since 0.1.0
@@ -1240,6 +1311,22 @@ export const failOnPageError: {
  * Respects `options.timeout` or {@link Browser.DefaultTimeout}. If `trigger`
  * fails or the fiber is interrupted while the popup is opening, any acquired
  * popup is closed cleanly without leaking open tabs.
+ *
+ * **Example** (Handling an OAuth popup window and auto-closing it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator, Page } from "kurogo"
+ *
+ * const authorize = Locator.click(Locator.role("button", { name: "Sign in with SSO" })).pipe(
+ *   Page.withPopup(
+ *     Effect.gen(function*() {
+ *       yield* Locator.click(Locator.role("button", { name: "Approve" }))
+ *       return yield* Page.url
+ *     })
+ *   )
+ * )
+ * ```
  *
  * @see {@link layerOnPopup} for handling background popups declaratively
  * @see {@link expectEvent} for waiting on arbitrary page events

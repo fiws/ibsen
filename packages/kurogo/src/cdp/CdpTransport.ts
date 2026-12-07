@@ -172,6 +172,22 @@ export const makeWebSocket = (
  * Layer that provides {@link CdpTransport} connected to a CDP WebSocket
  * debugger URL.
  *
+ * **Example** (Providing a WebSocket transport to `CdpClient.layer`)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { CdpClient, CdpTransport } from "kurogo/cdp"
+ *
+ * const TransportLayer = CdpTransport.layerWebSocket("ws://127.0.0.1:9222/devtools/browser/example", {
+ *   openTimeout: "5 seconds"
+ * }).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+ *
+ * const ClientLayer = CdpClient.layer({ timeout: "10 seconds" }).pipe(
+ *   Layer.provide(TransportLayer)
+ * )
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0

@@ -337,6 +337,23 @@ export const waitForUrl = (
  * returned by `fn` is decoded with `Schema.toCodecJson(schema)`. Otherwise `fn`
  * is evaluated directly and its awaited result is returned.
  *
+ * **Example** (Schema-validated evaluation inside the ambient frame)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { Frame } from "kurogo"
+ *
+ * const Metrics = Schema.Struct({
+ *   title: Schema.String,
+ *   headingCount: Schema.Int
+ * })
+ *
+ * const readMetrics = Frame.evaluate(Metrics, () => ({
+ *   title: document.title,
+ *   headingCount: document.querySelectorAll("h1, h2").length
+ * }))
+ * ```
+ *
  * @stability experimental
  * @category accessors
  * @since 0.1.0
@@ -387,6 +404,20 @@ export const waitForFunction = <Args extends ReadonlyArray<unknown>, R>(
  *
  * Use to execute `Locator.*` and `Frame.*` operations inside an iframe (or a
  * chain of nested iframes) without threading frame handles manually.
+ *
+ * **Example** (Filling a payment form inside an embedded iframe)
+ *
+ * ```ts
+ * import { Effect, Redacted } from "effect"
+ * import { Frame, Locator } from "kurogo"
+ *
+ * const paymentIframe = Locator.css("iframe[title='Card input']")
+ *
+ * const enterCard = Effect.gen(function*() {
+ *   yield* Locator.fill(Locator.label("Card number"), Redacted.make("4242424242424242"))
+ *   yield* Locator.click(Locator.role("button", { name: "Pay" }))
+ * }).pipe(Frame.within(paymentIframe))
+ * ```
  *
  * @see {@link layerWithin} for the `Layer` variant
  * @see {@link inChild} for selecting a child frame by index, name, or URL
@@ -468,6 +499,16 @@ const matchChildFrame = (
  *
  * Fails with {@link BrowserError.ActionabilityError} when no direct child frame
  * matches `selector`.
+ *
+ * **Example** (Selecting a child frame by URL pattern)
+ *
+ * ```ts
+ * import { Frame, Locator } from "kurogo"
+ *
+ * const readWidgetTitle = Locator.innerText(Locator.role("heading")).pipe(
+ *   Frame.inChild(/\/embed\/widget/)
+ * )
+ * ```
  *
  * @see {@link within} for auto-waiting on an `<iframe>` locator
  * @see {@link children} for inspecting child {@link FrameInfo} snapshots

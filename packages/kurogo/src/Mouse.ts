@@ -115,6 +115,21 @@ export const wheel = (
  * of `effect`, guaranteeing the button is released even if `effect` fails or
  * is interrupted.
  *
+ * **Example** (Drawing a stroke on a canvas with the mouse button held)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Mouse } from "kurogo"
+ *
+ * const drawLine = Effect.gen(function*() {
+ *   yield* Mouse.move(100, 100)
+ *   yield* Effect.gen(function*() {
+ *     yield* Mouse.move(250, 100, { steps: 10 })
+ *     yield* Mouse.move(250, 220, { steps: 10 })
+ *   }).pipe(Mouse.withButtonDown())
+ * })
+ * ```
+ *
  * @see {@link drag} for dragging between two coordinates or locators
  *
  * @stability experimental
@@ -188,6 +203,17 @@ const resolveDragPoint = (
  * {@link Frame.Frame} is also required to scroll the element into view and
  * resolve its center point. The mouse button is always released in a finalizer
  * if the drag fails or is interrupted.
+ *
+ * **Example** (Dragging a card between Kanban columns)
+ *
+ * ```ts
+ * import { Locator, Mouse } from "kurogo"
+ *
+ * const card = Locator.text("Write docs")
+ * const doneColumn = Locator.role("region", { name: "Done" })
+ *
+ * const moveCard = Mouse.drag(card, doneColumn, { steps: 12 })
+ * ```
  *
  * @see {@link withButtonDown} for custom pointer sequences while holding a button
  *

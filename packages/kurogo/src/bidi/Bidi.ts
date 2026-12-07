@@ -159,6 +159,17 @@ export const isEvent = (u: unknown): u is Event.Any => Predicate.hasProperty(u, 
  * Pass a method name directly for commands with no parameters or result, or
  * supply `<Params, Result>()` first to preserve the literal method type.
  *
+ * **Example** (Defining zero-overhead WebDriver BiDi command descriptors)
+ *
+ * ```ts
+ * import { Bidi } from "kurogo/bidi"
+ *
+ * const sessionStatus = Bidi.command<void, { readonly ready: boolean; readonly message: string }>()(
+ *   "session.status"
+ * )
+ * const sessionEnd = Bidi.command("session.end")
+ * ```
+ *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
@@ -242,6 +253,20 @@ const makeResultDecoder = <Result extends Schema.Codec<any, any, never, never>>(
  *
  * Validation failures surface as a {@link BidiError.BidiError} with a
  * {@link BidiError.ValidationError} reason.
+ *
+ * **Example** (Defining a Schema-validated WebDriver BiDi command)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { Bidi } from "kurogo/bidi"
+ *
+ * const sessionStatus = Bidi.commandSchema("session.status", {
+ *   result: Schema.Struct({
+ *     ready: Schema.Boolean,
+ *     message: Schema.String
+ *   })
+ * })
+ * ```
  *
  * @stability experimental
  * @category constructors

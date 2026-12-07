@@ -169,6 +169,22 @@ export const makeWebSocket = (
  * Layer that provides {@link BidiTransport} connected to a WebDriver BiDi
  * WebSocket URL.
  *
+ * **Example** (Providing a WebSocket transport to `BidiClient.layer`)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { BidiClient, BidiTransport } from "kurogo/bidi"
+ *
+ * const TransportLayer = BidiTransport.layerWebSocket("ws://127.0.0.1:9222/session", {
+ *   openTimeout: "5 seconds"
+ * }).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal))
+ *
+ * const ClientLayer = BidiClient.layer({ timeout: "10 seconds" }).pipe(
+ *   Layer.provide(TransportLayer)
+ * )
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0

@@ -179,6 +179,22 @@ export const layerAutoDismiss: Layer.Layer<never, BrowserError.BrowserError, Pag
  * Registers a JavaScript dialog handler on the ambient {@link Page.Page}
  * service for the duration of `effect`, unregistering it when `effect` exits.
  *
+ * **Example** (Responding differently to confirm and prompt dialogs)
+ *
+ * ```ts
+ * import { Dialog, Locator } from "kurogo"
+ *
+ * const program = Locator.click(Locator.role("button", { name: "Delete item" })).pipe(
+ *   Dialog.withHandler((dialog) =>
+ *     dialog.type === "prompt"
+ *       ? Dialog.accept("DELETE")
+ *       : dialog.type === "confirm"
+ *       ? Dialog.accept()
+ *       : Dialog.dismiss
+ *   )
+ * )
+ * ```
+ *
  * @see {@link layer} for the `Layer` variant
  * @see {@link withAutoAccept} to accept all dialogs during an effect
  * @see {@link withAutoDismiss} to dismiss all dialogs during an effect
@@ -209,6 +225,16 @@ export const withHandler: {
 /**
  * Automatically accepts JavaScript dialogs on the ambient {@link Page.Page}
  * service for the duration of `effect`, optionally supplying prompt text.
+ *
+ * **Example** (Accepting a prompt dialog with custom input)
+ *
+ * ```ts
+ * import { Dialog, Locator } from "kurogo"
+ *
+ * const rename = Locator.click(Locator.role("button", { name: "Rename" })).pipe(
+ *   Dialog.withAutoAccept("Q4 Report")
+ * )
+ * ```
  *
  * @see {@link layerAutoAccept} for the `Layer` variant
  * @see {@link withAutoDismiss} to dismiss dialogs automatically instead

@@ -162,6 +162,23 @@ export const BidiErrorReason: Schema.Union<[
  * Use `Effect.catchReason` or `Effect.catchReasons` to recover from selected
  * reasons. The error's `message` and `cause` come from its reason.
  *
+ * **Example** (Handling WebDriver BiDi timeout and protocol errors)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BidiClient } from "kurogo/bidi"
+ * import { Session } from "kurogo/bidi-protocol"
+ *
+ * const checkStatus = Effect.flatMap(BidiClient.BidiClient, (bidi) =>
+ *   bidi.send(Session.status)
+ * ).pipe(
+ *   Effect.catchReasons("BidiError", {
+ *     TimeoutError: () => Effect.succeed({ ready: false, message: "timed out" }),
+ *     ProtocolError: (err) => Effect.succeed({ ready: false, message: err.description })
+ *   })
+ * )
+ * ```
+ *
  * @stability experimental
  * @category errors
  * @since 0.1.0

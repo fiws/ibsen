@@ -417,6 +417,25 @@ export const connect = (
  * endpoint (resolved via `CdpDiscovery.getVersion`) or a direct WebSocket
  * debugger URL.
  *
+ * **Example** (Connecting to a remote Chromium DevTools endpoint)
+ *
+ * ```ts
+ * import { NodeHttpClient } from "@effect/platform-node"
+ * import { Effect, Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { Chromium, Page } from "kurogo"
+ *
+ * const RemoteBrowser = Chromium.layerConnect("http://127.0.0.1:9222").pipe(
+ *   Layer.provide(Layer.mergeAll(NodeHttpClient.layerUndici, Socket.layerWebSocketConstructorGlobal))
+ * )
+ *
+ * const program = Page.goto("https://example.com").pipe(
+ *   Effect.andThen(Page.title),
+ *   Page.withIsolated(),
+ *   Effect.provide(RemoteBrowser)
+ * )
+ * ```
+ *
  * @see {@link connect} for the scoped `Effect` variant
  * @see {@link layerWebSocket} to connect directly to a WebSocket URL without requiring `HttpClient`
  *
@@ -602,6 +621,21 @@ export const launch: (
  * Layer that launches Chromium over `--remote-debugging-pipe` and provides
  * {@link Browser.Browser}.
  *
+ * **Example** (Launching local headless Chromium and reading a page title)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Effect, Layer } from "effect"
+ * import { Chromium, Page } from "kurogo"
+ *
+ * const BrowserLayer = Chromium.layerLaunch().pipe(Layer.provide(NodeServices.layer))
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("https://example.com")
+ *   return yield* Page.title
+ * }).pipe(Page.withIsolated(), Effect.provide(BrowserLayer))
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0
@@ -723,6 +757,19 @@ export const cdpSession: Effect.Effect<CdpClient.CdpSession, BrowserError.Browse
  * omit `params`; commands with required parameters enforce passing them at
  * compile time. Fails with {@link BrowserError.UnsupportedError} when called
  * against a non-CDP browser backend.
+ *
+ * **Example** (Sending a typed CDP command to the current frame)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Chromium, Page } from "kurogo"
+ * import { Emulation } from "kurogo/cdp-protocol"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Chromium.send(Emulation.setCPUThrottlingRate, { rate: 4 })
+ *   yield* Page.goto("https://example.com")
+ * })
+ * ```
  *
  * @see {@link cdpSession} for accessing the raw `CdpSession` directly
  * @see {@link cdp} for accessing the root `CdpClient`

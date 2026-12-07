@@ -107,6 +107,20 @@ export const up = (key: string): Effect.Effect<void, BrowserError.BrowserError, 
  * `effect`, guaranteeing `keyUp` is dispatched even if `effect` fails or is
  * interrupted.
  *
+ * **Example** (Range-selecting rows while holding Shift)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Keyboard, Locator } from "kurogo"
+ *
+ * const rows = Locator.role("row")
+ *
+ * const selectRange = Effect.gen(function*() {
+ *   yield* Locator.click(Locator.nth(rows, 0))
+ *   yield* Locator.click(Locator.nth(rows, 3)).pipe(Keyboard.withHeld("Shift"))
+ * })
+ * ```
+ *
  * @see {@link shortcut} for pressing a chord of keys atomically
  *
  * @stability experimental
@@ -142,6 +156,18 @@ export const withHeld: {
  * on the ambient {@link Page.Page}, holding all leading modifier keys, pressing
  * the final key, and releasing every held key in reverse order even on failure
  * or interruption.
+ *
+ * **Example** (Opening a command palette with a keyboard chord)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Keyboard, Locator } from "kurogo"
+ *
+ * const openPalette = Effect.gen(function*() {
+ *   yield* Keyboard.shortcut("Control", "KeyK")
+ *   yield* Locator.waitFor(Locator.role("dialog", { name: "Command Palette" }))
+ * })
+ * ```
  *
  * @see {@link withHeld} for holding a key across an arbitrary effect
  *

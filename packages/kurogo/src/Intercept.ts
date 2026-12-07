@@ -929,6 +929,21 @@ export const setPostData: {
 /**
  * Creates a single-rule {@link Route} pairing `matcher` with `handler`.
  *
+ * **Example** (Conditionally fulfilling or forwarding requests with modified headers)
+ *
+ * ```ts
+ * import { Intercept } from "kurogo"
+ *
+ * const apiRoute = Intercept.route("https://api.example.com/*", (req) =>
+ *   req.method === "POST"
+ *     ? Intercept.jsonUnsafe({ ok: true }).pipe(
+ *       Intercept.setStatus(201),
+ *       Intercept.setHeader("x-mocked", "true")
+ *     )
+ *     : Intercept.proceed().pipe(Intercept.setHeader("x-trace-id", "test-run-1"))
+ * )
+ * ```
+ *
  * @see {@link all} to combine multiple routes in order
  * @see {@link layer} to attach a route to the ambient {@link Page.Page}
  *
@@ -951,6 +966,22 @@ export const route = <R = never>(
  * Rules are evaluated in declaration order (first-match-wins). When a rule
  * returns {@link fallback}, evaluation continues to the next matching rule
  * with accumulated overrides merged case-insensitively.
+ *
+ * **Example** (Composing a route table with delays, mocks, and asset blocking)
+ *
+ * ```ts
+ * import { Intercept, Page } from "kurogo"
+ *
+ * const routes = Intercept.all([
+ *   Intercept.delay("http://localhost:3000/api/items", "150 millis"),
+ *   Intercept.mockJson("http://localhost:3000/api/items", { items: ["alpha", "beta"] }),
+ *   Intercept.block({ resourceType: ["image", "font"] })
+ * ])
+ *
+ * const program = Page.goto("http://localhost:3000").pipe(
+ *   Intercept.withRoute(routes)
+ * )
+ * ```
  *
  * @see {@link route} for creating a single-rule route
  *
@@ -1168,6 +1199,25 @@ export const modifyRequestHeaders: {
  * Forces `stage: "response"` on `matcher` while preserving static `urlPattern`
  * and `resourceType` fields for native backend pushdown.
  *
+ * **Example** (Rewriting a live JSON response body before the page sees it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Intercept } from "kurogo"
+ *
+ * const patchFeatureFlags = Intercept.modifyResponse(
+ *   "http://localhost:3000/api/config",
+ *   (req) =>
+ *     req.responseBody.pipe(
+ *       Effect.map((bytes) => {
+ *         const current = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>
+ *         return Intercept.jsonUnsafe({ ...current, betaEnabled: true })
+ *       }),
+ *       Effect.catch(() => Effect.succeed(Intercept.proceed()))
+ *     )
+ * )
+ * ```
+ *
  * @see {@link modifyRequestHeaders} for modifying outgoing request headers
  *
  * @stability experimental
@@ -1189,6 +1239,25 @@ export const modifyResponse = <R = never>(
  * Use to add cross-cutting behavior such as logging, response header
  * injection, timing, or conditional short-circuiting across an entire
  * {@link Route} tree.
+ *
+ * **Example** (Logging every intercepted request and tagging mocked responses)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Intercept } from "kurogo"
+ *
+ * const routes = Intercept.mockJson("http://localhost:3000/api/user", { name: "Ada" }).pipe(
+ *   Intercept.middleware((req, next) =>
+ *     Effect.gen(function*() {
+ *       yield* Effect.logInfo(`Intercepted ${req.method} ${req.url}`)
+ *       const action = yield* next
+ *       return action._tag === "Fulfill"
+ *         ? Intercept.setHeader(action, "x-intercepted", "true")
+ *         : action
+ *     })
+ *   )
+ * )
+ * ```
  *
  * @stability experimental
  * @category combinators

@@ -347,6 +347,17 @@ export const BrowserErrorReason: Schema.Union<[
  * Use `Effect.catchReason` or `Effect.catchReasons` to recover from selected
  * reasons. The error's `message` and `cause` delegate to its `reason`.
  *
+ * **Example** (Recovering from specific browser error reasons)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator } from "kurogo"
+ *
+ * const banner = Locator.textContent(Locator.css(".promo-banner")).pipe(
+ *   Effect.catchReason("BrowserError", "TimeoutError", () => Effect.succeed(null))
+ * )
+ * ```
+ *
  * @stability experimental
  * @category errors
  * @since 0.1.0
@@ -398,6 +409,20 @@ export const isBrowserErrorReason = (u: unknown): u is BrowserErrorReason => Pre
  * Matches {@link BrowserError} values whose `reason` is a
  * {@link TimeoutError}, {@link TransportError}, or {@link NavigationError}.
  *
+ * **Example** (Retrying transient navigation failures)
+ *
+ * ```ts
+ * import { Effect, Schedule } from "effect"
+ * import { BrowserError, Page } from "kurogo"
+ *
+ * const resilientGoto = Page.goto("https://example.com").pipe(
+ *   Effect.retry({
+ *     while: BrowserError.isTransient,
+ *     schedule: Schedule.recurs(2)
+ *   })
+ * )
+ * ```
+ *
  * @see {@link isReason} for matching a specific {@link BrowserErrorReason} tag
  *
  * @stability experimental
@@ -419,6 +444,20 @@ export const isTransient = (error: unknown): boolean =>
  *
  * Use with `Effect.catchIf` or `Effect.retry` to narrow and handle a specific
  * failure reason across any browser backend.
+ *
+ * **Example** (Narrowing a strict-mode error with `Effect.catchIf`)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BrowserError, Locator } from "kurogo"
+ *
+ * const safeClick = Locator.click(Locator.role("button")).pipe(
+ *   Effect.catchIf(
+ *     BrowserError.isReason("StrictModeError"),
+ *     (err) => Effect.logWarning(`Matched ${err.reason.count} buttons for ${err.reason.selector}`)
+ *   )
+ * )
+ * ```
  *
  * @see {@link isTransient} for matching common retryable failures
  *

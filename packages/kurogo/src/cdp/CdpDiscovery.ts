@@ -136,6 +136,20 @@ const fetchJson = <A>(
  * Fetches browser metadata and the root `webSocketDebuggerUrl` from
  * `GET <endpoint>/json/version`.
  *
+ * **Example** (Discovering a remote Chromium debugger URL and open targets)
+ *
+ * ```ts
+ * import { NodeHttpClient } from "@effect/platform-node"
+ * import { Effect } from "effect"
+ * import { CdpDiscovery } from "kurogo/cdp"
+ *
+ * const inspect = Effect.gen(function*() {
+ *   const version = yield* CdpDiscovery.getVersion("http://127.0.0.1:9222")
+ *   const targets = yield* CdpDiscovery.listTargets("http://127.0.0.1:9222")
+ *   return { browser: version.Browser, pages: targets.filter((t) => t.type === "page") }
+ * }).pipe(Effect.provide(NodeHttpClient.layerUndici))
+ * ```
+ *
  * @stability experimental
  * @category discovery
  * @since 0.1.0

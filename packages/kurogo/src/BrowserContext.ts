@@ -366,6 +366,24 @@ export const layerDefault: Layer.Layer<BrowserContext, never, Browser.Browser> =
  * {@link Browser.Browser}, provides it to `effect`, and disposes it when
  * `effect` exits.
  *
+ * **Example** (Running a workflow inside an isolated context)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BrowserContext, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("/dashboard")
+ *   return yield* Page.title
+ * }).pipe(
+ *   Page.withNew,
+ *   BrowserContext.withNew({
+ *     baseUrl: "http://localhost:3000",
+ *     viewport: { width: 1280, height: 800 }
+ *   })
+ * )
+ * ```
+ *
  * @see {@link layer} for the `Layer` variant
  *
  * @stability experimental
@@ -442,6 +460,19 @@ export const pages: Effect.Effect<ReadonlyArray<Page.PageInfo>, BrowserError.Bro
  * {@link BrowserContext} service in context, removing it when the layer scope
  * closes.
  *
+ * **Example** (Seeding a global flag before page scripts run)
+ *
+ * ```ts
+ * import { BrowserContext } from "kurogo"
+ *
+ * const flagLayer = BrowserContext.layerInitScript(
+ *   (env: string) => {
+ *     ;(globalThis as { __APP_ENV__?: string }).__APP_ENV__ = env
+ *   },
+ *   "staging"
+ * )
+ * ```
+ *
  * @see {@link withInitScript} for the `Effect` combinator variant
  *
  * @stability experimental
@@ -504,6 +535,25 @@ export const cookies = (
 
 /**
  * Sets cookies on the {@link BrowserContext} service in context.
+ *
+ * **Example** (Seeding a session cookie before navigation)
+ *
+ * ```ts
+ * import { Effect, Redacted } from "effect"
+ * import { BrowserContext, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* BrowserContext.setCookies([
+ *     {
+ *       name: "session",
+ *       value: Redacted.make("secret-token"),
+ *       url: "http://localhost:3000",
+ *       httpOnly: true
+ *     }
+ *   ])
+ *   yield* Page.goto("http://localhost:3000/account")
+ * })
+ * ```
  *
  * @stability experimental
  * @category accessors
@@ -608,6 +658,25 @@ export const storageState: Effect.Effect<StorageState, BrowserError.BrowserError
  * One-shot init scripts for unvisited origins are scoped to the layer's
  * lifetime and are removed if the layer scope closes before those origins are
  * visited; cookies and already-hydrated origins persist in the context.
+ *
+ * **Example** (Capturing and re-hydrating authenticated storage state)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BrowserContext, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   const state = yield* BrowserContext.storageState.pipe(
+ *     BrowserContext.withNew({ baseUrl: "http://localhost:3000" })
+ *   )
+ *
+ *   yield* Page.goto("/account").pipe(
+ *     Page.withNew,
+ *     Effect.provide(BrowserContext.layerStorageState(state)),
+ *     BrowserContext.withNew({ baseUrl: "http://localhost:3000" })
+ *   )
+ * })
+ * ```
  *
  * @see {@link storageState}
  * @see {@link ContextOptions}

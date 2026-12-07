@@ -467,6 +467,24 @@ export const launch: (
  * Layer that launches Firefox over WebDriver BiDi and provides
  * {@link Browser.Browser}.
  *
+ * **Example** (Launching local headless Firefox over WebDriver BiDi)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Effect, Layer } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { Firefox, Page } from "kurogo"
+ *
+ * const BrowserLayer = Firefox.layerLaunch().pipe(
+ *   Layer.provide(Layer.mergeAll(NodeServices.layer, Socket.layerWebSocketConstructorGlobal))
+ * )
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("https://example.com")
+ *   return yield* Page.title
+ * }).pipe(Page.withIsolated(), Effect.provide(BrowserLayer))
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0
@@ -562,6 +580,20 @@ export const bidiContext: Effect.Effect<
  * `BidiClient` and are not implicitly scoped to the ambient frame; commands
  * that target a specific browsing context must pass `yield* Firefox.bidiContext`
  * explicitly in their parameters.
+ *
+ * **Example** (Sending a typed WebDriver BiDi command for the current frame)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Firefox } from "kurogo"
+ * import { BrowsingContext } from "kurogo/bidi-protocol"
+ *
+ * const captureBase64 = Effect.gen(function*() {
+ *   const context = yield* Firefox.bidiContext
+ *   const result = yield* Firefox.send(BrowsingContext.captureScreenshot, { context })
+ *   return result.data
+ * })
+ * ```
  *
  * @see {@link bidiContext} for reading the ambient frame's BiDi browsing context ID
  * @see {@link bidi} for reading the browser's root `BidiClient`

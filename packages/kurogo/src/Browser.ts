@@ -65,6 +65,18 @@ export const DefaultTimeout: Context.Reference<Duration.Duration | undefined> = 
  * Pass `"Infinity"` or `Duration.infinity` to disable a browser-level
  * `defaultTimeout` for the wrapped effect.
  *
+ * **Example** (Applying a default timeout to a navigation workflow)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Browser, Locator, Page } from "kurogo"
+ *
+ * const program = Effect.gen(function*() {
+ *   yield* Page.goto("https://example.com")
+ *   yield* Locator.click(Locator.role("link", { name: "More information" }))
+ * }).pipe(Browser.withDefaultTimeout("10 seconds"))
+ * ```
+ *
  * @see {@link DefaultTimeout}
  *
  * @stability experimental
@@ -180,6 +192,23 @@ export const contexts: Effect.Effect<
  * {@link BrowserContext.ContextOptions} (with per-call options taking
  * precedence).
  *
+ * **Example** (Setting a default baseUrl and viewport on a browser layer)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Layer } from "effect"
+ * import { Browser, Chromium } from "kurogo"
+ *
+ * const AppBrowser = Chromium.layerLaunch().pipe(
+ *   Browser.withDefaultContext({
+ *     baseUrl: "http://localhost:3000",
+ *     viewport: { width: 1280, height: 800 },
+ *     colorScheme: "dark"
+ *   }),
+ *   Layer.provide(NodeServices.layer)
+ * )
+ * ```
+ *
  * @see {@link withContextSetup} for running scoped setup on every created context
  * @see {@link withPageSetup} for running scoped setup on every opened page
  *
@@ -268,6 +297,24 @@ export const withContextSetup: {
  * Transforms a `Layer` providing {@link Browser} so every newly opened page
  * runs the scoped `setup` layer or effect (with `Page | Frame` provided) before
  * being handed to callers.
+ *
+ * **Example** (Blocking third-party images and auto-accepting dialogs on every page)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Layer } from "effect"
+ * import { Browser, Chromium, Dialog, Intercept } from "kurogo"
+ *
+ * const pageSetup = Layer.mergeAll(
+ *   Intercept.layer(Intercept.block({ resourceType: "image" })),
+ *   Dialog.layerAutoAccept()
+ * )
+ *
+ * const AppBrowser = Chromium.layerLaunch().pipe(
+ *   Browser.withPageSetup(pageSetup),
+ *   Layer.provide(NodeServices.layer)
+ * )
+ * ```
  *
  * @see {@link withDefaultContext} for configuring default context options
  * @see {@link withContextSetup} for running scoped setup on every created context
@@ -402,6 +449,32 @@ export const isSessions = (u: unknown): u is Sessions<any> => Predicate.hasPrope
  * Use when running multi-user or multi-persona workflows (such as `"admin"` and
  * `"guest"`) that need separate cookies, storage, and active pages kept alive
  * across interleaved steps and closed automatically when the scope closes.
+ *
+ * **Example** (Interleaving two isolated user personas in one test)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Browser, Locator, Page } from "kurogo"
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function*() {
+ *     const sessions = yield* Browser.makeSessions({
+ *       admin: { baseUrl: "http://localhost:3000" },
+ *       viewer: { baseUrl: "http://localhost:3000" }
+ *     })
+ *
+ *     yield* Page.goto("/publish").pipe(
+ *       Effect.andThen(Locator.click(Locator.role("button", { name: "Publish" }))),
+ *       sessions.withPage("admin")
+ *     )
+ *
+ *     yield* Page.goto("/feed").pipe(
+ *       Effect.andThen(Locator.waitFor(Locator.text("Published"))),
+ *       sessions.withPage("viewer")
+ *     )
+ *   })
+ * )
+ * ```
  *
  * @stability experimental
  * @category constructors

@@ -771,6 +771,31 @@ export const layer = (options?: {
  * Layer that connects a {@link CdpClient} directly to a CDP WebSocket debugger
  * URL.
  *
+ * **Example** (Attaching to a target and navigating with typed CDP commands)
+ *
+ * ```ts
+ * import { Effect, Layer, Stream } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { Cdp, CdpClient } from "kurogo/cdp"
+ * import { Page } from "kurogo/cdp-protocol"
+ *
+ * const ClientLayer = CdpClient.layerWebSocket("ws://127.0.0.1:9222/devtools/browser/example").pipe(
+ *   Layer.provide(Socket.layerWebSocketConstructorGlobal)
+ * )
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function*() {
+ *     const cdp = yield* CdpClient.CdpClient
+ *     const { targetId } = yield* cdp.send(Cdp.Target.createTarget, { url: "about:blank" })
+ *     const session = yield* cdp.attach(targetId)
+ *     yield* session.send(Page.enable)
+ *     const loads = yield* session.subscribe(Page.loadEventFired)
+ *     yield* session.send(Page.navigate, { url: "https://example.com" })
+ *     return yield* Stream.runHead(loads)
+ *   })
+ * ).pipe(Effect.provide(ClientLayer))
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0

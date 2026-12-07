@@ -572,6 +572,29 @@ export const makeWebSocket = (
  * Layer that provides {@link BidiClient} connected directly to a WebDriver BiDi
  * WebSocket URL.
  *
+ * **Example** (Starting a WebDriver BiDi session and subscribing to log events)
+ *
+ * ```ts
+ * import { Effect, Layer, Stream } from "effect"
+ * import * as Socket from "effect/socket/Socket"
+ * import { BidiClient } from "kurogo/bidi"
+ * import { Log, Session } from "kurogo/bidi-protocol"
+ *
+ * const ClientLayer = BidiClient.layerWebSocket("ws://127.0.0.1:9222/session").pipe(
+ *   Layer.provide(Socket.layerWebSocketConstructorGlobal)
+ * )
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function*() {
+ *     const bidi = yield* BidiClient.BidiClient
+ *     yield* bidi.send(Session.new$, { capabilities: {} })
+ *     const entries = yield* bidi.subscribe(Log.entryAdded)
+ *     yield* bidi.send(Session.subscribe, { events: ["log.entryAdded"] })
+ *     return yield* Stream.runHead(entries)
+ *   })
+ * ).pipe(Effect.provide(ClientLayer))
+ * ```
+ *
  * @stability experimental
  * @category layers
  * @since 0.1.0

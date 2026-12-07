@@ -1014,6 +1014,25 @@ const errorFactory: InternalPlay.PlayErrorFactory = {
  * not consumed, or a fatal page/console error occurred. Held requests are
  * always aborted cleanly during scope teardown.
  *
+ * **Example** (Attaching a Play cursor to an existing ambient Page)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator, Page } from "kurogo"
+ * import { Play } from "kurogo/testing"
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function*() {
+ *     const play = yield* Play.make({
+ *       html: "<button>Save</button><output></output>",
+ *       failOnPageError: true
+ *     })
+ *     yield* play.click(Locator.role("button", { name: "Save" }))
+ *     yield* play.expect(Locator.role("button")).toBeEnabled()
+ *   })
+ * ).pipe(Page.withIsolated())
+ * ```
+ *
  * @see {@link open} to acquire an isolated page from {@link BrowserPool.BrowserPool}
  * @see {@link Play} for the cursor methods
  *

@@ -195,6 +195,20 @@ export const layerFromBrowser = (options?: {
  * blank page, run page setups, then perform the optional initial `goto` when
  * `url` is provided.
  *
+ * **Example** (Scraping multiple URLs concurrently with bounded pool checkouts)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BrowserPool, Page } from "kurogo"
+ *
+ * const scrapeTitles = (urls: ReadonlyArray<string>) =>
+ *   Effect.forEach(
+ *     urls,
+ *     (url) => Page.title.pipe(BrowserPool.withPage(url)),
+ *     { concurrency: 4 }
+ *   )
+ * ```
+ *
  * @see {@link layerPage} for the `Layer` variant
  * @see {@link withContext} for acquiring an isolated {@link BrowserContext.BrowserContext}
  *
@@ -362,6 +376,22 @@ export const stats: Effect.Effect<Pool.Stats, never, BrowserPool> = Effect.flatM
  * Transforms a `Layer` providing {@link BrowserPool} so every checkout merges
  * `defaults` into its {@link BrowserContext.ContextOptions} (with per-call
  * options taking precedence).
+ *
+ * **Example** (Configuring default viewport and baseUrl on a browser pool)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Layer } from "effect"
+ * import { BrowserPool, Chromium } from "kurogo"
+ *
+ * const AppPool = Chromium.layerPool({ min: 1, max: 4, maxPagesPerBrowser: 8 }).pipe(
+ *   BrowserPool.withDefaultContext({
+ *     baseUrl: "http://localhost:3000",
+ *     viewport: { width: 1280, height: 800 }
+ *   }),
+ *   Layer.provide(NodeServices.layer)
+ * )
+ * ```
  *
  * @see {@link withContextSetup} for running scoped setup on every checked-out context
  * @see {@link withPageSetup} for running scoped setup on every checked-out page

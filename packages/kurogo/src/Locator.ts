@@ -280,6 +280,21 @@ export const css = (selector: string): Locator => InternalLocator.css(selector)
  * Creates a {@link Locator} matching elements by WAI-ARIA role and accessible
  * attributes.
  *
+ * **Example** (Defining reusable accessible locators)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator } from "kurogo"
+ *
+ * const searchBox = Locator.role("searchbox", { name: "Search docs" })
+ * const submitButton = Locator.role("button", { name: "Search" })
+ *
+ * const search = Effect.gen(function*() {
+ *   yield* Locator.fill(searchBox, "effect")
+ *   yield* Locator.click(submitButton)
+ * })
+ * ```
+ *
  * @stability experimental
  * @category constructors
  * @since 0.1.0
@@ -380,6 +395,20 @@ export const inFrame: {
 /**
  * Filters elements matched by `self` according to nested descendant locators or
  * text predicates.
+ *
+ * **Example** (Narrowing a specific row before clicking its nested action button)
+ *
+ * ```ts
+ * import { Locator } from "kurogo"
+ *
+ * const deleteAlice = Locator.role("row").pipe(
+ *   Locator.filter({ hasText: "Alice" }),
+ *   Locator.find(Locator.role("button", { name: "Delete" })),
+ *   Locator.describe("Delete button for Alice")
+ * )
+ *
+ * const program = Locator.click(deleteAlice)
+ * ```
  *
  * @stability experimental
  * @category combinators
@@ -867,6 +896,19 @@ export const blur = (self: Locator): Effect.Effect<void, BrowserError.BrowserErr
  * Fills the strict editable element matched by `self` with `value` in the
  * ambient {@link Frame.Frame}.
  *
+ * **Example** (Filling credentials with redacted secrets)
+ *
+ * ```ts
+ * import { Effect, Redacted } from "effect"
+ * import { Locator } from "kurogo"
+ *
+ * const signIn = Effect.gen(function*() {
+ *   yield* Locator.fill(Locator.label("Email"), "ada@example.com")
+ *   yield* Locator.fill(Locator.label("Password"), Redacted.make("s3cr3t"))
+ *   yield* Locator.click(Locator.role("button", { name: "Sign in" }))
+ * })
+ * ```
+ *
  * @stability experimental
  * @category actions
  * @since 0.1.0
@@ -1080,6 +1122,18 @@ type DomElement = typeof globalThis extends { readonly Element: abstract new(...
  * Selects one or more options on a `<select>` element matched by `self` in the
  * ambient {@link Frame.Frame}.
  *
+ * **Example** (Selecting dropdown options by value or label)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator } from "kurogo"
+ *
+ * const choosePlan = Effect.gen(function*() {
+ *   yield* Locator.selectOption(Locator.label("Country"), "DE")
+ *   yield* Locator.selectOption(Locator.label("Billing cycle"), { label: "Annual" })
+ * })
+ * ```
+ *
  * @stability experimental
  * @category actions
  * @since 0.1.0
@@ -1123,6 +1177,18 @@ export const selectOption: {
  * - On CDP, clearing a file `<input>` with an empty array (`[]`) also uses
  *   synthetic `DataTransfer` injection (`input` and `change` events with
  *   `isTrusted: false`).
+ *
+ * **Example** (Uploading an in-memory file payload to a file input)
+ *
+ * ```ts
+ * import { Locator } from "kurogo"
+ *
+ * const uploadAvatar = Locator.setInputFiles(Locator.label("Upload CSV"), {
+ *   name: "users.csv",
+ *   mimeType: "text/csv",
+ *   buffer: new TextEncoder().encode("name,role\nAlice,admin\n")
+ * })
+ * ```
  *
  * @see {@link FileInput} for accepted input shapes
  * @see {@link FilePayload} for in-memory uploads
@@ -1221,6 +1287,25 @@ export const screenshot: {
  * (`locator.pipe(Locator.evaluate(...))`) forms. Pass a `Schema` before `fn`
  * (including `Schema.Class` constructors) to validate and decode the returned
  * value into `S["Type"]`.
+ *
+ * **Example** (Reading and decoding computed element metadata)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { Locator } from "kurogo"
+ *
+ * const ButtonMeta = Schema.Struct({
+ *   tag: Schema.String,
+ *   disabled: Schema.Boolean
+ * })
+ *
+ * const readMeta = Locator.role("button", { name: "Submit" }).pipe(
+ *   Locator.evaluate(ButtonMeta, (el) => ({
+ *     tag: el.tagName,
+ *     disabled: el.hasAttribute("disabled")
+ *   }))
+ * )
+ * ```
  *
  * @stability experimental
  * @category evaluation

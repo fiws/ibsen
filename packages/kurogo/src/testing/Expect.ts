@@ -741,6 +741,15 @@ const dualStrictMatcher = <A>(config: {
  *   negating with {@link not} (`Expect.not(Expect.visible(loc))`) passes once
  *   the element is hidden or detached.
  *
+ * **Example** (Waiting for a toast notification to appear)
+ *
+ * ```ts
+ * import { Locator } from "kurogo"
+ * import { Expect } from "kurogo/testing"
+ *
+ * const assertSaved = Expect.visible(Locator.role("status"), { timeout: "3 seconds" })
+ * ```
+ *
  * @see {@link hidden} for asserting an element is hidden or detached
  * @see {@link not} to negate any assertion
  *
@@ -1132,6 +1141,19 @@ export const editable = dualStrictState({
  *   is ignored.
  * - Enforces strict single-element matching: matching 0 or more than 1 element
  *   fails even when negated with {@link not}.
+ *
+ * **Example** (Asserting exact or regex-matched heading text)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Locator } from "kurogo"
+ * import { Expect } from "kurogo/testing"
+ *
+ * const assertHeader = Effect.gen(function*() {
+ *   yield* Expect.text(Locator.role("heading", { level: 1 }), "Dashboard")
+ *   yield* Locator.role("status").pipe(Expect.text(/^Saved \d+ items$/))
+ * })
+ * ```
  *
  * @see {@link containsText} for substring matching
  * @see {@link texts} for matching all elements matched by a locator
@@ -1747,6 +1769,15 @@ const makeFallbackAssertionError = (
  *   and invert only {@link AssertionError} failures; other errors, defects, and
  *   interruptions propagate without being inverted.
  *
+ * **Example** (Negating an assertion with polling)
+ *
+ * ```ts
+ * import { Locator } from "kurogo"
+ * import { Expect } from "kurogo/testing"
+ *
+ * const waitUntilSpinnerGone = Expect.not(Expect.visible(Locator.role("progressbar")))
+ * ```
+ *
  * @see {@link hidden} for asserting an element is hidden or absent
  * @see {@link detached} for asserting an element is removed from the DOM
  * @see {@link all} for combining multiple assertions concurrently
@@ -1905,6 +1936,19 @@ const formatIndentedFailure = (index: number, error: AssertionError): string => 
  * - Negating `Expect.all(...)` with {@link not} isolates inner assertions so
  *   `Expect.not(Expect.all(a, b))` passes when any inner assertion fails rather
  *   than negating each assertion individually.
+ *
+ * **Example** (Verifying multiple page and locator assertions in parallel)
+ *
+ * ```ts
+ * import { Locator } from "kurogo"
+ * import { Expect } from "kurogo/testing"
+ *
+ * const assertCheckoutReady = Expect.all(
+ *   Expect.url(/\/checkout$/),
+ *   Expect.visible(Locator.role("heading", { name: "Checkout" })),
+ *   Expect.enabled(Locator.role("button", { name: "Place order" }))
+ * )
+ * ```
  *
  * @see {@link not} for negating assertions
  * @see {@link Assertion}
