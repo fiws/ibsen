@@ -37,16 +37,16 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
-      - name: Build with Jekyll
-        uses: actions/jekyll-build-pages@v1
-        with:
-          source: ./packages/kurogo/docs
-          destination: ./_site
+      - name: Build docs site
+        env:
+          DOCS_BASE: /kurogo/
+          DOCS_ORIGIN: https://fiws.github.io
+        run: pnpm docs:build
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./_site
+          path: ./packages/docs-site/dist
 
   deploy:
     name: Deploy to GitHub Pages

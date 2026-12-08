@@ -17,7 +17,11 @@
     "codegen:bidi": "bidigen --input packages/kurogo/spec/webdriver-bidi-remote.cddl --input packages/kurogo/spec/webdriver-bidi-local.cddl --input packages/kurogo/spec/permissions-remote.cddl --input packages/kurogo/spec/permissions-local.cddl --out packages/kurogo/src/bidi-protocol --import-extension ts --bidi-import ../bidi/Bidi.ts",
     "codegen": "pnpm codegen:cdp && pnpm codegen:bidi",
     "codegen:check": "pnpm codegen:cdp --check && pnpm codegen:bidi --check",
-    "docgen": "pnpm --filter kurogo docgen"
+    "docgen": "pnpm --filter kurogo docgen",
+    "docs:dev": "pnpm --filter @kurogo/docs-site dev",
+    "docs:build": "pnpm --filter @kurogo/docs-site build",
+    "docs:preview": "pnpm --filter @kurogo/docs-site preview",
+    "docs:check": "pnpm --filter @kurogo/docs-site check"
   },
   "devDependencies": {
     "@effect/docgen": "catalog:",

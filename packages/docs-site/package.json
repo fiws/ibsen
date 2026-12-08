@@ -1,0 +1,26 @@
+{
+  "name": "@kurogo/docs-site",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "effect-tsgo tsrs --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "^26.6.6",
+    "shiki": "^4.6.1",
+    "vite": "^8.4.1"
+  }
+}

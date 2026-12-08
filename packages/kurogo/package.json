@@ -69,7 +69,7 @@
   "scripts": {
     "clean": "node -e \"import('node:fs').then((fs)=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('tsconfig.tsbuildinfo',{force:true})})\"",
     "build": "tsc -b tsconfig.json",
-    "docgen": "docgen && node scripts/prepare-docs.mjs",
+    "docgen": "docgen",
     "prepack": "node -e \"if(!/^pnpm\\//.test(process.env.npm_config_user_agent||'')){console.error('Use pnpm pack/publish to resolve catalog: peerDependencies');process.exit(1)}\" && pnpm -w run readme:check && pnpm clean && pnpm build"
   },
   "peerDependencies": {
