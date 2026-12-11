@@ -1,0 +1,110 @@
+name: Docs Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions: {}
+
+concurrency:
+  group: docs-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+env:
+  CF_SEND_TELEMETRY: "false"
+
+jobs:
+  preview:
+    name: Build & deploy docs preview
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/setup@v3
+        with:
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+
+      - name: Generate API docs
+        run: pnpm docgen
+
+      - name: Build docs site
+        env:
+          DOCS_BASE: /
+          DOCS_ORIGIN: https://pr-${{ github.event.pull_request.number }}-kurogo.fiws.workers.dev
+        run: pnpm docs:build
+
+      - name: Prevent search engine indexing on previews
+        run: |
+          cat <<'EOF' > packages/docs-site/dist/_headers
+          /*
+            X-Robots-Tag: noindex, nofollow
+          EOF
+
+      - name: Deploy preview with cf
+        id: preview
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          output="$(pnpm --filter @kurogo/docs-site exec cf previews deploy ./dist --preview-name "pr-$PR_NUMBER")"
+          printf '%s\n' "$output"
+          preview_url="$(printf '%s' "$output" | jq -er '.preview_urls[0]')"
+          echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+          echo "Docs preview deployed: $preview_url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment preview URL
+        if: github.event.pull_request.head.repo.full_name == github.repository && steps.preview.outputs.preview_url != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          short_sha="${COMMIT_SHA:0:7}"
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "$(cat <<EOF
+          ### Docs Preview
+
+          - **URL:** $PREVIEW_URL
+          - **Commit:** \`$short_sha\`
+          EOF
+          )"
+
+  cleanup:
+    name: Delete docs preview
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/setup@v3
+        with:
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+
+      - name: Delete preview with cf
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: pnpm --filter @kurogo/docs-site exec cf previews delete "pr-$PR_NUMBER" --worker kurogo --force

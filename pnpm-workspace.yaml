@@ -11,6 +11,7 @@ catalog:
 allowBuilds:
   dprint: false
   esbuild: false
+  workerd: false
 
 peerDependencyRules:
   allowedVersions:
