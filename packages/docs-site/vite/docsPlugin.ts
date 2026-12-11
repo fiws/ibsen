@@ -415,7 +415,10 @@ export const buildDocsSiteData = async (repoRoot: string): Promise<DocsSiteData>
       document: Markdown.encodeDocument({ blocks: guideBlocks }),
       headingIds: guideHeadingIds,
       codeBlocks: guideCodeBlocks,
-      toc: guideToc
+      toc: [
+        { id: "interactive-demo", text: "Interactive demo", depth: 2 },
+        ...guideToc
+      ]
     }
 
     // 2. Discover & parse all generated docgen module markdown files
@@ -429,9 +432,19 @@ export const buildDocsSiteData = async (repoRoot: string): Promise<DocsSiteData>
       )
     }
 
-    const searchIndex: Array<SearchItem> = []
+    const searchIndex: Array<SearchItem> = [
+      {
+        id: "guide:playground",
+        title: "Interactive Playground",
+        subtitle: "Live sandbox · Run Kurogo in the browser",
+        kind: "guide",
+        path: "/playground",
+        hash: null,
+        keywords: "playground demo interactive sandbox locator intercept dialog play strict mode live"
+      }
+    ]
 
-    for (const tocItem of guideToc) {
+    for (const tocItem of guide.toc) {
       if (tocItem.depth === 2) {
         searchIndex.push({
           id: `guide:${tocItem.id}`,

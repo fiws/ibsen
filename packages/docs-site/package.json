@@ -15,7 +15,9 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "effect": "catalog:"
+    "@tinybrowser/wasm": "^0.0.20",
+    "effect": "catalog:",
+    "kurogo": "workspace:*"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

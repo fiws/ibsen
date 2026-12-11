@@ -3,7 +3,7 @@ import * as Html from "effect/ui/html/Html"
 import { Dialog, DialogDismissReason } from "effect/ui/kit/Dialog"
 import * as UiSchema from "effect/ui/UiSchema"
 import { docsData } from "virtual:docs"
-import { homeHref, moduleHref, referenceHref } from "../domain/Routes.ts"
+import { homeHref, moduleHref, playgroundHref, referenceHref } from "../domain/Routes.ts"
 import { searchDocs } from "../domain/Search.ts"
 import { CloseIcon, SearchIcon } from "./Icons.ts"
 
@@ -23,6 +23,7 @@ export const SearchDialogEvents = UiSchema.TaggedEnum({
 
 const itemHref = (path: string, hash: string | null): string => {
   if (path === "/") return homeHref(hash)
+  if (path === "/playground") return playgroundHref(hash)
   if (path === "/reference") return referenceHref(hash)
   if (path.startsWith("/modules/")) return moduleHref(path.slice("/modules/".length), hash)
   return path
