@@ -3,4 +3,4 @@ dist/
 docs/
 *.tsbuildinfo
 tmp
-.wrangler/
+.cloudflare/

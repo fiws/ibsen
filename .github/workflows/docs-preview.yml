@@ -10,6 +10,9 @@ concurrency:
   group: docs-preview-${{ github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event.action != 'closed' }}
 
+env:
+  CF_SEND_TELEMETRY: "false"
+
 jobs:
   preview:
     name: Build & deploy docs preview
@@ -17,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      deployments: write
       pull-requests: write
 
     steps:
@@ -47,25 +49,27 @@ jobs:
             X-Robots-Tag: noindex, nofollow
           EOF
 
-      - name: Deploy preview to Cloudflare Workers
+      - name: Deploy preview with cf
         id: preview
         if: github.event.pull_request.head.repo.full_name == github.repository
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: packages/docs-site
-          packageManager: npm
-          wranglerVersion: "^4.136.3"
-          command: preview --name pr-${{ github.event.pull_request.number }}
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -o pipefail
+          output="$(pnpm --filter @kurogo/docs-site exec cf previews deploy ./dist --preview-name "pr-$PR_NUMBER")"
+          printf '%s\n' "$output"
+          preview_url="$(printf '%s' "$output" | jq -er '.preview_urls[0]')"
+          echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+          echo "Docs preview deployed: $preview_url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment preview URL
-        if: github.event.pull_request.head.repo.full_name == github.repository && steps.preview.outputs.preview-url != ''
+        if: github.event.pull_request.head.repo.full_name == github.repository && steps.preview.outputs.preview_url != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           short_sha="${COMMIT_SHA:0:7}"
@@ -90,13 +94,17 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.ref }}
 
-      - name: Delete preview from Cloudflare Workers
-        continue-on-error: true
-        uses: cloudflare/wrangler-action@v4
+      - name: Setup pnpm & Node.js
+        uses: pnpm/setup@v3
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: packages/docs-site
-          packageManager: npm
-          wranglerVersion: "^4.136.3"
-          command: preview delete --name pr-${{ github.event.pull_request.number }} --skip-confirmation
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+
+      - name: Delete preview with cf
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: pnpm --filter @kurogo/docs-site exec cf previews delete "pr-$PR_NUMBER" --worker kurogo --force
