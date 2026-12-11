@@ -1,0 +1,102 @@
+name: Docs Preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions: {}
+
+concurrency:
+  group: docs-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
+
+jobs:
+  preview:
+    name: Build & deploy docs preview
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/setup@v3
+        with:
+          runtime: node@lts
+          cache: true
+          require-lockfile: true
+
+      - name: Generate API docs
+        run: pnpm docgen
+
+      - name: Build docs site
+        env:
+          DOCS_BASE: /
+          DOCS_ORIGIN: https://pr-${{ github.event.pull_request.number }}-kurogo.fiws.workers.dev
+        run: pnpm docs:build
+
+      - name: Prevent search engine indexing on previews
+        run: |
+          cat <<'EOF' > packages/docs-site/dist/_headers
+          /*
+            X-Robots-Tag: noindex, nofollow
+          EOF
+
+      - name: Deploy preview to Cloudflare Workers
+        id: preview
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: packages/docs-site
+          packageManager: npm
+          wranglerVersion: "^4.136.3"
+          command: preview --name pr-${{ github.event.pull_request.number }}
+          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Comment preview URL
+        if: github.event.pull_request.head.repo.full_name == github.repository && steps.preview.outputs.preview-url != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_URL: ${{ steps.preview.outputs.preview-url }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          short_sha="${COMMIT_SHA:0:7}"
+          gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body "$(cat <<EOF
+          ### Docs Preview
+
+          - **URL:** $PREVIEW_URL
+          - **Commit:** \`$short_sha\`
+          EOF
+          )"
+
+  cleanup:
+    name: Delete docs preview
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+
+      - name: Delete preview from Cloudflare Workers
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: packages/docs-site
+          packageManager: npm
+          wranglerVersion: "^4.136.3"
+          command: preview delete --name pr-${{ github.event.pull_request.number }} --skip-confirmation
