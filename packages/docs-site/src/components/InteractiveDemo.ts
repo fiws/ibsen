@@ -549,7 +549,7 @@ export const InteractiveDemo = Html.component({
         case "idle":
           return h.span.class("demo-status-pill is-idle").children("Ready")
         case "booting":
-          return h.span.class("demo-status-pill is-running").children("Booting WASM…")
+          return h.span.class("demo-status-pill is-running").children("Loading…")
         case "running":
           return h.span.class("demo-status-pill is-running").children("Running…")
         case "paused":
@@ -591,16 +591,13 @@ export const InteractiveDemo = Html.component({
           )
         ),
         h.div.class("demo-controls").children(
-          h.div.class("demo-scenario-meta").children(
-            h.p.class("demo-scenario-desc").children(scenario.description),
-            h.span.class("demo-scenario-badge").children(scenario.badge)
-          ),
+          h.p.class("demo-scenario-desc").children(scenario.description),
           h.div.class("demo-btn-group").children(
             h.button
               .class("demo-btn demo-btn-primary")
               .attrs({
                 type: "button",
-                title: "Run program in TinyBrowser WASM (⌘/Ctrl + Enter)"
+                title: "Run program (⌘/Ctrl + Enter)"
               })
               .on("click", DemoMessage.ClickedRun())
               .children(
@@ -612,7 +609,7 @@ export const InteractiveDemo = Html.component({
               .attrs({
                 type: "button",
                 ...(model.running && model.status !== "paused" ? { disabled: "" } : {}),
-                title: "Execute one Kurogo step at a time"
+                title: "Execute one step at a time"
               })
               .on("click", DemoMessage.ClickedStep())
               .children(
@@ -660,7 +657,6 @@ export const InteractiveDemo = Html.component({
                     .on("click", DemoMessage.ResetCodeOnly())
                     .children("Restore")
                   : undefined,
-                h.span.class("demo-hint-kbd").children("⌘↵ run"),
                 CopyButton(h, {
                   key: `${h.props.instanceId}-copy-${model.scenarioId}`,
                   props: { text: model.code, label: "Copy demo code" }
@@ -707,7 +703,7 @@ export const InteractiveDemo = Html.component({
               )
               : undefined
           ),
-          // Right: Live TinyBrowser WASM viewport + Steps / BiDi / Network / Output inspector
+          // Right: Live browser viewport + Steps / BiDi / Network / Output inspector
           h.div.class("demo-pane demo-preview-pane").children(
             h.div.class("demo-browser-chrome").children(
               h.div.class("demo-browser-dots").attr("aria-hidden", "true").children(
@@ -719,10 +715,7 @@ export const InteractiveDemo = Html.component({
                 h.span.class("demo-url-scheme").children("https://"),
                 h.span.class("demo-url-host").children("demo.kurogo.dev"),
                 h.span.class("demo-url-path").children(shortUrlPath(app.url))
-              ),
-              h.span
-                .class(model.screenshotUrl ? "demo-live-tag is-wasm" : "demo-live-tag")
-                .children(model.screenshotUrl ? "TinyBrowser WASM" : "BiDi WASM")
+              )
             ),
             h.div.class("demo-viewport-wrap").children(
               model.screenshotUrl
@@ -731,7 +724,7 @@ export const InteractiveDemo = Html.component({
                     .class("demo-wasm-frame")
                     .attrs({
                       src: model.screenshotUrl,
-                      alt: `${app.title} rendered by TinyBrowser WASM`
+                      alt: `${app.title} live preview`
                     }),
                   model.highlight
                     ? h.div.class("demo-overlay").attr("aria-hidden", "true").children(
@@ -772,7 +765,7 @@ export const InteractiveDemo = Html.component({
                   }),
               model.status === "booting"
                 ? h.div.class("demo-boot-overlay").children(
-                  h.span.class("demo-boot-pill").children("Loading TinyBrowser WASM engine…")
+                  h.span.class("demo-boot-pill").children("Loading browser…")
                 )
                 : undefined
             ),
@@ -824,9 +817,7 @@ export const InteractiveDemo = Html.component({
               h.div.class("demo-inspector-body").children(
                 model.inspectorTab === "steps"
                   ? model.steps.length === 0
-                    ? h.div.class("demo-empty").children(
-                      "Click Run or Step to drive TinyBrowser WASM over WebDriver BiDi."
-                    )
+                    ? h.div.class("demo-empty").children("No steps yet.")
                     : h.ol.class("demo-step-list").children(
                       model.steps.map((step) =>
                         h.li.class(`demo-step-item is-${step.status}`).children(
@@ -843,9 +834,7 @@ export const InteractiveDemo = Html.component({
                     )
                   : model.inspectorTab === "bidi"
                   ? model.bidiFrames.length === 0
-                    ? h.div.class("demo-empty").children(
-                      "Raw W3C WebDriver BiDi JSON-RPC frames exchanged with TinyBrowser WASM appear here."
-                    )
+                    ? h.div.class("demo-empty").children("No BiDi frames yet.")
                     : h.ol.class("demo-bidi-list").children(
                       model.bidiFrames.map((frame) =>
                         h.li.class(frame.isError ? "demo-bidi-item is-error" : "demo-bidi-item").children(
@@ -866,9 +855,7 @@ export const InteractiveDemo = Html.component({
                     )
                   : model.inspectorTab === "network"
                   ? model.network.length === 0
-                    ? h.div.class("demo-empty").children(
-                      "No fetch requests yet. Try the Intercept or Play Gate scenario."
-                    )
+                    ? h.div.class("demo-empty").children("No requests yet.")
                     : h.ul.class("demo-net-list").children(
                       model.network.map((req) =>
                         h.li.class("demo-net-item").children(
@@ -899,9 +886,7 @@ export const InteractiveDemo = Html.component({
                       )
                       : undefined,
                     model.consoleLogs.length === 0 && !model.errorTitle
-                      ? h.div.class("demo-empty").children(
-                        "Console.log() and Schema-decoded Page.evaluate() outputs appear here."
-                      )
+                      ? h.div.class("demo-empty").children("No output yet.")
                       : h.div.class("demo-console-list").children(
                         model.consoleLogs.map((entry) => h.pre.class("demo-console-entry").children(entry))
                       )

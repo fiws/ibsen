@@ -6,7 +6,6 @@ export interface DemoScenario {
   readonly id: ScenarioId
   readonly label: string
   readonly shortLabel: string
-  readonly badge: string
   readonly description: string
   readonly appId: SandboxAppId
   readonly code: string
@@ -17,9 +16,7 @@ export const DEMO_SCENARIOS: ReadonlyArray<DemoScenario> = [
     id: "locators",
     label: "Locators & Schema",
     shortLabel: "Locators",
-    badge: "Locator · Page.evaluate · Expect",
-    description:
-      "Compose unbound locators, auto-wait for actions, assert with Expect, and extract Schema-validated data from TinyBrowser WASM.",
+    description: "Compose locators, assert with Expect, and decode page data with Schema.",
     appId: "shop",
     code: `const searchInput = Locator.role("searchbox")
 const addButton = Locator.role("button", { name: "Add to cart" })
@@ -49,8 +46,7 @@ const program = Effect.gen(function*() {
     id: "intercept",
     label: "Network Intercept",
     shortLabel: "Intercept",
-    badge: "Intercept.all · Intercept.layer",
-    description: "Compose real WebDriver BiDi network mocks and request blocking as a scoped Effect Layer on the page.",
+    description: "Mock JSON endpoints and block assets with a scoped Intercept layer.",
     appId: "shop",
     code: `const syncButton = Locator.role("button", { name: "Sync catalog" })
 const syncedItems = Locator.testId("synced-items")
@@ -81,9 +77,7 @@ const program = Effect.gen(function*() {
     id: "play",
     label: "Play: Network Gate",
     shortLabel: "Play Gate",
-    badge: "Play.make · Network.define · Expect",
-    description:
-      "Hold a real in-flight POST /api/orders request over BiDi, assert the disabled loading button while paused, inspect the held request, then fulfill it.",
+    description: "Hold an in-flight POST /api/orders request, assert the loading state, then fulfill it.",
     appId: "shop",
     code: `const addKurogo = Locator.testId("product-card").pipe(
   Locator.filter({ hasText: "Kurogo Field Guide" }),
@@ -122,9 +116,7 @@ const program = Effect.scoped(
     id: "strict-mode",
     label: "Strict Mode & Recovery",
     shortLabel: "Strict Mode",
-    badge: "BrowserError · Effect.catchReason",
-    description:
-      "Trigger a real StrictModeError on 3 matching Delete buttons, recover with Effect.catchReason, and narrow with Locator.filter.",
+    description: "Catch a StrictModeError when 3 Delete buttons match, then narrow with Locator.filter.",
     appId: "tasks",
     code: `const anyDeleteButton = Locator.role("button", { name: "Delete" })
 const targetDeleteButton = Locator.role("listitem").pipe(
@@ -155,28 +147,53 @@ const program = Effect.gen(function*() {
     id: "bidi",
     label: "Raw BiDi Protocol",
     shortLabel: "Raw BiDi",
-    badge: "TinyBrowser.send · kurogo/bidi-protocol",
-    description:
-      "Drop down to typed W3C WebDriver BiDi commands directly against the ambient TinyBrowser WASM session.",
+    description: "Send raw WebDriver BiDi commands to set a cookie, reload, locate DOM nodes, and act on them.",
     appId: "shop",
     code: `const program = Effect.gen(function*() {
-  const status = yield* TinyBrowser.send(Bidi.Session.status)
-  const tree = yield* TinyBrowser.send(Bidi.BrowsingContext.getTree, {})
   const context = yield* TinyBrowser.bidiContext
 
-  const evaluated = yield* TinyBrowser.send(Bidi.Script.evaluate, {
-    expression: "document.title + ' · ' + navigator.userAgent",
+  // 1. Inject a cookie via BiDi storage.setCookie and reload
+  yield* TinyBrowser.send(Bidi.Storage.setCookie, {
+    cookie: {
+      name: "promo",
+      value: { type: "string", value: "VIP 20% OFF" },
+      domain: "demo.kurogo.dev",
+      path: "/"
+    },
+    partition: { type: "context", context }
+  })
+  yield* TinyBrowser.send(Bidi.BrowsingContext.reload, {
+    context,
+    wait: "complete"
+  })
+
+  // 2. Locate product cards natively via BiDi locateNodes
+  const { nodes } = yield* TinyBrowser.send(Bidi.BrowsingContext.locateNodes, {
+    context,
+    locator: { type: "css", value: '[data-testid="product-card"]' }
+  })
+
+  // 3. Highlight the first card and click its button via its BiDi sharedId
+  const firstCard = nodes[0]
+  const clicked = yield* TinyBrowser.send(Bidi.Script.callFunction, {
     target: { context },
+    functionDeclaration: \`(card) => {
+      card.style.borderColor = "#3b5bdb"
+      card.style.boxShadow = "0 0 0 2px rgba(59, 91, 219, 0.25)"
+      card.querySelector("button").click()
+      return document.querySelector('[data-testid="cart-count"]').textContent
+    }\`,
+    arguments: [{ sharedId: firstCard.sharedId }],
     awaitPromise: false
   })
 
-  const png = yield* Page.screenshot()
-
+  const { cookies } = yield* TinyBrowser.send(Bidi.Storage.getCookies, {
+    partition: { type: "context", context }
+  })
   yield* Console.log({
-    status,
-    contexts: tree.contexts.map((c) => ({ id: c.context, url: c.url })),
-    evaluated: evaluated.type === "success" ? evaluated.result : evaluated,
-    screenshotBytes: png.byteLength
+    locatedCards: nodes.length,
+    cartCount: clicked.type === "success" ? clicked.result.value : null,
+    cookies: cookies.map((c) => c.name + "=" + c.value.value)
   })
 })`
   }

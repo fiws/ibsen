@@ -95,12 +95,8 @@ export const HomePage = Html.component({
               .children("#")
           ),
           h.p.children(
-            "Try real ",
-            h.code.children("kurogo"),
-            " locators, network interception, dialog handlers, and ",
-            h.code.children("Play"),
-            " assertions live in your browser. Edit any snippet below or open the ",
-            h.a.attr("href", playgroundHref()).children("full-screen playground"),
+            "Edit any snippet below and click Run, or open the ",
+            h.a.attr("href", playgroundHref()).children("playground"),
             "."
           )
         ),

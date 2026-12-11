@@ -115,6 +115,13 @@ export const program = Effect.void
             events.some((e) => e._tag === "Screenshot" && e.dataUrl.startsWith("data:image/png;base64,")),
             "Raw BiDi scenario captured real TinyBrowser WASM PNG screenshot"
           )
+          const output = events
+            .filter((e): e is Extract<DemoEvent, { readonly _tag: "ConsoleLogged" }> => e._tag === "ConsoleLogged")
+            .map((e) => e.text)
+            .join("\n")
+          assert.include(output, "\"locatedCards\": 3")
+          assert.include(output, "\"cartCount\": \"1\"")
+          assert.include(output, "promo=VIP 20% OFF")
         }
       }
       assert.deepStrictEqual(failures, [])

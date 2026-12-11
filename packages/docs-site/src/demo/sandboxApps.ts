@@ -247,14 +247,28 @@ const SHOP_HTML = `<!doctype html>
         background: var(--accent-soft);
         color: var(--accent);
       }
+      .promo-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--green-border);
+        background: var(--green-soft);
+        color: var(--green);
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .promo-badge[hidden] {
+        display: none;
+      }
     </style>
   </head>
   <body>
     <div class="app-shell">
       <header class="app-header">
-        <div>
+        <div class="row">
           <h1 class="app-title">Kurogo Store</h1>
-          <p class="app-subtitle">TinyBrowser WASM · /shop</p>
+          <span class="promo-badge" id="promo-badge" data-testid="promo-badge" hidden></span>
         </div>
         <div class="row">
           <button type="button" class="btn" id="sync-btn">Sync catalog</button>
@@ -321,6 +335,17 @@ const SHOP_HTML = `<!doctype html>
         var syncBtn = document.getElementById("sync-btn");
         var feedLabel = document.getElementById("feed-label");
         var bannerStatus = document.getElementById("banner-status");
+        var promoBadge = document.getElementById("promo-badge");
+
+        var promoMatch = document.cookie.match(/(?:^|;\\s*)promo=([^;]+)/);
+        if (promoMatch && promoBadge) {
+          var promoText = promoMatch[1];
+          try {
+            promoText = decodeURIComponent(promoText);
+          } catch (e) {}
+          promoBadge.textContent = promoText;
+          promoBadge.removeAttribute("hidden");
+        }
 
         var cards = productList.querySelectorAll('[data-testid="product-card"]');
         for (var i = 0; i < cards.length; i++) {
@@ -481,10 +506,7 @@ const TASKS_HTML = `<!doctype html>
   <body>
     <div class="app-shell">
       <header class="app-header">
-        <div>
-          <h1 class="app-title">Kurogo Tasks</h1>
-          <p class="app-subtitle">TinyBrowser WASM · /tasks</p>
-        </div>
+        <h1 class="app-title">Kurogo Tasks</h1>
         <span class="badge"><strong data-testid="remaining-count">2</strong> open</span>
       </header>
 

@@ -299,7 +299,7 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
     Intercept,
     Dialog,
     BrowserError,
-    TinyBrowser: wrapMethods(TinyBrowser, "TinyBrowser", ["send"], "bidi", false),
+    TinyBrowser: wrapMethods(TinyBrowser, "TinyBrowser", ["send"], "bidi", true),
     Bidi: BidiProtocol,
     Expect: wrapMethods(Expect, "Expect", EXPECT_METHODS, "assert", true),
     Play: {

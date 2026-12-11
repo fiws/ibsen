@@ -1615,25 +1615,13 @@ html[data-theme="dark"] .demo-status-pill.is-failed {
   flex-wrap: wrap;
 }
 
-.demo-scenario-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1 1 260px;
-}
-
 .demo-scenario-desc {
   margin: 0;
+  min-width: 0;
+  flex: 1 1 260px;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-secondary);
-}
-
-.demo-scenario-badge {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
 }
 
 .demo-btn-group {
@@ -1790,12 +1778,6 @@ html[data-theme="dark"] .demo-btn-danger {
 .demo-mini-btn:hover {
   border-color: var(--border-strong);
   color: var(--text);
-}
-
-.demo-hint-kbd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-faint);
 }
 
 .demo-code-scroll {
@@ -1999,18 +1981,6 @@ html[data-theme="dark"] .demo-step-banner-tag {
 .demo-url-path {
   color: var(--accent);
   font-weight: 500;
-}
-
-.demo-live-tag {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.demo-live-tag.is-wasm {
-  color: var(--accent);
-  font-weight: 550;
 }
 
 /* Embedded preview + inspector side-by-side below code */
@@ -2530,45 +2500,6 @@ html[data-theme="dark"] .demo-error-title {
   word-break: break-word;
 }
 
-/* Playground Tips Grid */
-.playground-tips {
-  margin-top: 24px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.playground-tip {
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg-subtle);
-}
-
-.playground-tip strong {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 5px;
-}
-
-.playground-tip p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-secondary);
-}
-
-.playground-tip code {
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--bg-inline-code);
-  color: var(--text);
-}
-
 /* ── Responsive Breakpoints ───────────────────────────────────────────── */
 
 @media (max-width: 1220px) {
@@ -2594,10 +2525,6 @@ html[data-theme="dark"] .demo-error-title {
   .demo-card.is-full .demo-code-scroll {
     min-height: 240px;
     max-height: 320px;
-  }
-
-  .playground-tips {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2692,10 +2619,6 @@ html[data-theme="dark"] .demo-error-title {
   .demo-card.is-embedded .demo-inspector {
     height: auto;
     max-height: 220px;
-  }
-
-  .demo-hint-kbd {
-    display: none;
   }
 }
 
