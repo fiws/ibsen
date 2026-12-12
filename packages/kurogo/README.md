@@ -256,6 +256,34 @@ const setTokyoTimezone = Chromium.send(Emulation.setTimezoneOverride, {
 
 `Firefox.send` and `TinyBrowser.send` work the same way for WebDriver BiDi commands. All three modules also expose accessors for the underlying client (`cdp` / `bidi`) and frame session/context (`cdpSession` / `bidiContext`).
 
+### Run a smoke test against a remote Chromium
+
+Set `CHROME_CDP_URL` to the full browser-level WebSocket URL supplied by the browser owner. For a hosted example, see [creating a CDP URL for a virtual browser](https://cloudbrowser.tv/virtual-browser). Treat the URL as a credential.
+
+This Node.js example connects over CDP without an HTTP discovery step. It opens a fresh context and reads a page title without navigating to an external site.
+
+```ts
+import { Effect, Layer } from "effect"
+import { Socket } from "effect/socket"
+import { Chromium, Page } from "kurogo"
+
+const endpoint = process.env.CHROME_CDP_URL
+if (!endpoint) throw new Error("Set CHROME_CDP_URL to the browser's WebSocket URL")
+
+const browser = Chromium.layerWebSocket(endpoint).pipe(
+  Layer.provide(Socket.layerWebSocketConstructorGlobal)
+)
+
+const smokeTest = Effect.gen(function*() {
+  yield* Page.setContent("<title>Kurogo CDP smoke test</title><h1>Ready</h1>")
+  return yield* Page.title
+}).pipe(Page.withIsolated({ acceptDownloads: false }), Effect.provide(browser))
+
+console.log(await Effect.runPromise(smokeTest))
+```
+
+When the effect exits, `Page.withIsolated` closes its page and context. The connection closes at the end of the layer scope, and the remote browser and its existing tabs stay open.
+
 ## Modules
 
 ### `kurogo`
