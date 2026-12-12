@@ -16,12 +16,12 @@ import { renderHighlightedEditorCode } from "../demo/syntaxHighlight.ts"
 import { DEMO_VIEWPORT } from "../demo/tinyBrowserRuntime.ts"
 import { playgroundHref } from "../domain/Routes.ts"
 import { CopyButton } from "./CodeBlock.ts"
-import { ArrowUpRightIcon, BoltIcon, CheckIcon, PlayIcon, ResetIcon, StepIcon, StopIcon } from "./Icons.ts"
+import { ArrowUpRightIcon, CheckIcon, PlayIcon, ResetIcon, StepIcon, StopIcon } from "./Icons.ts"
 
 const ScenarioIdSchema = Schema.Literals(["locators", "intercept", "play", "strict-mode", "bidi"])
 const InspectorTabSchema = Schema.Literals(["steps", "bidi", "network", "output"])
 const RunModeSchema = Schema.Literals(["run", "step"])
-const SpeedSchema = Schema.Literals(["normal", "fast"])
+const LineStateSchema = Schema.Literals(["next", "running", "failed"])
 
 const HighlightRectSchema = Schema.Struct({
   x: Schema.Number,
@@ -43,7 +43,8 @@ const StepEntrySchema = Schema.Struct({
   label: Schema.String,
   detail: Schema.NullOr(Schema.String),
   status: Schema.Literals(["running", "passed", "failed"]),
-  durationMs: Schema.NullOr(Schema.Number)
+  durationMs: Schema.NullOr(Schema.Number),
+  line: Schema.NullOr(Schema.Number)
 })
 
 const NetworkEntrySchema = Schema.Struct({
@@ -72,7 +73,6 @@ const DemoMessage = UiSchema.TaggedEnum({
   ClickedStop: {},
   ClickedReset: {},
   ResetCodeOnly: {},
-  ToggledSpeed: {},
   SelectedInspectorTab: { tab: InspectorTabSchema },
   EngineBooting: {},
   EngineReady: {},
@@ -88,7 +88,7 @@ const DemoMessage = UiSchema.TaggedEnum({
   NetworkUpdated: { entry: NetworkEntrySchema },
   BidiFrameReceived: { entry: BidiEntrySchema },
   ConsoleLogged: { text: Schema.String },
-  WaitingForStep: { nextLabel: Schema.String },
+  WaitingForStep: { line: Schema.NullOr(Schema.Number) },
   RunCompleted: {
     ok: Schema.Boolean,
     errorTitle: Schema.NullOr(Schema.String),
@@ -100,7 +100,6 @@ type DemoMsg = typeof DemoMessage.Type
 
 interface LiveController {
   mode: "run" | "step"
-  speed: "normal" | "fast"
   pendingStep: Deferred.Deferred<void> | null
 }
 
@@ -109,11 +108,14 @@ const controllers = new Map<string, LiveController>()
 const getController = (instanceId: string): LiveController => {
   let ctrl = controllers.get(instanceId)
   if (!ctrl) {
-    ctrl = { mode: "run", speed: "normal", pendingStep: null }
+    ctrl = { mode: "run", pendingStep: null }
     controllers.set(instanceId, ctrl)
   }
   return ctrl
 }
+
+const EDITOR_PADDING_TOP = 12
+const EDITOR_LINE_HEIGHT = 20
 
 const syncIframeTheme = (iframe: HTMLIFrameElement): void => {
   const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light"
@@ -153,44 +155,27 @@ class AdvanceStepCommand extends Command.Service<AdvanceStepCommand>()("docs/dem
   )
 }
 
-class UpdateSpeedCommand extends Command.Service<UpdateSpeedCommand>()("docs/demo/UpdateSpeed", {
-  args: { instanceId: Schema.String, speed: SpeedSchema },
-  success: Schema.Void
-}) {
-  static readonly layer = this.toLayer(
-    Effect.succeed(
-      Effect.fnUntraced(
-        function*({ instanceId, speed }: { readonly instanceId: string; readonly speed: "normal" | "fast" }) {
-          getController(instanceId).speed = speed
-        }
-      )
-    )
-  )
-}
-
 const createRunStream = (params: {
   readonly instanceId: string
   readonly appUrl: string
   readonly code: string
   readonly initialMode: "run" | "step"
-  readonly initialSpeed: "normal" | "fast"
 }): Stream.Stream<DemoMsg> =>
   Stream.callback<DemoMsg>((queue) =>
     Effect.gen(function*() {
       const ctrl = getController(params.instanceId)
       ctrl.mode = params.initialMode
-      ctrl.speed = params.initialSpeed
       ctrl.pendingStep = null
 
-      const waitForStepGate = (label: string): Effect.Effect<void> =>
+      const waitForStepGate = (_label: string, line: number | null): Effect.Effect<void> =>
         Effect.gen(function*() {
           if (ctrl.mode === "step") {
             const gate = yield* Deferred.make<void>()
             ctrl.pendingStep = gate
-            Queue.offerUnsafe(queue, DemoMessage.WaitingForStep({ nextLabel: label }))
+            Queue.offerUnsafe(queue, DemoMessage.WaitingForStep({ line }))
             yield* Deferred.await(gate)
           } else {
-            yield* Effect.sleep(Duration.millis(ctrl.speed === "fast" ? 10 : 180))
+            yield* Effect.sleep(Duration.millis(140))
           }
         })
 
@@ -238,7 +223,7 @@ const createRunStream = (params: {
                 Queue.offerUnsafe(queue, DemoMessage.ConsoleLogged({ text: event.text }))
                 break
               case "WaitingForStep":
-                Queue.offerUnsafe(queue, DemoMessage.WaitingForStep({ nextLabel: event.nextLabel }))
+                Queue.offerUnsafe(queue, DemoMessage.WaitingForStep({ line: event.line }))
                 break
             }
           }
@@ -264,6 +249,26 @@ const createRunStream = (params: {
           ctrl.pendingStep = null
         })
       )
+    })
+  )
+
+const createScrollLineStream = (scrollId: string, line: number): Stream.Stream<DemoMsg> =>
+  Stream.callback<DemoMsg>((queue) =>
+    Effect.sync(() => {
+      if (typeof document !== "undefined") {
+        const container = document.getElementById(scrollId)
+        if (container) {
+          const lineTop = EDITOR_PADDING_TOP + (line - 1) * EDITOR_LINE_HEIGHT
+          const lineBottom = lineTop + EDITOR_LINE_HEIGHT
+          const pad = 44
+          if (lineTop < container.scrollTop + pad) {
+            container.scrollTop = Math.max(0, lineTop - pad)
+          } else if (lineBottom > container.scrollTop + container.clientHeight - pad) {
+            container.scrollTop = lineBottom - container.clientHeight + pad
+          }
+        }
+      }
+      Queue.endUnsafe(queue)
     })
   )
 
@@ -313,8 +318,8 @@ export const InteractiveDemo = Html.component({
     runId: Schema.Number,
     running: Schema.Boolean,
     runMode: RunModeSchema,
-    speed: SpeedSchema,
-    waitingLabel: Schema.NullOr(Schema.String),
+    activeLine: Schema.NullOr(Schema.Number),
+    activeLineState: Schema.NullOr(LineStateSchema),
     inspectorTab: InspectorTabSchema,
     steps: Schema.Array(StepEntrySchema),
     bidiFrames: Schema.Array(BidiEntrySchema),
@@ -336,8 +341,8 @@ export const InteractiveDemo = Html.component({
       runId: 0,
       running: false,
       runMode: "run" as const,
-      speed: "normal" as const,
-      waitingLabel: null,
+      activeLine: null,
+      activeLineState: null,
       inspectorTab: "steps" as const,
       steps: [],
       bidiFrames: [],
@@ -357,7 +362,8 @@ export const InteractiveDemo = Html.component({
         scenarioId: id,
         code: scenario.code,
         running: false,
-        waitingLabel: null,
+        activeLine: null,
+        activeLineState: null,
         steps: [],
         bidiFrames: [],
         network: [],
@@ -370,13 +376,18 @@ export const InteractiveDemo = Html.component({
         inspectorTab: id === "bidi" ? "bidi" : "steps"
       })
     },
-    EditedCode: ($, { code }) => $.evolve({ code }),
+    EditedCode: ($, { code }) =>
+      $.evolve({
+        code,
+        activeLine: $.model.running ? $.model.activeLine : null,
+        activeLineState: $.model.running ? $.model.activeLineState : null
+      }),
     ClickedRun: ($) => {
       if ($.model.running && $.model.status === "paused") {
         return $.evolve({
           runMode: "run",
           status: "running",
-          waitingLabel: null
+          activeLineState: $.model.activeLine !== null ? "running" : null
         }).run(
           AdvanceStepCommand.make({
             instanceId: $.props.instanceId,
@@ -384,11 +395,13 @@ export const InteractiveDemo = Html.component({
           }).pipe(Command.asNoop)
         )
       }
+      if ($.model.running) return $.model
       return $.evolve({
         runId: $.model.runId + 1,
         running: true,
         runMode: "run",
-        waitingLabel: null,
+        activeLine: null,
+        activeLineState: null,
         steps: [],
         bidiFrames: [],
         network: [],
@@ -403,7 +416,7 @@ export const InteractiveDemo = Html.component({
       if ($.model.running && $.model.status === "paused") {
         return $.evolve({
           status: "running",
-          waitingLabel: null
+          activeLineState: $.model.activeLine !== null ? "running" : null
         }).run(
           AdvanceStepCommand.make({
             instanceId: $.props.instanceId,
@@ -416,7 +429,8 @@ export const InteractiveDemo = Html.component({
         runId: $.model.runId + 1,
         running: true,
         runMode: "step",
-        waitingLabel: null,
+        activeLine: null,
+        activeLineState: null,
         steps: [],
         bidiFrames: [],
         network: [],
@@ -430,7 +444,8 @@ export const InteractiveDemo = Html.component({
     ClickedStop: ($) =>
       $.evolve({
         running: false,
-        waitingLabel: null,
+        activeLine: null,
+        activeLineState: null,
         highlight: null,
         status: "idle"
       }),
@@ -439,7 +454,8 @@ export const InteractiveDemo = Html.component({
       return $.evolve({
         code: scenario.code,
         running: false,
-        waitingLabel: null,
+        activeLine: null,
+        activeLineState: null,
         steps: [],
         bidiFrames: [],
         network: [],
@@ -453,13 +469,11 @@ export const InteractiveDemo = Html.component({
     },
     ResetCodeOnly: ($) => {
       const scenario = getScenarioById($.model.scenarioId)
-      return $.evolve({ code: scenario.code })
-    },
-    ToggledSpeed: ($) => {
-      const next = $.model.speed === "normal" ? "fast" : "normal"
-      return $.evolve({ speed: next }).run(
-        UpdateSpeedCommand.make({ instanceId: $.props.instanceId, speed: next }).pipe(Command.asNoop)
-      )
+      return $.evolve({
+        code: scenario.code,
+        activeLine: $.model.running ? $.model.activeLine : null,
+        activeLineState: $.model.running ? $.model.activeLineState : null
+      })
     },
     SelectedInspectorTab: ($, { tab }) => $.evolve({ inspectorTab: tab }),
     EngineBooting: ($) => $.evolve({ status: "booting" }),
@@ -467,11 +481,13 @@ export const InteractiveDemo = Html.component({
     StepStarted: ($, { entry }) =>
       $.evolve({
         status: "running",
-        waitingLabel: null,
+        activeLine: entry.line,
+        activeLineState: entry.line !== null ? "running" : null,
         steps: [...$.model.steps, entry]
       }),
     StepFinished: ($, { detail, durationMs, id, status }) =>
       $.evolve({
+        activeLineState: status === "failed" && $.model.activeLine !== null ? "failed" : $.model.activeLineState,
         steps: $.model.steps.map((item) =>
           item.id === id
             ? { ...item, status, durationMs, detail: detail ?? item.detail }
@@ -492,15 +508,17 @@ export const InteractiveDemo = Html.component({
         bidiFrames: [...$.model.bidiFrames.slice(-119), entry]
       }),
     ConsoleLogged: ($, { text }) => $.evolve({ consoleLogs: [...$.model.consoleLogs, text] }),
-    WaitingForStep: ($, { nextLabel }) =>
+    WaitingForStep: ($, { line }) =>
       $.evolve({
         status: "paused",
-        waitingLabel: nextLabel
+        activeLine: line,
+        activeLineState: line !== null ? "next" : null
       }),
     RunCompleted: ($, { errorDetail, errorTitle, ok }) =>
       $.evolve({
         running: false,
-        waitingLabel: null,
+        activeLine: ok ? null : $.model.activeLine,
+        activeLineState: ok ? null : $.model.activeLine !== null ? "failed" : null,
         status: ok ? "passed" : "failed",
         errorTitle,
         errorDetail,
@@ -509,6 +527,7 @@ export const InteractiveDemo = Html.component({
   },
   subscriptions: ({ model, props }) => {
     const iframeId = `${props.instanceId}-iframe`
+    const scrollId = `${props.instanceId}-code-scroll`
     const scenario = getScenarioById(model.scenarioId)
     const app = SANDBOX_APPS[scenario.appId]
     const subs = [
@@ -518,6 +537,16 @@ export const InteractiveDemo = Html.component({
         () => createThemeSyncStream(iframeId)
       )
     ]
+    if (model.activeLine !== null) {
+      const targetLine = model.activeLine
+      subs.push(
+        Subscription.make(
+          "demo-scroll-line",
+          [props.instanceId, targetLine],
+          () => createScrollLineStream(scrollId, targetLine)
+        )
+      )
+    }
     if (model.running && model.runId > 0) {
       subs.push(
         Subscription.make(
@@ -528,8 +557,7 @@ export const InteractiveDemo = Html.component({
               instanceId: props.instanceId,
               appUrl: app.url,
               code: model.code,
-              initialMode: model.runMode,
-              initialSpeed: model.speed
+              initialMode: model.runMode
             })
         )
       )
@@ -540,14 +568,20 @@ export const InteractiveDemo = Html.component({
     const scenario = getScenarioById(model.scenarioId)
     const app = SANDBOX_APPS[scenario.appId]
     const iframeId = `${h.props.instanceId}-iframe`
+    const scrollId = `${h.props.instanceId}-code-scroll`
     const isModified = model.code !== scenario.code
     const isEmbedded = h.props.variant === "embedded"
+    const isStepping = model.running && model.runMode === "step"
+    const canReset = !model.running &&
+      (isModified || model.status !== "idle" || model.screenshotUrl !== null || model.steps.length > 0)
     const lineCount = Math.max(1, model.code.split("\n").length)
+    const activeLine = model.activeLine
+    const activeLineState = model.activeLineState
 
     const statusBadge = () => {
       switch (model.status) {
         case "idle":
-          return h.span.class("demo-status-pill is-idle").children("Ready")
+          return undefined
         case "booting":
           return h.span.class("demo-status-pill is-running").children("Loading…")
         case "running":
@@ -593,50 +627,65 @@ export const InteractiveDemo = Html.component({
         h.div.class("demo-controls").children(
           h.p.class("demo-scenario-desc").children(scenario.description),
           h.div.class("demo-btn-group").children(
-            h.button
-              .class("demo-btn demo-btn-primary")
-              .attrs({
-                type: "button",
-                title: "Run program (⌘/Ctrl + Enter)"
-              })
-              .on("click", DemoMessage.ClickedRun())
-              .children(
-                PlayIcon(h, 11),
-                model.running && model.status === "paused" ? "Continue" : "Run"
-              ),
-            h.button
-              .class("demo-btn")
-              .attrs({
-                type: "button",
-                ...(model.running && model.status !== "paused" ? { disabled: "" } : {}),
-                title: "Execute one step at a time"
-              })
-              .on("click", DemoMessage.ClickedStep())
-              .children(
-                StepIcon(h, 13),
-                model.running && model.status === "paused" ? "Next step" : "Step"
-              ),
-            model.running
-              ? h.button
-                .class("demo-btn demo-btn-danger")
-                .attrs({ type: "button", title: "Stop execution" })
-                .on("click", DemoMessage.ClickedStop())
-                .children(StopIcon(h, 11), "Stop")
-              : undefined,
-            h.button
-              .class(model.speed === "fast" ? "demo-btn is-toggled" : "demo-btn")
-              .attrs({
-                type: "button",
-                "aria-pressed": `${model.speed === "fast"}`,
-                title: "Toggle playback pacing"
-              })
-              .on("click", DemoMessage.ToggledSpeed())
-              .children(BoltIcon(h, 12), model.speed === "fast" ? "Fast" : "1×"),
-            h.button
-              .class("demo-btn demo-btn-icon")
-              .attrs({ type: "button", title: "Reset code and preview", "aria-label": "Reset demo" })
-              .on("click", DemoMessage.ClickedReset())
-              .children(ResetIcon(h, 13))
+            ...(model.running
+              ? isStepping
+                ? [
+                  h.button
+                    .class("demo-btn demo-btn-danger")
+                    .attrs({ type: "button", title: "Stop execution" })
+                    .on("click", DemoMessage.ClickedStop())
+                    .children(StopIcon(h, 11), "Stop"),
+                  h.button
+                    .class("demo-btn")
+                    .attrs({
+                      type: "button",
+                      ...(model.status !== "paused" ? { disabled: "" } : {}),
+                      title: "Continue running remaining steps"
+                    })
+                    .on("click", DemoMessage.ClickedRun())
+                    .children(PlayIcon(h, 11), "Continue"),
+                  h.button
+                    .class("demo-btn demo-btn-primary")
+                    .attrs({
+                      type: "button",
+                      ...(model.status !== "paused" ? { disabled: "" } : {}),
+                      title: "Run next step"
+                    })
+                    .on("click", DemoMessage.ClickedStep())
+                    .children(StepIcon(h, 13), "Step")
+                ]
+                : [
+                  h.button
+                    .class("demo-btn demo-btn-danger")
+                    .attrs({ type: "button", title: "Stop execution" })
+                    .on("click", DemoMessage.ClickedStop())
+                    .children(StopIcon(h, 11), "Stop")
+                ]
+              : [
+                canReset
+                  ? h.button
+                    .class("demo-btn demo-btn-ghost demo-btn-icon")
+                    .attrs({ type: "button", title: "Reset code and preview", "aria-label": "Reset demo" })
+                    .on("click", DemoMessage.ClickedReset())
+                    .children(ResetIcon(h, 13))
+                  : undefined,
+                h.button
+                  .class("demo-btn demo-btn-primary")
+                  .attrs({
+                    type: "button",
+                    title: "Run program (⌘/Ctrl + Enter)"
+                  })
+                  .on("click", DemoMessage.ClickedRun())
+                  .children(PlayIcon(h, 11), "Run"),
+                h.button
+                  .class("demo-btn")
+                  .attrs({
+                    type: "button",
+                    title: "Step through one line at a time"
+                  })
+                  .on("click", DemoMessage.ClickedStep())
+                  .children(StepIcon(h, 13), "Step")
+              ])
           )
         ),
         h.div.class("demo-split").children(
@@ -663,10 +712,22 @@ export const InteractiveDemo = Html.component({
                 })
               )
             ),
-            h.div.class("demo-code-scroll").children(
+            h.div.id(scrollId).class("demo-code-scroll").children(
               h.div.class("demo-editor-grid").children(
+                activeLine !== null && activeLineState !== null
+                  ? h.div
+                    .class(`demo-line-highlight is-${activeLineState}`)
+                    .attr("aria-hidden", "true")
+                    .style({ top: `${EDITOR_PADDING_TOP + (activeLine - 1) * EDITOR_LINE_HEIGHT}px` })
+                  : undefined,
                 h.div.class("demo-gutter").attr("aria-hidden", "true").children(
-                  Array.from({ length: lineCount }, (_, idx) => h.span.class("demo-line-num").children(String(idx + 1)))
+                  Array.from({ length: lineCount }, (_, idx) => {
+                    const lineNum = idx + 1
+                    const isActive = activeLine === lineNum && activeLineState !== null
+                    return h.span
+                      .class(isActive ? `demo-line-num is-${activeLineState}` : "demo-line-num")
+                      .children(String(lineNum))
+                  })
                 ),
                 h.div.class("demo-editor-stack").children(
                   h.pre.class("demo-code-highlight").attr("aria-hidden", "true").children(
@@ -695,13 +756,7 @@ export const InteractiveDemo = Html.component({
                     )
                 )
               )
-            ),
-            model.waitingLabel
-              ? h.div.class("demo-step-banner").children(
-                h.span.class("demo-step-banner-tag").children("NEXT"),
-                h.code.class("demo-step-banner-code").children(model.waitingLabel)
-              )
-              : undefined
+            )
           ),
           // Right: Live browser viewport + Steps / BiDi / Network / Output inspector
           h.div.class("demo-pane demo-preview-pane").children(
@@ -898,6 +953,5 @@ export const InteractiveDemo = Html.component({
       )
   }
 }).pipe(
-  Component.provide(AdvanceStepCommand.layer),
-  Component.provide(UpdateSpeedCommand.layer)
+  Component.provide(AdvanceStepCommand.layer)
 )

@@ -55,11 +55,19 @@ export const formatValue = (value: unknown): string => {
   }
 }
 
+const PLAYGROUND_SOURCE_URL = "kurogo-playground.ts"
+
+const extractPlaygroundLine = (stack: string | undefined): number | null => {
+  if (!stack) return null
+  const match = /kurogo-playground\.ts:(\d+):\d+/.exec(stack)
+  return match ? Number(match[1]) : null
+}
+
 export const preparePlaygroundSource = (source: string): string =>
   source
-    .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["']\s*;?\s*$/gm, "")
-    .replace(/^\s*export\s+(?=(?:const|let|var|function)\b)/gm, "")
-    .replace(/\s+as\s+const\b/g, "")
+    .replace(/^[ \t]*import\s+[\s\S]*?from\s+["'][^"']+["'][ \t]*;?[ \t]*$/gm, (match) => match.replace(/[^\n]/g, ""))
+    .replace(/^[ \t]*export[ \t]+(?=(?:const|let|var|function)\b)/gm, "")
+    .replace(/[ \t]+as[ \t]+const\b/g, "")
 
 export const formatRunError = (error: unknown): { readonly title: string; readonly detail: string } => {
   if (Play.isPlayError(error)) {
@@ -95,7 +103,7 @@ export interface RunPlaygroundOptions {
   readonly getTheme?: () => "light" | "dark"
   readonly wasmBrowser?: WasmTinyBrowser
   readonly captureScreenshots?: boolean
-  readonly waitForStepGate: (label: string) => Effect.Effect<void>
+  readonly waitForStepGate: (label: string, line: number | null) => Effect.Effect<void>
   readonly onEvent: (event: DemoEvent) => void
 }
 
@@ -129,7 +137,17 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
 ): Effect.fn.Return<RunPlaygroundResult> {
   const { code, onEvent, waitForStepGate } = options
   const shouldScreenshot = options.captureScreenshots ?? true
+  const totalLines = code.split("\n").length
+  let lineOffset: number | null = null
   let stepId = 0
+
+  const captureCallerLine = (): number | null => {
+    if (lineOffset === null) return null
+    const raw = extractPlaygroundLine(new Error().stack)
+    if (raw === null) return null
+    const line = raw - lineOffset
+    return line >= 1 && line <= totalLines ? line : null
+  }
 
   const captureFrame: Effect.Effect<void, never, Page.Page> = shouldScreenshot
     ? Page.screenshot().pipe(
@@ -163,13 +181,17 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
     label: string,
     effect: Effect.Effect<A, E, R>,
     screenshotAfter = false,
-    gate = true
+    gate = true,
+    line: number | null = null
   ): Effect.Effect<A, E, R | Page.Page> =>
     Effect.gen(function*() {
-      if (gate) yield* waitForStepGate(label)
+      if (gate) yield* waitForStepGate(label, line)
       const id = ++stepId
       const startedAt = performance.now()
-      onEvent({ _tag: "StepStarted", entry: { id, kind, label, detail: null, status: "running", durationMs: null } })
+      onEvent({
+        _tag: "StepStarted",
+        entry: { id, kind, label, detail: null, status: "running", durationMs: null, line }
+      })
       const exit = yield* Effect.exit(effect)
       const durationMs = Math.max(1, Math.round(performance.now() - startedAt))
       if (exit._tag === "Success") {
@@ -195,13 +217,14 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
       const fn = base[name] as AnyEffectFn | undefined
       if (typeof fn !== "function") continue
       out[name] = (...args: ReadonlyArray<unknown>) => {
+        const line = captureCallerLine()
         const target = args[0]
         const summary = args.slice(0, 2).map(formatArg).filter(Boolean).join(", ")
         const label = `${prefix}.${name}(${summary})`
         const effect = Locator.isLocator(target) && (kind === "action" || kind === "assert")
           ? Effect.andThen(highlightLocator(target, label, kind, CLICK_ACTIONS.has(name)), fn(...args))
           : fn(...args)
-        return trackStep(kind, label, effect, screenshotAfter)
+        return trackStep(kind, label, effect, screenshotAfter, true, line)
       }
     }
     return out as T
@@ -215,13 +238,16 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
         for (const [k, v] of Object.entries(base)) {
           out[k] = typeof v === "function"
             ? (...args: ReadonlyArray<unknown>) => {
+              const line = captureCallerLine()
               const summary = args.slice(0, 1).map(formatArg).filter(Boolean).join(", ")
               const label = `play.expect(${target.selector}).${k}(${summary})`
               return trackStep(
                 "assert",
                 label,
                 Effect.andThen(highlightLocator(target, label, "assert", false), (v as AnyEffectFn)(...args)),
-                true
+                true,
+                true,
+                line
               )
             }
             : v
@@ -236,42 +262,61 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
       expect: wrappedExpect as unknown as Play.Play["expect"],
       network: {
         ...cursor.network,
-        expectExact: ((target: unknown, opts?: unknown) =>
-          trackStep(
+        expectExact: ((target: unknown, opts?: unknown) => {
+          const line = captureCallerLine()
+          return trackStep(
             "network",
             `play.network.expectExact(${formatArg(target)})`,
-            (cursor.network.expectExact as AnyEffectFn)(target, opts)
-          )) as Play.Play["network"]["expectExact"],
-        fulfillJson: ((target: unknown, body: unknown, opts?: unknown) =>
-          trackStep(
+            (cursor.network.expectExact as AnyEffectFn)(target, opts),
+            false,
+            true,
+            line
+          )
+        }) as Play.Play["network"]["expectExact"],
+        fulfillJson: ((target: unknown, body: unknown, opts?: unknown) => {
+          const line = captureCallerLine()
+          return trackStep(
             "network",
             `play.network.fulfillJson(${formatArg(target) || "req"}, ${JSON.stringify(body)})`,
             (cursor.network.fulfillJson as AnyEffectFn)(target, body, opts),
-            true
-          )) as Play.Play["network"]["fulfillJson"],
-        resolve: ((target: unknown, action: unknown, opts?: unknown) =>
-          trackStep(
+            true,
+            true,
+            line
+          )
+        }) as Play.Play["network"]["fulfillJson"],
+        resolve: ((target: unknown, action: unknown, opts?: unknown) => {
+          const line = captureCallerLine()
+          return trackStep(
             "network",
             `play.network.resolve(${formatArg(target) || "req"})`,
             (cursor.network.resolve as AnyEffectFn)(target, action, opts),
-            true
-          )) as Play.Play["network"]["resolve"]
+            true,
+            true,
+            line
+          )
+        }) as Play.Play["network"]["resolve"]
       },
       dialogs: {
         ...cursor.dialogs,
-        expect: ((spec: unknown) =>
-          trackStep(
+        expect: ((spec: unknown) => {
+          const line = captureCallerLine()
+          return trackStep(
             "dialog",
             "play.dialogs.expect(...)",
             (cursor.dialogs.expect as AnyEffectFn)(spec),
             false,
-            false
-          )) as Play.Play["dialogs"]["expect"]
+            false,
+            line
+          )
+        }) as Play.Play["dialogs"]["expect"]
       }
     } as Play.Play
   }
 
   const scope: Record<string, unknown> = {
+    __calibrateLine: (stack: string | undefined) => {
+      lineOffset = extractPlaygroundLine(stack)
+    },
     Effect,
     Layer,
     Schema,
@@ -288,12 +333,17 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
     Locator: wrapMethods(Locator, "Locator", LOCATOR_ACTIONS, "action", true),
     Page: {
       ...wrapMethods(Page, "Page", ["goto", "setContent"], "action", true),
-      evaluate: (...args: ReadonlyArray<unknown>) =>
-        trackStep(
+      evaluate: (...args: ReadonlyArray<unknown>) => {
+        const line = captureCallerLine()
+        return trackStep(
           "eval",
           typeof args[0] === "function" ? "Page.evaluate(fn)" : "Page.evaluate(Schema, fn)",
-          (Page.evaluate as AnyEffectFn)(...args)
+          (Page.evaluate as AnyEffectFn)(...args),
+          false,
+          true,
+          line
         )
+      }
     },
     Frame,
     Intercept,
@@ -327,7 +377,9 @@ export const runPlaygroundProgram = Effect.fnUntraced(function*(
     const keys = Object.keys(scope)
     const factory = new Function(
       ...keys,
-      `${preparePlaygroundSource(code)}\nreturn typeof program !== "undefined" ? program : undefined;`
+      `__calibrateLine(new Error().stack);\n${
+        preparePlaygroundSource(code)
+      }\nreturn typeof program !== "undefined" ? program : undefined;\n//# sourceURL=${PLAYGROUND_SOURCE_URL}`
     )
     candidate = factory(...keys.map((k) => scope[k]))
   } catch (err) {

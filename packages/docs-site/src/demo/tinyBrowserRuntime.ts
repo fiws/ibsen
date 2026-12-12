@@ -47,6 +47,7 @@ export interface StepLogEntry {
   readonly detail: string | null
   readonly status: "running" | "passed" | "failed"
   readonly durationMs: number | null
+  readonly line: number | null
 }
 
 export type DemoEvent =
@@ -64,7 +65,7 @@ export type DemoEvent =
   | { readonly _tag: "NetworkUpdated"; readonly entry: NetworkLogEntry }
   | { readonly _tag: "BidiFrame"; readonly entry: BidiWireEntry }
   | { readonly _tag: "ConsoleLogged"; readonly text: string }
-  | { readonly _tag: "WaitingForStep"; readonly nextLabel: string }
+  | { readonly _tag: "WaitingForStep"; readonly nextLabel: string; readonly line: number | null }
 
 export const DEMO_VIEWPORT = { width: 540, height: 380 } as const
 

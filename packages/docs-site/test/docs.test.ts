@@ -61,6 +61,7 @@ export const roles = ["button"] as const
 export const program = Effect.void
 `
     const prepared = preparePlaygroundSource(raw)
+    assert.strictEqual(prepared.split("\n").length, raw.split("\n").length)
     assert.notInclude(prepared, "import ")
     assert.notInclude(prepared, "export const")
     assert.notInclude(prepared, "as const")
@@ -89,7 +90,9 @@ export const program = Effect.void
       const failures: Array<string> = []
       for (const scenario of DEMO_SCENARIOS) {
         const events: Array<DemoEvent> = []
+        const gatedLines: Array<number | null> = []
         const app = SANDBOX_APPS[scenario.appId]
+        const lineCount = scenario.code.split("\n").length
         const result = await Effect.runPromise(
           runPlaygroundProgram({
             code: scenario.code,
@@ -97,7 +100,10 @@ export const program = Effect.void
             initialUrl: app.url,
             wasmBrowser,
             captureScreenshots: scenario.id === "bidi",
-            waitForStepGate: () => Effect.void,
+            waitForStepGate: (_label, line) =>
+              Effect.sync(() => {
+                gatedLines.push(line)
+              }),
             onEvent: (ev) => {
               events.push(ev)
             }
@@ -108,6 +114,11 @@ export const program = Effect.void
           failures.push(`${scenario.id}: ${result.errorTitle ?? ""} — ${result.errorDetail ?? ""}`)
           continue
         }
+        assert.isTrue(gatedLines.length >= 3, `Scenario "${scenario.id}" captured step lines`)
+        assert.isTrue(
+          gatedLines.every((l) => l !== null && l >= 1 && l <= lineCount),
+          `Scenario "${scenario.id}" resolved valid editor line numbers: ${JSON.stringify(gatedLines)}`
+        )
         assert.isTrue(events.some((e) => e._tag === "BidiFrame"), `Scenario "${scenario.id}" emitted BiDi frames`)
         assert.isTrue(events.some((e) => e._tag === "ConsoleLogged"), `Scenario "${scenario.id}" logged output`)
         if (scenario.id === "bidi") {

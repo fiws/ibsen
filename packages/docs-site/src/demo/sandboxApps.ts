@@ -76,8 +76,7 @@ const SHARED_STYLES = `
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: 2px;
   }
 
   .app-title {
@@ -98,8 +97,7 @@ const SHARED_STYLES = `
     gap: 5px;
     padding: 3px 8px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--muted);
     font-size: 11px;
     color: var(--text-2);
   }
@@ -131,9 +129,9 @@ const SHARED_STYLES = `
     justify-content: center;
     height: 28px;
     padding: 0 10px;
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: 6px;
-    background: var(--surface);
+    background: var(--muted);
     color: var(--text);
     font-size: 12px;
     font-weight: 600;
@@ -141,7 +139,6 @@ const SHARED_STYLES = `
   }
 
   .btn-primary {
-    border-color: var(--accent);
     background: var(--accent);
     color: #ffffff;
   }
@@ -161,22 +158,19 @@ const SHARED_STYLES = `
   .status-banner {
     padding: 7px 10px;
     border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--muted);
     font-size: 12px;
     color: var(--text-2);
     min-height: 32px;
   }
 
   .status-banner.is-success {
-    border-color: var(--green-border);
     background: var(--green-soft);
     color: var(--green);
     font-weight: 600;
   }
 
   .status-banner.is-warn {
-    border-color: var(--amber-border);
     background: var(--amber-soft);
     color: var(--amber);
     font-weight: 600;
@@ -201,7 +195,7 @@ const SHOP_HTML = `<!doctype html>
         justify-content: space-between;
         gap: 10px;
         padding: 8px 10px;
-        border: 1px solid var(--border);
+        border: 1px solid transparent;
         border-radius: 7px;
         background: var(--surface);
       }
@@ -224,8 +218,7 @@ const SHOP_HTML = `<!doctype html>
         gap: 8px;
         padding: 6px 10px;
         border-radius: 6px;
-        border: 1px dashed var(--border-strong);
-        background: var(--surface);
+        background: var(--muted);
         font-size: 11px;
         color: var(--text-2);
       }
@@ -234,8 +227,7 @@ const SHOP_HTML = `<!doctype html>
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding-top: 8px;
-        border-top: 1px solid var(--border);
+        padding-top: 2px;
       }
       .feed-tag {
         display: inline-block;
@@ -455,7 +447,6 @@ const TASKS_HTML = `<!doctype html>
         justify-content: space-between;
         gap: 10px;
         padding: 8px 10px;
-        border: 1px solid var(--border);
         border-radius: 7px;
         background: var(--surface);
       }
@@ -489,7 +480,7 @@ const TASKS_HTML = `<!doctype html>
       .filter-tab {
         height: 25px;
         padding: 0 8px;
-        border: 1px solid var(--border);
+        border: 0;
         border-radius: 5px;
         background: transparent;
         font-size: 11px;
@@ -497,7 +488,6 @@ const TASKS_HTML = `<!doctype html>
       }
       .filter-tab[aria-pressed="true"] {
         background: var(--accent-soft);
-        border-color: var(--accent);
         color: var(--accent);
         font-weight: 600;
       }
