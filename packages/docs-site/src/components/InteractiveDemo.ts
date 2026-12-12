@@ -1,6 +1,7 @@
 import * as Deferred from "effect/Deferred"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
@@ -14,11 +15,11 @@ import { SANDBOX_APPS } from "../demo/sandboxApps.ts"
 import { DEMO_SCENARIOS, getScenarioById } from "../demo/scenarios.ts"
 import { renderHighlightedEditorCode } from "../demo/syntaxHighlight.ts"
 import { DEMO_VIEWPORT } from "../demo/tinyBrowserRuntime.ts"
-import { playgroundHref } from "../domain/Routes.ts"
 import { CopyButton } from "./CodeBlock.ts"
-import { ArrowUpRightIcon, CheckIcon, PlayIcon, ResetIcon, StepIcon, StopIcon } from "./Icons.ts"
+import { CheckIcon, ChevronDownIcon, PlayIcon, ResetIcon, StepIcon, StopIcon } from "./Icons.ts"
 
 const ScenarioIdSchema = Schema.Literals(["locators", "intercept", "play", "strict-mode", "bidi"])
+const decodeScenarioId = Schema.decodeUnknownOption(ScenarioIdSchema)
 const InspectorTabSchema = Schema.Literals(["steps", "bidi", "network", "output"])
 const RunModeSchema = Schema.Literals(["run", "step"])
 const LineStateSchema = Schema.Literals(["next", "running", "failed"])
@@ -595,123 +596,150 @@ export const InteractiveDemo = Html.component({
       }
     }
 
+    const actionButtons = () =>
+      model.running
+        ? isStepping
+          ? [
+            h.button
+              .class("demo-btn demo-btn-danger")
+              .attrs({ type: "button", title: "Stop execution" })
+              .on("click", DemoMessage.ClickedStop())
+              .children(StopIcon(h, 11), "Stop"),
+            h.button
+              .class("demo-btn")
+              .attrs({
+                type: "button",
+                ...(model.status !== "paused" ? { disabled: "" } : {}),
+                title: "Continue running remaining steps"
+              })
+              .on("click", DemoMessage.ClickedRun())
+              .children(PlayIcon(h, 11), "Continue"),
+            h.button
+              .class("demo-btn demo-btn-primary")
+              .attrs({
+                type: "button",
+                ...(model.status !== "paused" ? { disabled: "" } : {}),
+                title: "Run next step"
+              })
+              .on("click", DemoMessage.ClickedStep())
+              .children(StepIcon(h, 13), "Step")
+          ]
+          : [
+            h.button
+              .class("demo-btn demo-btn-danger")
+              .attrs({ type: "button", title: "Stop execution" })
+              .on("click", DemoMessage.ClickedStop())
+              .children(StopIcon(h, 11), "Stop")
+          ]
+        : [
+          canReset
+            ? h.button
+              .class("demo-btn demo-btn-ghost demo-btn-icon")
+              .attrs({ type: "button", title: "Reset code and preview", "aria-label": "Reset demo" })
+              .on("click", DemoMessage.ClickedReset())
+              .children(ResetIcon(h, 13))
+            : undefined,
+          h.button
+            .class("demo-btn demo-btn-primary")
+            .attrs({
+              type: "button",
+              title: "Run program (⌘/Ctrl + Enter)"
+            })
+            .on("click", DemoMessage.ClickedRun())
+            .children(PlayIcon(h, 11), "Run"),
+          h.button
+            .class("demo-btn")
+            .attrs({
+              type: "button",
+              title: "Step through one line at a time"
+            })
+            .on("click", DemoMessage.ClickedStep())
+            .children(StepIcon(h, 13), "Step")
+        ]
+
     return h.section
       .class(isEmbedded ? "demo-card is-embedded" : "demo-card is-full")
       .attr("aria-label", "Interactive Kurogo playground")
       .children(
-        h.div.class("demo-topbar").children(
-          h.div.class("demo-tabs").attrs({ role: "tablist", "aria-label": "Demo scenarios" }).children(
-            DEMO_SCENARIOS.map((item) => {
-              const active = item.id === model.scenarioId
-              return h.button
-                .class(active ? "demo-tab is-active" : "demo-tab")
-                .attrs({
-                  type: "button",
-                  role: "tab",
-                  "aria-selected": `${active}`
+        ...(isEmbedded
+          ? [
+            h.div.class("demo-embedded-bar").children(
+              h.div.class("demo-embedded-left").children(
+                h.div.class("demo-select-wrap").children(
+                  h.select
+                    .class("demo-select")
+                    .attrs({ "aria-label": "Example" })
+                    .value(model.scenarioId)
+                    .on("change", ({ value }) => {
+                      const parsed = decodeScenarioId(value)
+                      return Option.isSome(parsed) ? DemoMessage.SelectedScenario({ id: parsed.value }) : undefined
+                    })
+                    .children(
+                      DEMO_SCENARIOS.map((item) =>
+                        h.option
+                          .attrs({
+                            value: item.id,
+                            ...(item.id === model.scenarioId ? { selected: "" } : {})
+                          })
+                          .children(item.label)
+                      )
+                    ),
+                  h.span.class("demo-select-chevron").attr("aria-hidden", "true").children(ChevronDownIcon(h, 13))
+                ),
+                statusBadge()
+              ),
+              h.div.class("demo-btn-group").children(...actionButtons())
+            )
+          ]
+          : [
+            h.div.class("demo-topbar").children(
+              h.div.class("demo-tabs").attrs({ role: "tablist", "aria-label": "Demo scenarios" }).children(
+                DEMO_SCENARIOS.map((item) => {
+                  const active = item.id === model.scenarioId
+                  return h.button
+                    .class(active ? "demo-tab is-active" : "demo-tab")
+                    .attrs({
+                      type: "button",
+                      role: "tab",
+                      "aria-selected": `${active}`
+                    })
+                    .on("click", DemoMessage.SelectedScenario({ id: item.id }))
+                    .children(item.label)
                 })
-                .on("click", DemoMessage.SelectedScenario({ id: item.id }))
-                .children(isEmbedded ? item.shortLabel : item.label)
-            })
-          ),
-          h.div.class("demo-topbar-actions").children(
-            statusBadge(),
-            isEmbedded
-              ? h.a
-                .class("demo-expand-link")
-                .attr("href", playgroundHref())
-                .children("Full playground", ArrowUpRightIcon(h, 12))
-              : undefined
-          )
-        ),
-        h.div.class("demo-controls").children(
-          h.p.class("demo-scenario-desc").children(scenario.description),
-          h.div.class("demo-btn-group").children(
-            ...(model.running
-              ? isStepping
-                ? [
-                  h.button
-                    .class("demo-btn demo-btn-danger")
-                    .attrs({ type: "button", title: "Stop execution" })
-                    .on("click", DemoMessage.ClickedStop())
-                    .children(StopIcon(h, 11), "Stop"),
-                  h.button
-                    .class("demo-btn")
-                    .attrs({
-                      type: "button",
-                      ...(model.status !== "paused" ? { disabled: "" } : {}),
-                      title: "Continue running remaining steps"
-                    })
-                    .on("click", DemoMessage.ClickedRun())
-                    .children(PlayIcon(h, 11), "Continue"),
-                  h.button
-                    .class("demo-btn demo-btn-primary")
-                    .attrs({
-                      type: "button",
-                      ...(model.status !== "paused" ? { disabled: "" } : {}),
-                      title: "Run next step"
-                    })
-                    .on("click", DemoMessage.ClickedStep())
-                    .children(StepIcon(h, 13), "Step")
-                ]
-                : [
-                  h.button
-                    .class("demo-btn demo-btn-danger")
-                    .attrs({ type: "button", title: "Stop execution" })
-                    .on("click", DemoMessage.ClickedStop())
-                    .children(StopIcon(h, 11), "Stop")
-                ]
-              : [
-                canReset
-                  ? h.button
-                    .class("demo-btn demo-btn-ghost demo-btn-icon")
-                    .attrs({ type: "button", title: "Reset code and preview", "aria-label": "Reset demo" })
-                    .on("click", DemoMessage.ClickedReset())
-                    .children(ResetIcon(h, 13))
-                  : undefined,
-                h.button
-                  .class("demo-btn demo-btn-primary")
-                  .attrs({
-                    type: "button",
-                    title: "Run program (⌘/Ctrl + Enter)"
-                  })
-                  .on("click", DemoMessage.ClickedRun())
-                  .children(PlayIcon(h, 11), "Run"),
-                h.button
-                  .class("demo-btn")
-                  .attrs({
-                    type: "button",
-                    title: "Step through one line at a time"
-                  })
-                  .on("click", DemoMessage.ClickedStep())
-                  .children(StepIcon(h, 13), "Step")
-              ])
-          )
-        ),
+              ),
+              h.div.class("demo-topbar-actions").children(statusBadge())
+            ),
+            h.div.class("demo-controls").children(
+              h.p.class("demo-scenario-desc").children(scenario.description),
+              h.div.class("demo-btn-group").children(...actionButtons())
+            )
+          ]),
         h.div.class("demo-split").children(
           // Left: Editable code pane
           h.div.class("demo-pane demo-code-pane").children(
-            h.div.class("demo-pane-header").children(
-              h.div.class("demo-pane-title-group").children(
-                h.span.class("demo-pane-title").children("program.ts"),
-                isModified
-                  ? h.span.class("demo-modified-dot").children("edited")
-                  : undefined
+            isEmbedded
+              ? undefined
+              : h.div.class("demo-pane-header").children(
+                h.div.class("demo-pane-title-group").children(
+                  h.span.class("demo-pane-title").children("program.ts"),
+                  isModified
+                    ? h.span.class("demo-modified-dot").children("edited")
+                    : undefined
+                ),
+                h.div.class("demo-pane-actions").children(
+                  isModified
+                    ? h.button
+                      .class("demo-mini-btn")
+                      .attrs({ type: "button" })
+                      .on("click", DemoMessage.ResetCodeOnly())
+                      .children("Restore")
+                    : undefined,
+                  CopyButton(h, {
+                    key: `${h.props.instanceId}-copy-${model.scenarioId}`,
+                    props: { text: model.code, label: "Copy demo code" }
+                  })
+                )
               ),
-              h.div.class("demo-pane-actions").children(
-                isModified
-                  ? h.button
-                    .class("demo-mini-btn")
-                    .attrs({ type: "button" })
-                    .on("click", DemoMessage.ResetCodeOnly())
-                    .children("Restore")
-                  : undefined,
-                CopyButton(h, {
-                  key: `${h.props.instanceId}-copy-${model.scenarioId}`,
-                  props: { text: model.code, label: "Copy demo code" }
-                })
-              )
-            ),
             h.div.id(scrollId).class("demo-code-scroll").children(
               h.div.class("demo-editor-grid").children(
                 activeLine !== null && activeLineState !== null
@@ -758,20 +786,22 @@ export const InteractiveDemo = Html.component({
               )
             )
           ),
-          // Right: Live browser viewport + Steps / BiDi / Network / Output inspector
+          // Right: Live browser viewport (+ Inspector in full mode)
           h.div.class("demo-pane demo-preview-pane").children(
-            h.div.class("demo-browser-chrome").children(
-              h.div.class("demo-browser-dots").attr("aria-hidden", "true").children(
-                h.span.class("demo-dot"),
-                h.span.class("demo-dot"),
-                h.span.class("demo-dot")
+            isEmbedded
+              ? undefined
+              : h.div.class("demo-browser-chrome").children(
+                h.div.class("demo-browser-dots").attr("aria-hidden", "true").children(
+                  h.span.class("demo-dot"),
+                  h.span.class("demo-dot"),
+                  h.span.class("demo-dot")
+                ),
+                h.div.class("demo-url-bar").children(
+                  h.span.class("demo-url-scheme").children("https://"),
+                  h.span.class("demo-url-host").children("demo.kurogo.dev"),
+                  h.span.class("demo-url-path").children(shortUrlPath(app.url))
+                )
               ),
-              h.div.class("demo-url-bar").children(
-                h.span.class("demo-url-scheme").children("https://"),
-                h.span.class("demo-url-host").children("demo.kurogo.dev"),
-                h.span.class("demo-url-path").children(shortUrlPath(app.url))
-              )
-            ),
             h.div.class("demo-viewport-wrap").children(
               model.screenshotUrl
                 ? h.div.class("demo-wasm-stage").children(
@@ -824,130 +854,137 @@ export const InteractiveDemo = Html.component({
                 )
                 : undefined
             ),
-            h.div.class("demo-inspector").children(
-              h.div.class("demo-inspector-tabs").attr("role", "tablist").children(
-                h.button
-                  .class(model.inspectorTab === "steps" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
-                  .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "steps"}` })
-                  .on("click", DemoMessage.SelectedInspectorTab({ tab: "steps" }))
-                  .children(
-                    "Steps",
-                    model.steps.length > 0
-                      ? h.span.class("demo-count-badge").children(String(model.steps.length))
-                      : undefined
-                  ),
-                h.button
-                  .class(model.inspectorTab === "bidi" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
-                  .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "bidi"}` })
-                  .on("click", DemoMessage.SelectedInspectorTab({ tab: "bidi" }))
-                  .children(
-                    "BiDi",
-                    model.bidiFrames.length > 0
-                      ? h.span.class("demo-count-badge").children(String(model.bidiFrames.length))
-                      : undefined
-                  ),
-                h.button
-                  .class(model.inspectorTab === "network" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
-                  .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "network"}` })
-                  .on("click", DemoMessage.SelectedInspectorTab({ tab: "network" }))
-                  .children(
-                    "Network",
-                    model.network.length > 0
-                      ? h.span.class("demo-count-badge").children(String(model.network.length))
-                      : undefined
-                  ),
-                h.button
-                  .class(model.inspectorTab === "output" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
-                  .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "output"}` })
-                  .on("click", DemoMessage.SelectedInspectorTab({ tab: "output" }))
-                  .children(
-                    "Output",
-                    model.consoleLogs.length > 0 || model.errorTitle
-                      ? h.span
-                        .class(model.errorTitle ? "demo-count-badge is-error" : "demo-count-badge")
-                        .children(model.errorTitle ? "!" : String(model.consoleLogs.length))
-                      : undefined
-                  )
-              ),
-              h.div.class("demo-inspector-body").children(
-                model.inspectorTab === "steps"
-                  ? model.steps.length === 0
-                    ? h.div.class("demo-empty").children("No steps yet.")
-                    : h.ol.class("demo-step-list").children(
-                      model.steps.map((step) =>
-                        h.li.class(`demo-step-item is-${step.status}`).children(
-                          h.span.class(`demo-step-dot is-${step.status}`),
-                          h.div.class("demo-step-main").children(
-                            h.code.class("demo-step-label").children(step.label),
-                            step.detail ? h.div.class("demo-step-detail").children(step.detail) : undefined
-                          ),
-                          step.durationMs !== null
-                            ? h.span.class("demo-step-ms").children(`${step.durationMs}ms`)
-                            : h.span.class("demo-step-ms").children("…")
-                        )
-                      )
+            isEmbedded
+              ? model.errorTitle
+                ? h.div.class("demo-embedded-error").children(
+                  h.span.class("demo-error-title").children(model.errorTitle),
+                  model.errorDetail ? h.span.class("demo-embedded-error-detail").children(model.errorDetail) : undefined
+                )
+                : undefined
+              : h.div.class("demo-inspector").children(
+                h.div.class("demo-inspector-tabs").attr("role", "tablist").children(
+                  h.button
+                    .class(model.inspectorTab === "steps" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
+                    .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "steps"}` })
+                    .on("click", DemoMessage.SelectedInspectorTab({ tab: "steps" }))
+                    .children(
+                      "Steps",
+                      model.steps.length > 0
+                        ? h.span.class("demo-count-badge").children(String(model.steps.length))
+                        : undefined
+                    ),
+                  h.button
+                    .class(model.inspectorTab === "bidi" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
+                    .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "bidi"}` })
+                    .on("click", DemoMessage.SelectedInspectorTab({ tab: "bidi" }))
+                    .children(
+                      "BiDi",
+                      model.bidiFrames.length > 0
+                        ? h.span.class("demo-count-badge").children(String(model.bidiFrames.length))
+                        : undefined
+                    ),
+                  h.button
+                    .class(model.inspectorTab === "network" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
+                    .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "network"}` })
+                    .on("click", DemoMessage.SelectedInspectorTab({ tab: "network" }))
+                    .children(
+                      "Network",
+                      model.network.length > 0
+                        ? h.span.class("demo-count-badge").children(String(model.network.length))
+                        : undefined
+                    ),
+                  h.button
+                    .class(model.inspectorTab === "output" ? "demo-inspector-tab is-active" : "demo-inspector-tab")
+                    .attrs({ type: "button", role: "tab", "aria-selected": `${model.inspectorTab === "output"}` })
+                    .on("click", DemoMessage.SelectedInspectorTab({ tab: "output" }))
+                    .children(
+                      "Output",
+                      model.consoleLogs.length > 0 || model.errorTitle
+                        ? h.span
+                          .class(model.errorTitle ? "demo-count-badge is-error" : "demo-count-badge")
+                          .children(model.errorTitle ? "!" : String(model.consoleLogs.length))
+                        : undefined
                     )
-                  : model.inspectorTab === "bidi"
-                  ? model.bidiFrames.length === 0
-                    ? h.div.class("demo-empty").children("No BiDi frames yet.")
-                    : h.ol.class("demo-bidi-list").children(
-                      model.bidiFrames.map((frame) =>
-                        h.li.class(frame.isError ? "demo-bidi-item is-error" : "demo-bidi-item").children(
-                          h.div.class("demo-bidi-top").children(
-                            h.span.class(`demo-bidi-dir is-${frame.direction}`).children(
-                              frame.direction === "out" ? "→" : frame.direction === "in" ? "←" : "⚡"
+                ),
+                h.div.class("demo-inspector-body").children(
+                  model.inspectorTab === "steps"
+                    ? model.steps.length === 0
+                      ? h.div.class("demo-empty").children("No steps yet.")
+                      : h.ol.class("demo-step-list").children(
+                        model.steps.map((step) =>
+                          h.li.class(`demo-step-item is-${step.status}`).children(
+                            h.span.class(`demo-step-dot is-${step.status}`),
+                            h.div.class("demo-step-main").children(
+                              h.code.class("demo-step-label").children(step.label),
+                              step.detail ? h.div.class("demo-step-detail").children(step.detail) : undefined
                             ),
-                            h.code.class("demo-bidi-method").children(frame.method),
-                            frame.rpcId !== null
-                              ? h.span.class("demo-step-ms").children(`#${frame.rpcId}`)
+                            step.durationMs !== null
+                              ? h.span.class("demo-step-ms").children(`${step.durationMs}ms`)
+                              : h.span.class("demo-step-ms").children("…")
+                          )
+                        )
+                      )
+                    : model.inspectorTab === "bidi"
+                    ? model.bidiFrames.length === 0
+                      ? h.div.class("demo-empty").children("No BiDi frames yet.")
+                      : h.ol.class("demo-bidi-list").children(
+                        model.bidiFrames.map((frame) =>
+                          h.li.class(frame.isError ? "demo-bidi-item is-error" : "demo-bidi-item").children(
+                            h.div.class("demo-bidi-top").children(
+                              h.span.class(`demo-bidi-dir is-${frame.direction}`).children(
+                                frame.direction === "out" ? "→" : frame.direction === "in" ? "←" : "⚡"
+                              ),
+                              h.code.class("demo-bidi-method").children(frame.method),
+                              frame.rpcId !== null
+                                ? h.span.class("demo-step-ms").children(`#${frame.rpcId}`)
+                                : undefined
+                            ),
+                            frame.preview
+                              ? h.code.class("demo-net-preview").children(frame.preview)
                               : undefined
-                          ),
-                          frame.preview
-                            ? h.code.class("demo-net-preview").children(frame.preview)
-                            : undefined
+                          )
                         )
                       )
-                    )
-                  : model.inspectorTab === "network"
-                  ? model.network.length === 0
-                    ? h.div.class("demo-empty").children("No requests yet.")
-                    : h.ul.class("demo-net-list").children(
-                      model.network.map((req) =>
-                        h.li.class("demo-net-item").children(
-                          h.div.class("demo-net-top").children(
-                            h.span.class("demo-net-method").children(req.method),
-                            h.code.class("demo-net-url").children(shortUrlPath(req.url)),
-                            h.span.class(`demo-net-pill is-${req.state}`).children(
-                              req.state === "held"
-                                ? "HELD"
-                                : req.state === "blocked"
-                                ? "BLOCKED"
-                                : req.state === "mocked"
-                                ? `MOCK ${req.statusCode ?? 200}`
-                                : `${req.statusCode ?? 200}`
-                            )
-                          ),
-                          req.responsePreview
-                            ? h.code.class("demo-net-preview").children(req.responsePreview)
-                            : undefined
+                    : model.inspectorTab === "network"
+                    ? model.network.length === 0
+                      ? h.div.class("demo-empty").children("No requests yet.")
+                      : h.ul.class("demo-net-list").children(
+                        model.network.map((req) =>
+                          h.li.class("demo-net-item").children(
+                            h.div.class("demo-net-top").children(
+                              h.span.class("demo-net-method").children(req.method),
+                              h.code.class("demo-net-url").children(shortUrlPath(req.url)),
+                              h.span.class(`demo-net-pill is-${req.state}`).children(
+                                req.state === "held"
+                                  ? "HELD"
+                                  : req.state === "blocked"
+                                  ? "BLOCKED"
+                                  : req.state === "mocked"
+                                  ? `MOCK ${req.statusCode ?? 200}`
+                                  : `${req.statusCode ?? 200}`
+                              )
+                            ),
+                            req.responsePreview
+                              ? h.code.class("demo-net-preview").children(req.responsePreview)
+                              : undefined
+                          )
                         )
                       )
+                    : h.div.class("demo-output-wrap").children(
+                      model.errorTitle
+                        ? h.div.class("demo-error-box").children(
+                          h.div.class("demo-error-title").children(model.errorTitle),
+                          model.errorDetail ? h.pre.class("demo-error-detail").children(model.errorDetail) : undefined
+                        )
+                        : undefined,
+                      model.consoleLogs.length === 0 && !model.errorTitle
+                        ? h.div.class("demo-empty").children("No output yet.")
+                        : h.div.class("demo-console-list").children(
+                          model.consoleLogs.map((entry) => h.pre.class("demo-console-entry").children(entry))
+                        )
                     )
-                  : h.div.class("demo-output-wrap").children(
-                    model.errorTitle
-                      ? h.div.class("demo-error-box").children(
-                        h.div.class("demo-error-title").children(model.errorTitle),
-                        model.errorDetail ? h.pre.class("demo-error-detail").children(model.errorDetail) : undefined
-                      )
-                      : undefined,
-                    model.consoleLogs.length === 0 && !model.errorTitle
-                      ? h.div.class("demo-empty").children("No output yet.")
-                      : h.div.class("demo-console-list").children(
-                        model.consoleLogs.map((entry) => h.pre.class("demo-console-entry").children(entry))
-                      )
-                  )
+                )
               )
-            )
           )
         )
       )

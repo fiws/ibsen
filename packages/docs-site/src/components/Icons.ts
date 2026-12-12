@@ -86,6 +86,11 @@ export const ChevronRightIcon = <M>(h: Html.H<M>, size = 15) =>
     h.path.attr("d", "m9 18 6-6-6-6")
   )
 
+export const ChevronDownIcon = <M>(h: Html.H<M>, size = 14) =>
+  h.svg.class("icon").attrs(svgAttrs(size)).children(
+    h.path.attr("d", "m6 9 6 6 6-6")
+  )
+
 export const BrandMark = <M>(h: Html.H<M>) =>
   h.svg.class("brand-mark").attrs({
     width: "18",

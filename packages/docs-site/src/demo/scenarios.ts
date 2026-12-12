@@ -5,7 +5,6 @@ export type ScenarioId = "locators" | "intercept" | "play" | "strict-mode" | "bi
 export interface DemoScenario {
   readonly id: ScenarioId
   readonly label: string
-  readonly shortLabel: string
   readonly description: string
   readonly appId: SandboxAppId
   readonly code: string
@@ -15,7 +14,6 @@ export const DEMO_SCENARIOS: ReadonlyArray<DemoScenario> = [
   {
     id: "locators",
     label: "Locators & Schema",
-    shortLabel: "Locators",
     description: "Compose locators, assert with Expect, and decode page data with Schema.",
     appId: "shop",
     code: `const searchInput = Locator.role("searchbox")
@@ -45,7 +43,6 @@ const program = Effect.gen(function*() {
   {
     id: "intercept",
     label: "Network Intercept",
-    shortLabel: "Intercept",
     description: "Mock JSON endpoints and block assets with a scoped Intercept layer.",
     appId: "shop",
     code: `const syncButton = Locator.role("button", { name: "Sync catalog" })
@@ -76,7 +73,6 @@ const program = Effect.gen(function*() {
   {
     id: "play",
     label: "Play: Network Gate",
-    shortLabel: "Play Gate",
     description: "Hold an in-flight POST /api/orders request, assert the loading state, then fulfill it.",
     appId: "shop",
     code: `const addKurogo = Locator.testId("product-card").pipe(
@@ -115,7 +111,6 @@ const program = Effect.scoped(
   {
     id: "strict-mode",
     label: "Strict Mode & Recovery",
-    shortLabel: "Strict Mode",
     description: "Catch a StrictModeError when 3 Delete buttons match, then narrow with Locator.filter.",
     appId: "tasks",
     code: `const anyDeleteButton = Locator.role("button", { name: "Delete" })
@@ -146,7 +141,6 @@ const program = Effect.gen(function*() {
   {
     id: "bidi",
     label: "Raw BiDi Protocol",
-    shortLabel: "Raw BiDi",
     description: "Send raw WebDriver BiDi commands to set a cookie, reload, locate DOM nodes, and act on them.",
     appId: "shop",
     code: `const program = Effect.gen(function*() {

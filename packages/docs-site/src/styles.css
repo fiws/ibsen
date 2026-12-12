@@ -1574,20 +1574,62 @@ html[data-theme="dark"] .demo-status-pill.is-failed {
   color: #f87171;
 }
 
-.demo-expand-link {
-  display: inline-flex;
+.demo-embedded-bar {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--accent);
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  flex-wrap: wrap;
 }
 
-.demo-expand-link:hover {
-  color: var(--accent-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.demo-embedded-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.demo-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.demo-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 30px;
+  padding: 0 28px 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-muted);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 110ms ease;
+}
+
+.demo-select:hover {
+  background: var(--bg-hover);
+}
+
+.demo-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.demo-select-chevron {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 
 .demo-controls {
@@ -1688,7 +1730,7 @@ html[data-theme="dark"] .demo-btn-danger {
   padding: 0;
 }
 
-/* Split layout: full playground = side-by-side; embedded guide = stacked */
+/* Split layout: side-by-side on desktop */
 .demo-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1698,18 +1740,19 @@ html[data-theme="dark"] .demo-btn-danger {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
 }
 
+.demo-card.is-embedded .demo-split {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+}
+
 .demo-pane {
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.demo-card.is-full .demo-code-pane {
-  border-right: 1px solid var(--border-subtle);
-}
-
+.demo-card.is-full .demo-code-pane,
 .demo-card.is-embedded .demo-code-pane {
-  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
 }
 
 .demo-pane-header {
@@ -1775,7 +1818,10 @@ html[data-theme="dark"] .demo-btn-danger {
 .demo-code-scroll {
   overflow: auto;
   background: var(--bg-code);
-  max-height: 280px;
+}
+
+.demo-card.is-embedded .demo-code-scroll {
+  height: 312px;
 }
 
 .demo-card.is-full .demo-code-scroll {
@@ -1997,21 +2043,6 @@ html[data-theme="dark"] .tok-fn {
   font-weight: 500;
 }
 
-/* Embedded preview + inspector side-by-side below code */
-.demo-card.is-embedded .demo-preview-pane {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-  grid-template-rows: auto 1fr;
-}
-
-.demo-card.is-embedded .demo-browser-chrome {
-  grid-column: 1 / -1;
-}
-
-.demo-card.is-embedded .demo-viewport-wrap {
-  border-bottom: 0;
-}
-
 .demo-viewport-wrap {
   position: relative;
   height: 332px;
@@ -2020,6 +2051,26 @@ html[data-theme="dark"] .tok-fn {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.demo-card.is-embedded .demo-viewport-wrap {
+  height: 312px;
+}
+
+.demo-embedded-error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 10px;
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.demo-embedded-error-detail {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .demo-wasm-stage {
@@ -2227,11 +2278,6 @@ html[data-theme="dark"] .demo-hl-label {
   min-height: 170px;
   max-height: 205px;
   background: var(--bg-subtle);
-}
-
-.demo-card.is-embedded .demo-inspector {
-  max-height: 332px;
-  height: 332px;
 }
 
 .demo-inspector-tabs {
@@ -2619,13 +2665,21 @@ html[data-theme="dark"] .demo-error-title {
 }
 
 @media (max-width: 720px) {
-  .demo-card.is-embedded .demo-preview-pane {
+  .demo-card.is-embedded .demo-split {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .demo-card.is-embedded .demo-inspector {
-    height: auto;
-    max-height: 220px;
+  .demo-card.is-embedded .demo-code-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .demo-card.is-embedded .demo-code-scroll {
+    height: 240px;
+  }
+
+  .demo-card.is-embedded .demo-viewport-wrap {
+    height: 300px;
   }
 }
 
