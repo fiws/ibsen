@@ -18,12 +18,15 @@ export const DEMO_SCENARIOS: ReadonlyArray<DemoScenario> = [
     appId: "shop",
     code: `const searchInput = Locator.role("searchbox")
 const addButton = Locator.role("button", { name: "Add to cart" })
+const placeOrder = Locator.role("button", { name: "Place order" })
 const cartCount = Locator.testId("cart-count")
+const statusBanner = Locator.role("status")
 
 const Summary = Schema.Struct({
   title: Schema.String,
   visibleCards: Schema.Int,
-  cartCount: Schema.String
+  cartCount: Schema.String,
+  status: Schema.String
 })
 
 const program = Effect.gen(function*() {
@@ -31,10 +34,19 @@ const program = Effect.gen(function*() {
   yield* Locator.click(addButton)
   yield* Expect.text(cartCount, "1")
 
+  yield* Locator.fill(searchInput, "Mug")
+  yield* Locator.click(addButton)
+  yield* Expect.text(cartCount, "2")
+
+  yield* Locator.clear(searchInput)
+  yield* Locator.click(placeOrder)
+  yield* Expect.text(statusBanner, /confirmed/)
+
   const summary = yield* Page.evaluate(Summary, () => ({
     title: document.title,
     visibleCards: document.querySelectorAll('[data-testid="product-card"]:not([hidden])').length,
-    cartCount: document.querySelector('[data-testid="cart-count"]')?.textContent ?? "0"
+    cartCount: document.querySelector('[data-testid="cart-count"]')?.textContent ?? "0",
+    status: document.querySelector('[role="status"]')?.textContent?.trim() ?? ""
   }))
 
   yield* Console.log(summary)
