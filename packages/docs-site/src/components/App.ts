@@ -9,10 +9,11 @@ import * as Router from "effect/ui/Router"
 import * as UiSchema from "effect/ui/UiSchema"
 import { docsData } from "virtual:docs"
 import type { TocEntry } from "../domain/DocsData.ts"
-import { AppRoute, homeHref } from "../domain/Routes.ts"
+import { AppRoute, homeHref, playgroundHref } from "../domain/Routes.ts"
 import { HomePage } from "../pages/HomePage.ts"
 import { ModulePage } from "../pages/ModulePage.ts"
 import { NotFoundPage } from "../pages/NotFoundPage.ts"
+import { PlaygroundPage } from "../pages/PlaygroundPage.ts"
 import { ReferencePage } from "../pages/ReferencePage.ts"
 import { BrandMark, GitHubIcon, MenuIcon, SearchIcon } from "./Icons.ts"
 import { MobileNav } from "./MobileNav.ts"
@@ -39,6 +40,8 @@ const tocForRoute = (route: AppRoute): ReadonlyArray<TocEntry> => {
   switch (route._tag) {
     case "Home":
       return docsData.guide.toc
+    case "Playground":
+      return []
     case "Reference":
       return docsData.groups.map((group) => ({
         id: group.id,
@@ -108,6 +111,7 @@ class ResolveActiveHeadingCommand extends Command.Service<ResolveActiveHeadingCo
 
 const pushForPath = (path: string) => {
   if (path === "/") return AppNavigation.Home.push().pipe(Command.asNoop)
+  if (path === "/playground") return AppNavigation.Playground.push().pipe(Command.asNoop)
   if (path === "/reference") return AppNavigation.Reference.push().pipe(Command.asNoop)
   if (path.startsWith("/modules/")) {
     return AppNavigation.Module.push({ params: { "*": path.slice("/modules/".length) } }).pipe(
@@ -209,6 +213,13 @@ export const App = Html.component({
             h.span.class("brand-version").children(`v${docsData.packageVersion}`)
           ),
           h.div.class("topbar-right").children(
+            h.a
+              .class(model.route._tag === "Playground" ? "topbar-nav-link is-active" : "topbar-nav-link")
+              .attrs({
+                href: playgroundHref(),
+                ...(model.route._tag === "Playground" ? { "aria-current": "page" as const } : {})
+              })
+              .children("Playground"),
             h.button
               .class("search-trigger")
               .attrs({
@@ -235,7 +246,7 @@ export const App = Html.component({
           )
         )
       ),
-      h.div.class("docs-layout").children(
+      h.div.class(model.route._tag === "Playground" ? "docs-layout is-wide" : "docs-layout").children(
         h.aside.class("sidebar-rail").children(
           h.div.class("sidebar-inner").children(
             renderSidebarNav(h, {
@@ -247,6 +258,7 @@ export const App = Html.component({
         h.main.id("main-content").class("docs-main").children(
           AppRoute.match(model.route, {
             Home: (route) => HomePage(h, { key: AppRoute.printPath(route) }),
+            Playground: (route) => PlaygroundPage(h, { key: AppRoute.printPath(route) }),
             Reference: (route) => ReferencePage(h, { key: AppRoute.printPath(route) }),
             Module: (route) =>
               ModulePage(h, {
@@ -256,10 +268,12 @@ export const App = Html.component({
             NotFound: (route) => NotFoundPage(h, { key: `404-${AppRoute.printPath(route)}` })
           })
         ),
-        renderTableOfContents(h, {
-          items: toc,
-          activeId: model.activeTocId
-        })
+        model.route._tag === "Playground"
+          ? undefined
+          : renderTableOfContents(h, {
+            items: toc,
+            activeId: model.activeTocId
+          })
       ),
       SearchDialog(h, {
         key: "search-dialog",

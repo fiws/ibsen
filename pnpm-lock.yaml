@@ -254,9 +254,15 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      '@tinybrowser/wasm':
+        specifier: ^0.0.20
+        version: 0.0.20
       effect:
         specifier: 'catalog:'
         version: 4.2.0
+      kurogo:
+        specifier: workspace:*
+        version: link:../kurogo
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
@@ -1230,6 +1236,10 @@ packages:
     resolution: {integrity: sha512-NRW6xhZhKTAtBmaq+FduSN2ZjCXLVCBb9Ftt1CdEe6DF0sbuwHt4mRoq55JkVDFkHGZp0/umhrehNQ5o+WrSUA==}
     cpu: [x64]
     os: [win32]
+
+  '@tinybrowser/wasm@0.0.20':
+    resolution: {integrity: sha512-1iFRJlOkPX/RhwXHZ9QbLzIyaTMo0jC8fdO30YdiiWMSMtPEgdwP2I41ISVQWAJD/SlY5/b85iO6EF9ZJj1rvw==}
+    engines: {node: '>=22'}
 
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
@@ -2770,6 +2780,8 @@ snapshots:
 
   '@tinybrowser/cli-win32-x64@0.0.17':
     optional: true
+
+  '@tinybrowser/wasm@0.0.20': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:

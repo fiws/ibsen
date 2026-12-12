@@ -86,6 +86,11 @@ export const ChevronRightIcon = <M>(h: Html.H<M>, size = 15) =>
     h.path.attr("d", "m9 18 6-6-6-6")
   )
 
+export const ChevronDownIcon = <M>(h: Html.H<M>, size = 14) =>
+  h.svg.class("icon").attrs(svgAttrs(size)).children(
+    h.path.attr("d", "m6 9 6 6 6-6")
+  )
+
 export const BrandMark = <M>(h: Html.H<M>) =>
   h.svg.class("brand-mark").attrs({
     width: "18",
@@ -110,4 +115,41 @@ export const BrandMark = <M>(h: Html.H<M>) =>
       "stroke-linecap": "round",
       "stroke-linejoin": "round"
     })
+  )
+
+export const PlayIcon = <M>(h: Html.H<M>, size = 13) =>
+  h.svg.class("icon").attrs({
+    width: String(size),
+    height: String(size),
+    viewBox: "0 0 24 24",
+    fill: "currentColor",
+    "aria-hidden": "true"
+  }).children(
+    h.path.attr(
+      "d",
+      "M6 4.75a1.25 1.25 0 0 1 1.9-.107l11.5 7.25a1.25 1.25 0 0 1 0 2.114l-11.5 7.25A1.25 1.25 0 0 1 6 20.25V4.75Z"
+    )
+  )
+
+export const StepIcon = <M>(h: Html.H<M>, size = 14) =>
+  h.svg.class("icon").attrs(svgAttrs(size)).children(
+    h.path.attr("d", "M6 5v14l9-7-9-7Z"),
+    h.path.attr("d", "M18 5v14")
+  )
+
+export const StopIcon = <M>(h: Html.H<M>, size = 12) =>
+  h.svg.class("icon").attrs({
+    width: String(size),
+    height: String(size),
+    viewBox: "0 0 24 24",
+    fill: "currentColor",
+    "aria-hidden": "true"
+  }).children(
+    h.rect.attrs({ x: "5", y: "5", width: "14", height: "14", rx: "2.5" })
+  )
+
+export const ResetIcon = <M>(h: Html.H<M>, size = 14) =>
+  h.svg.class("icon").attrs(svgAttrs(size)).children(
+    h.path.attr("d", "M3 12a9 9 0 1 0 3-6.7L3 8"),
+    h.path.attr("d", "M3 3v5h5")
   )

@@ -1,6 +1,6 @@
 import type * as Html from "effect/ui/html/Html"
 import type { ModuleGroup } from "../domain/DocsData.ts"
-import { type AppRoute, homeHref, moduleHref, referenceHref } from "../domain/Routes.ts"
+import { type AppRoute, homeHref, moduleHref, playgroundHref, referenceHref } from "../domain/Routes.ts"
 
 export const renderSidebarNav = <M>(
   h: Html.H<M>,
@@ -37,6 +37,7 @@ export const renderSidebarNav = <M>(
     h.div.class("sidebar-section sidebar-primary").children(
       h.ul.class("sidebar-list").children(
         h.li.children(link(homeHref(), "Guide", route._tag === "Home")),
+        h.li.children(link(playgroundHref(), "Playground", route._tag === "Playground")),
         h.li.children(link(referenceHref(), "API Reference", route._tag === "Reference"))
       )
     ),
